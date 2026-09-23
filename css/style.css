@@ -1,0 +1,82 @@
+.hidden {
+    display: none;
+}
+
+
+#mainAppContent { width: 100vw; height: 100vh; position: relative; }
+
+/* --- Navbar Styling --- */
+.app-navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    background-color: #ffffff;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 20px;
+    z-index: 9998; /* Sedikit di bawah modal/overlay utama jika ada */
+    box-sizing: border-box;
+}
+
+.nav-brand {
+    font-weight: bold;
+    font-size: 18px;
+    color: #333;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nav-menu {
+    list-style: none;
+    display: flex;
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+}
+
+.nav-menu li a {
+    text-decoration: none;
+    color: #555;
+    font-weight: 500;
+    font-size: 14px;
+    transition: color 0.2s;
+}
+
+.nav-menu li a:hover {
+    color: #007bff;
+}
+
+.nav-user-info {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    font-size: 14px;
+    color: #333;
+}
+
+.btn-logout {
+    background-color: #dc3545;
+    color: white;
+    padding: 6px 12px;
+    border-radius: 4px;
+    text-decoration: none;
+    font-size: 13px;
+    transition: background 0.2s;
+}
+
+.btn-logout:hover {
+    background-color: #c82333;
+}
+
+/* Penyesuaian body agar konten tidak tertutup navbar fixed */
+body {
+    padding-top: 60px; 
+    margin: 0;
+}
