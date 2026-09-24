@@ -1,7 +1,40 @@
+// ==========================================
+// 1. GLOBAL VARIABLES & PANNELUM VIEWER
+// ==========================================
+let viewer = null;
+let allScenes = [];
+
+function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov = 100, northOffset = 0) {
+    if (viewer) {
+        viewer.destroy();
+    }
+    viewer = pannellum.viewer('panorama', {
+        "type": "equirectangular",
+        "panorama": imagePath,
+        "autoLoad": true,
+        "yaw": parseFloat(defaultYaw) || 0,
+        "pitch": parseFloat(defaultPitch) || 0,
+        "hfov": parseFloat(hfov) || 100,
+        "compass": true,
+        "northOffset": parseFloat(northOffset) || 0,
+        "showControls": true
+    });
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
+
+// ==========================================
+// 2. MAIN DOM CONTENT LOADED
+// ==========================================
 document.addEventListener('DOMContentLoaded', () => {
-    // ==========================================
-    // 1. MANAJEMEN TAB & PANEL (AUTH & MAIN APP)
-    // ==========================================
+
+    // ------------------------------------------
+    // A. MANAJEMEN TAB & PANEL (AUTH & MAIN APP)
+    // ------------------------------------------
     const tabLogin      = document.getElementById('tabLogin');
     const tabRegister   = document.getElementById('tabRegister');
     const panelLogin    = document.getElementById('panelLogin');
@@ -65,9 +98,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
 
-    // ==========================================
-    // 2. REAL-TIME SEARCH (USERS)
-    // ==========================================
+    // ------------------------------------------
+    // B. REAL-TIME SEARCH (USERS)
+    // ------------------------------------------
     const searchInputUser = document.getElementById('searchUsername');
     if (searchInputUser) {
         let searchTimeout;
@@ -81,9 +114,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    // ==========================================
-    // 3. PREVIEW GAMBAR & PETA (CONFIG)
-    // ==========================================
+    // ------------------------------------------
+    // C. PREVIEW GAMBAR & PETA (CONFIG)
+    // ------------------------------------------
     const panoramaUpload = document.getElementById('panoramaUpload');
     const imagePreview = document.getElementById('imagePreview');
     const imagePreviewPlaceholder = document.getElementById('imagePreviewPlaceholder');
@@ -152,100 +185,36 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    // ==========================================
-    // 4. SCENE MANAGEMENT & CONFIG FORM
-    // ==========================================
-    const sceneListContainer = document.getElementById("sceneListContainer");
+    // ------------------------------------------
+    // D. SCENE MANAGEMENT & CONFIG FORM
+    // ------------------------------------------
+    loadScenes();
+
     const searchSceneInput = document.getElementById("searchScene");
     const panoForm = document.getElementById("panoForm");
     const btnDeleteScene = document.getElementById("btnDeleteScene");
     const btnNewScene = document.getElementById("btnNewScene");
 
-    let allScenes = [];
-
-    async function loadScenes() {
-        if (!sceneListContainer) return;
-        try {
-            const response = await fetch("getScenes.php");
-            const result = await response.json();
-            if (result.status === "success") {
-                allScenes = result.data;
-                renderSceneList(allScenes);
-            } else {
-                sceneListContainer.innerHTML = `<div class="error-text">Gagal memuat data.</div>`;
-            }
-        } catch (error) {
-            console.error("Error:", error);
-            sceneListContainer.innerHTML = `<div class="error-text">Terjadi kesalahan koneksi.</div>`;
-        }
-    }
-
-    function renderSceneList(scenes) {
-        if (!sceneListContainer) return;
-        if (scenes.length === 0) {
-            sceneListContainer.innerHTML = `<div class="empty-text">Belum ada scene tersimpan.</div>`;
-            return;
-        }
-
-        sceneListContainer.innerHTML = scenes.map(scene => `
-            <div class="scene-item" data-id="${scene.id}" data-scenejson='${JSON.stringify(scene)}'>
-                <div class="scene-title">${escapeHtml(scene.scene_id)}</div>
-                <div class="scene-area">${escapeHtml(scene.area || 'Tanpa Area')}</div>
-            </div>
-        `).join("");
-
-        document.querySelectorAll(".scene-item").forEach(item => {
-            item.addEventListener("click", function() {
-                document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
-                this.classList.add("active");
-                populateForm(JSON.parse(this.getAttribute("data-scenejson")));
-            });
-        });
-    }
-
-    function populateForm(data) {
-        document.getElementById("sceneId").value = data.scene_id || "";
-        document.getElementById("area").value = data.area || "";
-        document.getElementById("captureDateTime").value = data.capture_date || "";
-        document.querySelector("[name='default_yaw']").value = data.default_yaw || "";
-        document.querySelector("[name='default_pitch']").value = data.default_pitch || "";
-        document.querySelector("[name='hfov']").value = data.h_fov || "";
-        document.getElementById("cfgNorthOffset").value = data.north_offset || 0;
-        
-        if (panoramaUpload) panoramaUpload.removeAttribute("required");
-
-        if (data.panorama) {
-            imagePreview.src = data.panorama;
-            imagePreview.classList.remove("hidden");
-            if (imagePreviewPlaceholder) imagePreviewPlaceholder.style.display = "none";
-        }
-
-        let hiddenIdInput = panoForm.querySelector("input[name='id']");
-        if (!hiddenIdInput) {
-            hiddenIdInput = document.createElement("input");
-            hiddenIdInput.type = "hidden";
-            hiddenIdInput.name = "id";
-            panoForm.appendChild(hiddenIdInput);
-        }
-        hiddenIdInput.value = data.id;
-
-        if (btnDeleteScene) btnDeleteScene.classList.remove("hidden");
-    }
-
     if (btnNewScene) {
         btnNewScene.addEventListener("click", () => {
             panoForm.reset();
-            imagePreview.src = "";
-            imagePreview.classList.add("hidden");
-            if (imagePreviewPlaceholder) imagePreviewPlaceholder.style.display = "block";
-            document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
             
+            const editIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
+            if (editIdInput) editIdInput.value = "";
+
             if (panoramaUpload) panoramaUpload.setAttribute("required", "required");
 
-            let hiddenIdInput = panoForm.querySelector("input[name='id']");
-            if (hiddenIdInput) hiddenIdInput.value = "";
+            if (imagePreview) {
+                imagePreview.src = "";
+                imagePreview.classList.add("hidden");
+            }
+            if (imagePreviewPlaceholder) {
+                imagePreviewPlaceholder.classList.remove("hidden");
+                imagePreviewPlaceholder.style.display = "block";
+            }
 
             if (btnDeleteScene) btnDeleteScene.classList.add("hidden");
+            document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
         });
     }
 
@@ -267,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (btnDeleteScene) {
         btnDeleteScene.addEventListener("click", async () => {
-            const hiddenIdInput = panoForm.querySelector("input[name='id']");
+            const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
             const sceneIdVal = document.getElementById("sceneId").value;
 
             if (!hiddenIdInput || !hiddenIdInput.value) {
@@ -306,12 +275,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    loadScenes();
 
-
-    // ==========================================
-    // 5. USER MANAGEMENT TOGGLE & ADD FORM
-    // ==========================================
+    // ------------------------------------------
+    // E. USER MANAGEMENT TOGGLE & ADD FORM
+    // ------------------------------------------
     const btnToggleAddForm = document.getElementById('btnToggleAddForm');
     const btnCloseAddForm = document.getElementById('btnCloseAddForm');
     const addAccountFormContainer = document.getElementById('addAccountFormContainer');
@@ -347,12 +314,141 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 // ==========================================
-// 6. GLOBAL FUNCTIONS & EVENT DELEGATION
+// 3. SCENE FUNCTIONS & HELPERS
 // ==========================================
 
-function escapeHtml(str) {
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+function loadScenes() {
+    const container = document.getElementById('sceneListContainer');
+    if (!container) return;
+    
+    container.innerHTML = '<div class="loading-text">Memuat data...</div>';
+
+    fetch('getScenes.php')
+        .then(response => response.json())
+        .then(result => {
+            if (result.status === 'success') {
+                allScenes = result.data;
+                renderSceneList(allScenes);
+            } else {
+                container.innerHTML = `<div class="loading-text" style="color:red;">Gagal memuat: ${result.message}</div>`;
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching scenes:', error);
+            container.innerHTML = '<div class="loading-text" style="color:red;">Terjadi kesalahan koneksi.</div>';
+        });
 }
+
+function renderSceneList(scenes) {
+    const container = document.getElementById('sceneListContainer');
+    if (!container) return;
+
+    container.innerHTML = '';
+    if (scenes.length === 0) {
+        container.innerHTML = '<div class="empty-text">Belum ada scene tersedia.</div>';
+        return;
+    }
+
+    scenes.forEach((scene, index) => {
+        const item = document.createElement('div');
+        item.className = 'scene-item';
+        item.dataset.id = scene.id;
+
+        item.innerHTML = `
+            <div class="scene-item-info">
+                <strong>${escapeHtml(scene.scene_id)}</strong>
+                <small>${escapeHtml(scene.area || 'Tanpa Area')}</small>
+            </div>
+        `;
+
+        item.addEventListener('click', function() {
+            document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
+            item.classList.add('active');
+
+            loadPannellumViewer(
+                scene.panorama, 
+                scene.default_yaw, 
+                scene.default_pitch, 
+                scene.h_fov, 
+                scene.north_offset
+            );
+
+            populateForm(scene);
+        });
+
+        container.appendChild(item);
+
+        // Otomatis muat scene pertama sebagai default di viewer saat pertama kali dimuat
+        if (index === 0) {
+            loadPannellumViewer(
+                scene.panorama, 
+                scene.default_yaw, 
+                scene.default_pitch, 
+                scene.h_fov, 
+                scene.north_offset
+            );
+            populateForm(scene);
+            item.classList.add('active');
+        }
+    });
+}
+
+function populateForm(scene) {
+    let editIdInput = document.getElementById('formEditId');
+    const panoForm = document.getElementById('panoForm');
+    
+    if (!editIdInput && panoForm) {
+        editIdInput = document.createElement("input");
+        editIdInput.type = "hidden";
+        editIdInput.name = "id";
+        editIdInput.id = "formEditId";
+        panoForm.appendChild(editIdInput);
+    }
+    if (editIdInput) editIdInput.value = scene.id;
+
+    const panoUploadInput = document.getElementById('panoramaUpload');
+    if (panoUploadInput) {
+        panoUploadInput.removeAttribute('required');
+    }
+
+    document.getElementById('sceneId').value = scene.scene_id || '';
+    document.getElementById('area').value = scene.area || '';
+    
+    const latInput = document.getElementById('latInput');
+    const lngInput = document.getElementById('lngInput');
+    if (latInput) latInput.value = scene.latitude || '';
+    if (lngInput) lngInput.value = scene.longitude || '';
+    
+    document.getElementById('captureDateTime').value = scene.capture_date || '';
+    
+    const yawInput = document.querySelector('input[name="default_yaw"]');
+    if (yawInput) yawInput.value = scene.default_yaw || '';
+
+    const pitchInput = document.querySelector('input[name="default_pitch"]');
+    if (pitchInput) pitchInput.value = scene.default_pitch || '';
+
+    const hfovInput = document.querySelector('input[name="hfov"]');
+    if (hfovInput) hfovInput.value = scene.h_fov || '';
+
+    const northOffsetInput = document.getElementById('cfgNorthOffset');
+    if (northOffsetInput) northOffsetInput.value = scene.north_offset || '';
+
+    const btnDelete = document.getElementById('btnDeleteScene');
+    if (btnDelete) btnDelete.classList.remove('hidden');
+
+    const imgPreview = document.getElementById('imagePreview');
+    const placeholder = document.getElementById('imagePreviewPlaceholder');
+    if (imgPreview && placeholder && scene.panorama) {
+        imgPreview.src = scene.panorama;
+        imgPreview.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+    }
+}
+
+
+// ==========================================
+// 4. GLOBAL FUNCTIONS & EVENT DELEGATION (USERS)
+// ==========================================
 
 function fetchData(page = 1, search = '') {
     fetch(`getAccounts.php?ajax=true&page=${page}&search_username=${encodeURIComponent(search)}`)
@@ -370,27 +466,24 @@ function fetchData(page = 1, search = '') {
 function showAlertMessage(message, isSuccess = true) {
     let alertContainer = document.getElementById('userAlertContainer');
     
-    // Jika container belum ada di HTML, buat secara otomatis
     if (!alertContainer) {
         alertContainer = document.createElement('div');
         alertContainer.id = 'userAlertContainer';
         document.body.appendChild(alertContainer);
     }
 
-    // Atur posisi fixed di pojok kiri atas (di bawah navbar) dengan z-index tinggi
     alertContainer.style.cssText = `
         position: fixed;
-        top: 75px; /* Ubah angka ini jika navbar Anda lebih tinggi atau lebih rendah */
+        top: 75px;
         left: 20px;
-        z-index: 9999; /* Layer terpisah di atas form/konten */
+        z-index: 9999;
         display: flex;
-        flex-direction: column; /* Menumpuk ke bawah secara otomatis */
-        gap: 8px; /* Jarak antar notifikasi */
+        flex-direction: column;
+        gap: 8px;
         max-width: 350px;
-        pointer-events: none; /* Supaya area kosong tidak menghalangi klik ke elemen di bawahnya */
+        pointer-events: none;
     `;
 
-    // Buat elemen notifikasi satuan (toast)
     const alertItem = document.createElement('div');
     const bg = isSuccess ? '#d4edda' : '#f8d7da';
     const color = isSuccess ? '#155724' : '#721c24';
@@ -404,19 +497,15 @@ function showAlertMessage(message, isSuccess = true) {
         opacity: 1; 
         transform: translateY(0);
         transition: opacity 0.5s ease, transform 0.5s ease;
-        pointer-events: auto; /* Agar notifikasi tetap interaktif */
+        pointer-events: auto;
     `;
     alertItem.textContent = message;
 
-    // Masukkan ke dalam container (akan otomatis menumpuk ke bawah)
     alertContainer.appendChild(alertItem);
 
-    // Proses Fade Out setelah tepat 2 detik (2000 ms)
     setTimeout(() => {
         alertItem.style.opacity = '0';
-        alertItem.style.transform = 'translateY(-10px)'; // Efek geser sedikit ke atas saat menghilang
-        
-        // Hapus elemen dari DOM setelah animasi transisi selesai (0.5 detik)
+        alertItem.style.transform = 'translateY(-10px)';
         setTimeout(() => {
             alertItem.remove();
         }, 500);

@@ -173,12 +173,16 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <!-- Viewer -->
         <div id="panelViewer" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
             Viewer
+            <!-- Container untuk Pannellum Viewer -->
+            <div id="panorama" style="width: 100%; height: 500px; border-radius: 8px; margin-bottom: 20px;"></div>
         </div>
 
         <!-- Config -->
         <div id="panelConfig" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
             <!-- Form untuk upload panorama -->
             <form id="panoForm" action="configFormController.php" method="POST" enctype="multipart/form-data">
+                <!-- Tambahkan hidden input ini agar controller tahu apakah ini mode Edit atau Tambah Baru -->
+                <input type="hidden" name="id" id="formEditId">
                 <div id="imagePreviewWrap">
                     <img id="imagePreview" src="" alt="preview" class="hidden" />
                     <span id="imagePreviewPlaceholder">No image selected</span>
