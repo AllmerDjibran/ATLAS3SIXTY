@@ -7,38 +7,56 @@ try {
     // Pastikan request menggunakan metode POST
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
+        // Ambil ID tersembunyi jika ada (menandakan mode Edit/Update)
+        $editId = $_POST['id'] ?? null;
+        $panoramaPath = null;
+
         // --- Tangani Upload File Panorama ---
-        if (!isset($_FILES['panoramaUpload']) || $_FILES['panoramaUpload']['error'] !== UPLOAD_ERR_OK) {
-            throw new Exception("File panorama wajib diupload dan tidak boleh error.");
+        if (isset($_FILES['panoramaUpload']) && $_FILES['panoramaUpload']['error'] === UPLOAD_ERR_OK) {
+            $fileTmpPath = $_FILES['panoramaUpload']['tmp_name'];
+            $fileName = $_FILES['panoramaUpload']['name'];
+            $fileExtension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+            // Validasi Ekstensi File
+            $allowedExtensions = ['jpg', 'jpeg', 'png'];
+            if (!in_array($fileExtension, $allowedExtensions)) {
+                throw new Exception("Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.");
+            }
+
+            // Buat nama file unik untuk menghindari tabrakan
+            $newFileName = uniqid('pano_', true) . '.' . $fileExtension;
+            $uploadFileDir = __DIR__ . '/uploads/panos/'; 
+
+            if (!is_dir($uploadFileDir)) {
+                mkdir($uploadFileDir, 0755, true);
+            }
+
+            $dest_path = $uploadFileDir . $newFileName;
+            if (!move_uploaded_file($fileTmpPath, $dest_path)) {
+                throw new Exception("Gagal memindahkan file yang diupload.");
+            }
+
+            // Relative path file baru
+            $panoramaPath = 'uploads/panos/' . $newFileName;
+
+        } else {
+            // Jika tidak ada file baru yang diupload
+            if (!empty($editId)) {
+                // Mode Edit: Ambil path panorama lama dari database
+                $stmtOld = $pdo->prepare("SELECT panorama FROM scenes WHERE id = ?");
+                $stmtOld->execute([$editId]);
+                $oldData = $stmtOld->fetch(PDO::FETCH_ASSOC);
+                
+                if ($oldData) {
+                    $panoramaPath = $oldData['panorama'];
+                } else {
+                    throw new Exception("Data scene yang akan diedit tidak ditemukan.");
+                }
+            } else {
+                // Mode Tambah Baru: File wajib ada
+                throw new Exception("File panorama wajib diupload dan tidak boleh error.");
+            }
         }
-
-        $fileTmpPath = $_FILES['panoramaUpload']['tmp_name'];
-        $fileName = $_FILES['panoramaUpload']['name'];
-        $fileExtension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-
-        // Validasi Ekstensi File
-        $allowedExtensions = ['jpg', 'jpeg', 'png'];
-        if (!in_array($fileExtension, $allowedExtensions)) {
-            throw new Exception("Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.");
-        }
-
-        // Buat nama file unik untuk menghindari tabrakan
-        $newFileName = uniqid('pano_', true) . '.' . $fileExtension;
-        
-        // REVISI: Ubah path folder tujuan menjadi uploads/panos/
-        $uploadFileDir = __DIR__ . '/uploads/panos/'; 
-
-        if (!is_dir($uploadFileDir)) {
-            mkdir($uploadFileDir, 0755, true);
-        }
-
-        $dest_path = $uploadFileDir . $newFileName;
-        if (!move_uploaded_file($fileTmpPath, $dest_path)) {
-            throw new Exception("Gagal memindahkan file yang diupload.");
-        }
-
-        // REVISI: Relative path yang disimpan ke database menyesuaikan folder baru
-        $panoramaPath = 'uploads/panos/' . $newFileName;
 
         // --- Ambil dan Sanitasi Input Form Lainnya ---
         $sceneId      = trim($_POST['sceneId'] ?? '');
@@ -56,28 +74,62 @@ try {
             throw new Exception("Scene ID wajib diisi.");
         }
 
-        // --- Simpan ke Database menggunakan Prepared Statements ---
-        $sql = "INSERT INTO scenes (scene_id, title, area, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
-                VALUES (:scene_id, :title, :area, :panorama, :default_yaw, :default_pitch, :h_fov, :north_offset, :capture_date)";
-        
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([
-            ':scene_id'     => $sceneId,
-            ':title'        => $title,
-            ':area'         => (!empty($area) ? $area : null),
-            ':panorama'     => $panoramaPath,
-            ':default_yaw'  => $defaultYaw,
-            ':default_pitch'=> $defaultPitch,
-            ':h_fov'        => $hfov,
-            ':north_offset' => $northOffset,
-            ':capture_date' => (!empty($captureDate) ? $captureDate : null)
-        ]);
+        // --- Eksekusi Database (INSERT atau UPDATE) ---
+        if (!empty($editId)) {
+            // Query UPDATE untuk mode Edit
+            $sql = "UPDATE scenes SET 
+                        scene_id = :scene_id, 
+                        title = :title, 
+                        area = :area, 
+                        panorama = :panorama, 
+                        default_yaw = :default_yaw, 
+                        default_pitch = :default_pitch, 
+                        h_fov = :h_fov, 
+                        north_offset = :north_offset, 
+                        capture_date = :capture_date 
+                    WHERE id = :id";
+            
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                ':scene_id'     => $sceneId,
+                ':title'        => $title,
+                ':area'         => (!empty($area) ? $area : null),
+                ':panorama'     => $panoramaPath,
+                ':default_yaw'  => $defaultYaw,
+                ':default_pitch'=> $defaultPitch,
+                ':h_fov'        => $hfov,
+                ':north_offset' => $northOffset,
+                ':capture_date' => (!empty($captureDate) ? $captureDate : null),
+                ':id'           => $editId
+            ]);
+
+            $message = 'Scene berhasil diperbarui!';
+        } else {
+            // Query INSERT untuk mode Tambah Baru
+            $sql = "INSERT INTO scenes (scene_id, title, area, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
+                    VALUES (:scene_id, :title, :area, :panorama, :default_yaw, :default_pitch, :h_fov, :north_offset, :capture_date)";
+            
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                ':scene_id'     => $sceneId,
+                ':title'        => $title,
+                ':area'         => (!empty($area) ? $area : null),
+                ':panorama'     => $panoramaPath,
+                ':default_yaw'  => $defaultYaw,
+                ':default_pitch'=> $defaultPitch,
+                ':h_fov'        => $hfov,
+                ':north_offset' => $northOffset,
+                ':capture_date' => (!empty($captureDate) ? $captureDate : null)
+            ]);
+
+            $message = 'Scene berhasil disimpan!';
+        }
 
         // Berikan respon sukses berformat JSON
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
             'status' => 'success',
-            'message' => 'Scene berhasil disimpan!',
+            'message' => $message,
             'scene_id' => $sceneId
         ]);
         exit;

@@ -11,7 +11,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!isset($pdo)) {
-    include('databaseConnection.php');
+    require_once __DIR__ . '/databaseConnection.php';
+    $pdo = getDBConnection();
 }
 
 $limit = 10;

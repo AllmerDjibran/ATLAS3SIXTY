@@ -177,7 +177,7 @@ $userStatus = $_SESSION['status'] ?? 'guest';
 
         <!-- Config -->
         <div id="panelConfig" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-            Config
+            <!-- Form untuk upload panorama -->
             <form id="panoForm" action="configFormController.php" method="POST" enctype="multipart/form-data">
                 <div id="imagePreviewWrap">
                     <img id="imagePreview" src="" alt="preview" class="hidden" />
@@ -247,10 +247,30 @@ $userStatus = $_SESSION['status'] ?? 'guest';
                     Rotate the needle to match your image — the map compass will calibrate automatically.
                     </div>
                 </div>
-                
-                <!-- Tombol Submit -->
-                <button type="submit" style="margin-top: 15px; padding: 10px 20px;">Simpan Scene</button>
+
+                <!-- Tombol Submit & Tombol Hapus -->
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <button type="submit" style="flex: 1; padding: 10px 20px;">Simpan Scene</button>
+                    <!-- Tombol Delete (Awalnya tersembunyi / hidden, hanya muncul saat mode Edit) -->
+                    <button type="button" id="btnDeleteScene" class="hidden" style="background: #ef4444; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold;">Hapus</button>
+                </div>
             </form>
+
+
+            <!-- sidebar untuk menunjukkan semua data panorama -->
+            <aside id="panoSidebar" class="pano-sidebar">
+                <div class="sidebar-header">
+                    <h3>Daftar Scene Panorama</h3>
+                    <button type="button" id="btnNewScene" class="btn-sm">+ Scene Baru</button>
+                </div>
+                <div class="search-box">
+                    <input type="text" id="searchScene" placeholder="Cari Scene ID atau Area..." />
+                </div>
+                <div id="sceneListContainer" class="scene-list">
+                    <!-- Item scene akan dimuat secara dinamis via JavaScript -->
+                    <div class="loading-text">Memuat data...</div>
+                </div>
+            </aside>
         </div>
 
         <!-- Tag Editor -->

@@ -1,0 +1,50 @@
+<?php
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+header('Content-Type: application/json; charset=utf-8');
+
+try {
+    require_once __DIR__ . '/databaseConnection.php';
+    $pdo = getDBConnection();
+    
+    if (function_exists('getDBConnection')) {
+        $pdo = getDBConnection();
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $id = $_POST['id'] ?? null;
+
+        if (empty($id)) {
+            throw new Exception("ID Scene tidak valid.");
+        }
+
+        // Ambil path file panorama untuk dihapus dari server
+        $stmtSelect = $pdo->prepare("SELECT panorama FROM scenes WHERE id = ?");
+        $stmtSelect->execute([$id]);
+        $scene = $stmtSelect->fetch(PDO::FETCH_ASSOC);
+
+        if ($scene && !empty($scene['panorama'])) {
+            $filePath = __DIR__ . '/' . $scene['panorama'];
+            if (file_exists($filePath)) {
+                @unlink($filePath); // Hapus file fisik jika ada
+            }
+        }
+
+        // Hapus data dari database
+        $stmtDelete = $pdo->prepare("DELETE FROM scenes WHERE id = ?");
+        $stmtDelete->execute([$id]);
+
+        echo json_encode([
+            'status' => 'success',
+            'message' => 'Scene berhasil dihapus!'
+        ]);
+        exit;
+    }
+} catch (Exception $e) {
+    http_response_code(400);
+    echo json_encode([
+        'status' => 'error',
+        'message' => $e->getMessage()
+    ]);
+}
+exit;
