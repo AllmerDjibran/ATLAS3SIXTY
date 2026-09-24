@@ -285,3 +285,87 @@ function enableEditUsername(userId) {
         inputName.style.display = 'none';
     }
 }
+
+// Untuk preview gambar di halaman config
+const panoramaUpload = document.getElementById('panoramaUpload');
+const imagePreview = document.getElementById('imagePreview');
+const imagePreviewPlaceholder = document.getElementById('imagePreviewPlaceholder');
+const northIndicator = document.getElementById('northIndicator');
+
+panoramaUpload.addEventListener('change', function(event) {
+    const file = event.target.files[0];
+    
+    if (file) {
+        // Membuat URL sementara untuk file gambar yang dipilih
+        const imageUrl = URL.createObjectURL(file);
+        
+        // Masukkan URL ke atribut src tag <img>
+        imagePreview.src = imageUrl;
+        
+        // Tampilkan gambar dan indikator utara, lalu sembunyikan placeholder
+        imagePreview.classList.remove('hidden');
+        if (northIndicator) northIndicator.classList.remove('hidden');
+        imagePreviewPlaceholder.classList.add('hidden');
+    }
+});
+
+
+
+// Untuk map di halaman config
+
+// 1. Initialize the map (centered on a default location, e.g., Malang)
+const pickerMap = L.map('coordinatePickerMap').setView([-7.9826, 112.6308], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(pickerMap);
+
+let marker = null;
+
+// Grab input references
+const latInput = document.getElementById('latInput');
+const lngInput = document.getElementById('lngInput');
+
+// 2. Handle map clicks to drop/move the marker and fill inputs
+pickerMap.on('click', function(e) {
+    const lat = e.latlng.lat.toFixed(6);
+    const lng = e.latlng.lng.toFixed(6);
+
+    // Update input values
+    latInput.value = lat;
+    lngInput.value = lng;
+
+    // Move or create the marker
+    if (marker) {
+        marker.setLatLng(e.latlng);
+    } else {
+        marker = L.marker(e.latlng, { draggable: true }).addTo(pickerMap);
+        
+        // Optional: Update inputs if the user drags the marker around
+        marker.on('dragend', function(event) {
+            const pos = event.target.getLatLng();
+            latInput.value = pos.lat.toFixed(6);
+            lngInput.value = pos.lng.toFixed(6);
+        });
+    }
+});
+
+// 3. Optional: Allow manual typing in inputs to update the marker position
+function updateMarkerFromInputs() {
+    const lat = parseFloat(latInput.value);
+    const lng = parseFloat(lngInput.value);
+
+    if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        const newLatLng = [lat, lng];
+        if (marker) {
+            marker.setLatLng(newLatLng);
+        } else {
+            marker = L.marker(newLatLng, { draggable: true }).addTo(pickerMap);
+        }
+        pickerMap.panTo(newLatLng);
+    }
+}
+
+latInput.addEventListener('change', updateMarkerFromInputs);
+lngInput.addEventListener('change', updateMarkerFromInputs);

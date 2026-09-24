@@ -130,6 +130,16 @@ $userStatus = $_SESSION['status'] ?? 'guest';
 
         <!-- halaman setelah login -->
 
+        <!-- halaman untuk user yang pending -->
+        <div id="pendingUsers" class="<?php echo ($userStatus === 'pending') ? '' : 'hidden'; ?>">
+            <p>Akun anda dalam status pending, mohon tunggu. Anda bisa konfirmasi ke admin</p>
+        </div>
+        
+        <!-- halaman untuk user yang rejected -->
+        <div id="pendingUsers" class="<?php echo ($userStatus === 'rejected') ? '' : 'hidden'; ?>">
+            <p>Akun anda telah ditolak akses. Bila anda merasa bahwa ada kesalahan mohon konfirmasi ke admin</p>
+        </div>
+
         <!-- Navbar Utama -->
         <?php if ($isLoggedIn): ?>
         <nav class="app-navbar">
@@ -160,16 +170,6 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         </nav>
         <?php endif; ?>
 
-        <!-- halaman untuk user yang pending -->
-        <div id="pendingUsers" class="<?php echo ($userStatus === 'pending') ? '' : 'hidden'; ?>">
-            <p>Akun anda dalam status pending, mohon tunggu. Anda bisa konfirmasi ke admin</p>
-        </div>
-        
-        <!-- halaman untuk user yang rejected -->
-        <div id="pendingUsers" class="<?php echo ($userStatus === 'rejected') ? '' : 'hidden'; ?>">
-            <p>Akun anda telah ditolak akses. Bila anda merasa bahwa ada kesalahan mohon konfirmasi ke admin</p>
-        </div>
-
         <!-- Viewer -->
         <div id="panelViewer" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
             Viewer
@@ -178,6 +178,28 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <!-- Config -->
         <div id="panelConfig" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
             Config
+            <form id="panoForm">
+                <div id="imagePreviewWrap">
+                    <img id="imagePreview" src="" alt="preview" class="hidden" />
+                    <span id="imagePreviewPlaceholder">No image selected</span>
+                </div>
+                <input id="panoramaUpload" type="file" accept=".png, .jpg, .jpeg" required>
+                <div class="hint">Equirectangular images, 2:1 ratio (e.g. 4096×2048). JPG/PNG.</div>
+                <input id="sceneId" type="text" placeholder="Scene ID" required>
+                <input id="area" type="text" placeholder="Area">
+                
+                <!-- Coordinates Inputs -->
+                <input id="latInput" type="number" step="any" min="-90" max="90" name="latitude" placeholder="Latitude" required>
+                <input id="lngInput" type="number" step="any" min="-180" max="180" name="longitude" placeholder="Longitude" required>
+                
+                <!-- Leaflet Map Container -->
+                <div id="coordinatePickerMap" style="height: 300px; width: 100%; margin-bottom: 15px; border-radius: 4px;"></div>
+
+                <input type="datetime-local" id="captureDateTime">
+                <input type="number" step="any" min="0" max="360" name="default_yaw" placeholder="Default Yaw">
+                <input type="number" step="any" min="-90" max="90" name="default_pitch" placeholder="Default Pitch">
+                <input type="number" step="any" min="1" max="180" name="hfov" placeholder="H.FOV">
+            </form>
         </div>
 
         <!-- Tag Editor -->
