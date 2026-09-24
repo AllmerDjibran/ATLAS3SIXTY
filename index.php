@@ -300,6 +300,9 @@ $userStatus = $_SESSION['status'] ?? 'guest';
 
         <!-- User Management. bisa diakses oleh admin saja -->
         <div id="panelUsers" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
+            <!-- Area Notifikasi Pesan AJAX -->
+            <div id="userAlertContainer" style="margin-bottom: 10px;"></div>
+
             <div style="margin-bottom: 15px;">
                 <!-- searchbar username -->
                 <input type="text" id="searchUsername" placeholder="Cari username..." autocomplete="off" style="padding: 6px; width: 250px;">
@@ -311,7 +314,8 @@ $userStatus = $_SESSION['status'] ?? 'guest';
             <!-- Form Tambah Akun (Hidden secara default) -->
             <div id="addAccountFormContainer" class="hidden" style="background: #f8f9fa; padding: 15px; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 15px;">
                 <h4 style="margin-top: 0;">Form Tambah Akun Baru</h4>
-                <form id="addAccountForm" method="POST" action="userManagement.php">
+                <!-- HAPUS atribut action, gunakan id untuk AJAX -->
+                <form id="addAccountForm">
                     <input type="hidden" name="action" value="add_user">
                     
                     <div style="display: inline-block; margin-right: 10px;">
@@ -342,17 +346,14 @@ $userStatus = $_SESSION['status'] ?? 'guest';
                             <th>No</th>
                             <th>Username</th>
                             <th>Status</th>
-                            <th>role</th>
+                            <th>Role</th>
                             <th>Tanggal Dibuat</th>
                             <th>Tanggal Diubah</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
                     <tbody id="tableBody">
-                        <?php 
-                        // Memuat data awal halaman 1
-                        include 'getAccounts.php'; 
-                        ?>
+                        <?php include 'getAccounts.php'; ?>
                     </tbody>
                 </table>
 

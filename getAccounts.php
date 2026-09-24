@@ -82,17 +82,14 @@ if (count($users) > 0) {
         $htmlRows .= "<tr data-userid='{$userId}'>";
         $htmlRows .= "<td>" . $no++ . "</td>";
         
-        // Kolom Username dengan Tombol Pensil & Input Tersembunyi untuk Edit
+        // Kolom Username
         $htmlRows .= "<td>";
-        $htmlRows .= "<form method='POST' action='userManagement.php' id='form-user-{$userId}'>";
-        $htmlRows .= "<input type='hidden' name='action' value='update_user'>";
-        $htmlRows .= "<input type='hidden' name='id' value='{$userId}'>";
-        $htmlRows .= "<input type='text' name='username' value='{$usernameVal}' style='width: 110px; padding: 2px;' required>";
+        $htmlRows .= "<input type='text' id='input-username-{$userId}' value='{$usernameVal}' style='width: 110px; padding: 2px;' required>";
         $htmlRows .= "</td>";
 
         // Kolom Status (Dropdown)
         $htmlRows .= "<td>";
-        $htmlRows .= "<select name='status' style='padding: 3px;'>";
+        $htmlRows .= "<select id='input-status-{$userId}' style='padding: 3px;'>";
         $htmlRows .= "<option value='pending' " . ($currentStatus == 'pending' ? 'selected' : '') . ">Pending</option>";
         $htmlRows .= "<option value='approved' " . ($currentStatus == 'approved' ? 'selected' : '') . ">Approved</option>";
         $htmlRows .= "<option value='rejected' " . ($currentStatus == 'rejected' ? 'selected' : '') . ">Rejected</option>";
@@ -101,7 +98,7 @@ if (count($users) > 0) {
         
         // Kolom Role (Dropdown)
         $htmlRows .= "<td>";
-        $htmlRows .= "<select name='role' style='padding: 3px;'>";
+        $htmlRows .= "<select id='input-role-{$userId}' style='padding: 3px;'>";
         $htmlRows .= "<option value='admin' " . ($currentRole == 'admin' ? 'selected' : '') . ">Admin</option>";
         $htmlRows .= "<option value='contributor' " . ($currentRole == 'contributor' ? 'selected' : '') . ">Contributor</option>";
         $htmlRows .= "<option value='visitor' " . ($currentRole == 'visitor' ? 'selected' : '') . ">Visitor</option>";
@@ -111,34 +108,17 @@ if (count($users) > 0) {
         $htmlRows .= "<td>" . htmlspecialchars($user['created_at'] ?? '') . "</td>";
         $htmlRows .= "<td>" . htmlspecialchars($user['updated_at'] ?? '') . "</td>";
 
-        // Kolom Aksi (3 Tombol)
+        // Kolom Aksi (Tombol Simpan, Reset Pass, Hapus menggunakan class pemicu JS)
         $htmlRows .= "<td>";
-        $htmlRows .= "<button type='submit' style='background:#007bff; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Simpan</button>";
-        $htmlRows .= "</form>"; // Tutup form update_user di sini
+        
+        // Tombol Simpan Update
+        $htmlRows .= "<button type='button' class='btnUpdateUser' data-id='{$userId}' style='background:#007bff; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Simpan</button>";
 
-        // Tombol Reset Password (bisa pakai form terpisah kecil)
-        $htmlRows .= "<form method='POST' action='userManagement.php' style='display:inline;' onsubmit='
-            let newPass = prompt(\"Masukkan password baru untuk user {$usernameVal}:\");
-            if (newPass === null) return false; // Jika admin klik Cancel
-            if (newPass.trim() === \"\") {
-                alert(\"Password baru tidak boleh kosong!\");
-                return false;
-            }
-            this.querySelector(\"input[name=new_password]\").value = newPass;
-            return confirm(\"Simpan password baru untuk user {$usernameVal}?\");
-        '>";
-        $htmlRows .= "<input type='hidden' name='action' value='reset_password'>";
-        $htmlRows .= "<input type='hidden' name='id' value='{$userId}'>";
-        $htmlRows .= "<input type='hidden' name='new_password' value=''>"; // Nilai akan diisi oleh JS prompt
-        $htmlRows .= "<button type='submit' style='background:#ffc107; color:black; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Reset Pass</button>";
-        $htmlRows .= "</form>";
+        // Tombol Reset Password
+        $htmlRows .= "<button type='button' class='btnResetPass' data-id='{$userId}' data-username='{$usernameVal}' style='background:#ffc107; color:black; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Reset Pass</button>";
 
         // Tombol Hapus Akun
-        $htmlRows .= "<form method='POST' action='userManagement.php' style='display:inline;' onsubmit='return confirm(\"Hapus akun {$usernameVal}?\");'>";
-        $htmlRows .= "<input type='hidden' name='action' value='delete_user'>";
-        $htmlRows .= "<input type='hidden' name='id' value='{$userId}'>";
-        $htmlRows .= "<button type='submit' style='background:#dc3545; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer;'>Hapus</button>";
-        $htmlRows .= "</form>";
+        $htmlRows .= "<button type='button' class='btnDeleteUser' data-id='{$userId}' style='background:#dc3545; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer;'>Hapus</button>";
 
         $htmlRows .= "</td>";
         $htmlRows .= "</tr>";

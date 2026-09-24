@@ -1,31 +1,12 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Ambil elemen tombol tab dan panel dari HTML
-    //elemen di bagian register/login
+    // ==========================================
+    // 1. MANAJEMEN TAB & PANEL (AUTH & MAIN APP)
+    // ==========================================
     const tabLogin      = document.getElementById('tabLogin');
     const tabRegister   = document.getElementById('tabRegister');
     const panelLogin    = document.getElementById('panelLogin');
     const panelRegister = document.getElementById('panelRegister');
 
-    //elemen di aplikasi utama setelah login
-    const tabViewer         = document.getElementById('tabViewer');
-    const tabConfig         = document.getElementById('tabConfig');
-    const tabTagEditor      = document.getElementById('tabTagEditor');
-    const tabObservations   = document.getElementById('tabObservations');
-    const tabReports        = document.getElementById('tabReports');
-    const tabProcedures     = document.getElementById('tabProcedures');
-    const tabDashboard      = document.getElementById('tabDashboard');
-    const tabUsers          = document.getElementById('tabUsers');
-
-    const panelViewer         = document.getElementById('panelViewer');
-    const panelConfig         = document.getElementById('panelConfig');
-    const panelTagEditor      = document.getElementById('panelTagEditor');
-    const panelObservations   = document.getElementById('panelObservations');
-    const panelReports        = document.getElementById('panelReports');
-    const panelProcedures     = document.getElementById('panelProcedures');
-    const panelDashboard      = document.getElementById('panelDashboard');
-    const panelUsers          = document.getElementById('panelUsers');
-
-    // 2. Fungsi untuk melakukan switch panel
     function switchTab(target) {
         if (target === 'login') {
             tabLogin.classList.add('tabActive');
@@ -40,55 +21,69 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function switchTab2(target) {
-        const tabs = [tabViewer, tabConfig, tabTagEditor, tabObservations, tabReports, tabProcedures, tabDashboard, tabUsers];
-        const panels = [panelViewer, panelConfig, panelTagEditor, panelObservations, panelReports, panelProcedures, panelDashboard, panelUsers];
-        
-        const targetMap = { 'Viewer': 0, 'Config': 1, 'Tag Editor': 2, 'Observations': 3, 'Reports': 4, 'Procedures': 5, 'Dashboard': 6, 'Users': 7 };
-        const activeIdx = targetMap[target];
-
-        tabs.forEach((tab, index) => {
-            if (tab) {
-                if (index === activeIdx) tab.classList.add('tabActive');
-                else tab.classList.remove('tabActive');
-            }
-        });
-
-        panels.forEach((panel, index) => {
-            if (panel) {
-                if (index === activeIdx) panel.classList.remove('hidden');
-                else panel.classList.add('hidden');
-            }
-        });
-    }
-
-    // 3. Pasang Event Listener ke tombol tab
     if (tabLogin) tabLogin.addEventListener('click', () => switchTab('login'));
     if (tabRegister) tabRegister.addEventListener('click', () => switchTab('register'));
 
-    if (tabViewer) tabViewer.addEventListener('click', () => switchTab2('Viewer'));
-    if (tabConfig) tabConfig.addEventListener('click', () => switchTab2('Config'));
-    if (tabTagEditor) tabTagEditor.addEventListener('click', () => switchTab2('Tag Editor'));
-    if (tabObservations) tabObservations.addEventListener('click', () => switchTab2('Observations'));
-    if (tabReports) tabReports.addEventListener('click', () => switchTab2('Reports'));
-    if (tabProcedures) tabProcedures.addEventListener('click', () => switchTab2('Procedures'));
-    if (tabDashboard) tabDashboard.addEventListener('click', () => switchTab2('Dashboard'));
-    if (tabUsers) tabUsers.addEventListener('click', () => switchTab2('Users'));
+    // Tab Utama Aplikasi
+    const tabs = [
+        document.getElementById('tabViewer'),
+        document.getElementById('tabConfig'),
+        document.getElementById('tabTagEditor'),
+        document.getElementById('tabObservations'),
+        document.getElementById('tabReports'),
+        document.getElementById('tabProcedures'),
+        document.getElementById('tabDashboard'),
+        document.getElementById('tabUsers')
+    ];
 
-    // 4. Real-time Search Input Handler (Users)
+    const panels = [
+        document.getElementById('panelViewer'),
+        document.getElementById('panelConfig'),
+        document.getElementById('panelTagEditor'),
+        document.getElementById('panelObservations'),
+        document.getElementById('panelReports'),
+        document.getElementById('panelProcedures'),
+        document.getElementById('panelDashboard'),
+        document.getElementById('panelUsers')
+    ];
+
+    const targetMap = { 'Viewer': 0, 'Config': 1, 'Tag Editor': 2, 'Observations': 3, 'Reports': 4, 'Procedures': 5, 'Dashboard': 6, 'Users': 7 };
+
+    function switchTab2(targetName) {
+        const activeIdx = targetMap[targetName];
+        tabs.forEach((tab, index) => {
+            if (tab) tab.classList.toggle('tabActive', index === activeIdx);
+        });
+        panels.forEach((panel, index) => {
+            if (panel) panel.classList.toggle('hidden', index !== activeIdx);
+        });
+    }
+
+    Object.keys(targetMap).forEach(key => {
+        const btn = document.getElementById(`tab${key.replace(/\s+/g, '')}`);
+        if (btn) btn.addEventListener('click', () => switchTab2(key));
+    });
+
+
+    // ==========================================
+    // 2. REAL-TIME SEARCH (USERS)
+    // ==========================================
     const searchInputUser = document.getElementById('searchUsername');
     if (searchInputUser) {
         let searchTimeout;
         searchInputUser.addEventListener('input', function() {
             clearTimeout(searchTimeout);
-            let keyword = this.value;
+            const keyword = this.value;
             searchTimeout = setTimeout(() => {
                 fetchData(1, keyword);
             }, 300);
         });
     }
 
-    // 5. Preview gambar di halaman config
+
+    // ==========================================
+    // 3. PREVIEW GAMBAR & PETA (CONFIG)
+    // ==========================================
     const panoramaUpload = document.getElementById('panoramaUpload');
     const imagePreview = document.getElementById('imagePreview');
     const imagePreviewPlaceholder = document.getElementById('imagePreviewPlaceholder');
@@ -102,12 +97,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 imagePreview.src = imageUrl;
                 imagePreview.classList.remove('hidden');
                 if (northIndicator) northIndicator.classList.remove('hidden');
-                imagePreviewPlaceholder.classList.add('hidden');
+                if (imagePreviewPlaceholder) imagePreviewPlaceholder.classList.add('hidden');
             }
         });
     }
 
-    // 6. Map di halaman config (Leaflet)
+    // Leaflet Map Picker
     const mapContainer = document.getElementById('coordinatePickerMap');
     if (mapContainer) {
         const pickerMap = L.map('coordinatePickerMap').setView([-7.9826, 112.6308], 13);
@@ -156,11 +151,15 @@ document.addEventListener('DOMContentLoaded', () => {
         lngInput.addEventListener('change', updateMarkerFromInputs);
     }
 
-    // 7. Interaksi Sidebar, Form Load, Submit AJAX & Delete Scene (Halaman Config)
+
+    // ==========================================
+    // 4. SCENE MANAGEMENT & CONFIG FORM
+    // ==========================================
     const sceneListContainer = document.getElementById("sceneListContainer");
     const searchSceneInput = document.getElementById("searchScene");
     const panoForm = document.getElementById("panoForm");
     const btnDeleteScene = document.getElementById("btnDeleteScene");
+    const btnNewScene = document.getElementById("btnNewScene");
 
     let allScenes = [];
 
@@ -199,8 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
             item.addEventListener("click", function() {
                 document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
                 this.classList.add("active");
-                const sceneData = JSON.parse(this.getAttribute("data-scenejson"));
-                populateForm(sceneData);
+                populateForm(JSON.parse(this.getAttribute("data-scenejson")));
             });
         });
     }
@@ -231,12 +229,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         hiddenIdInput.value = data.id;
 
-        if (btnDeleteScene) {
-            btnDeleteScene.classList.remove("hidden");
-        }
+        if (btnDeleteScene) btnDeleteScene.classList.remove("hidden");
     }
 
-    const btnNewScene = document.getElementById("btnNewScene");
     if (btnNewScene) {
         btnNewScene.addEventListener("click", () => {
             panoForm.reset();
@@ -250,31 +245,19 @@ document.addEventListener('DOMContentLoaded', () => {
             let hiddenIdInput = panoForm.querySelector("input[name='id']");
             if (hiddenIdInput) hiddenIdInput.value = "";
 
-            if (btnDeleteScene) {
-                btnDeleteScene.classList.add("hidden");
-            }
+            if (btnDeleteScene) btnDeleteScene.classList.add("hidden");
         });
     }
 
-    // --- SUBMIT FORM AJAX (Menetap di Halaman Config & Refresh Sidebar) ---
     if (panoForm) {
         panoForm.addEventListener("submit", async function(e) {
-            e.preventDefault(); // Cegah halaman reload / pindah ke halaman JSON
+            e.preventDefault();
             const formData = new FormData(panoForm);
-
             try {
-                const response = await fetch("configFormController.php", {
-                    method: "POST",
-                    body: formData
-                });
-
+                const response = await fetch("configFormController.php", { method: "POST", body: formData });
                 const result = await response.json();
-                if (result.status === "success") {
-                    alert(result.message);
-                    loadScenes(); // Perbarui sidebar secara langsung
-                } else {
-                    alert("Gagal: " + result.message);
-                }
+                alert(result.message);
+                if (result.status === "success") loadScenes();
             } catch (error) {
                 console.error("Error:", error);
                 alert("Terjadi kesalahan koneksi saat menyimpan data.");
@@ -282,7 +265,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- TOMBOL HAPUS (DELETE SCENE) ---
     if (btnDeleteScene) {
         btnDeleteScene.addEventListener("click", async () => {
             const hiddenIdInput = panoForm.querySelector("input[name='id']");
@@ -293,25 +275,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const isConfirmed = confirm(`Apakah Anda benar-benar ingin menghapus panorama "${sceneIdVal}"?`);
-            if (!isConfirmed) return;
+            if (!confirm(`Apakah Anda benar-benar ingin menghapus panorama "${sceneIdVal}"?`)) return;
 
             try {
                 const formData = new FormData();
                 formData.append("id", hiddenIdInput.value);
-
-                const response = await fetch("deleteScene.php", {
-                    method: "POST",
-                    body: formData
-                });
-
+                const response = await fetch("deleteScene.php", { method: "POST", body: formData });
                 const result = await response.json();
+                
+                alert(result.message);
                 if (result.status === "success") {
-                    alert(result.message);
                     if (btnNewScene) btnNewScene.click();
                     loadScenes();
-                } else {
-                    alert("Gagal menghapus: " + result.message);
                 }
             } catch (error) {
                 console.error("Error:", error);
@@ -331,14 +306,54 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function escapeHtml(str) {
-        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    loadScenes();
+
+
+    // ==========================================
+    // 5. USER MANAGEMENT TOGGLE & ADD FORM
+    // ==========================================
+    const btnToggleAddForm = document.getElementById('btnToggleAddForm');
+    const btnCloseAddForm = document.getElementById('btnCloseAddForm');
+    const addAccountFormContainer = document.getElementById('addAccountFormContainer');
+
+    if (btnToggleAddForm && addAccountFormContainer) {
+        btnToggleAddForm.addEventListener('click', () => addAccountFormContainer.classList.toggle('hidden'));
+    }
+    if (btnCloseAddForm && addAccountFormContainer) {
+        btnCloseAddForm.addEventListener('click', () => addAccountFormContainer.classList.add('hidden'));
     }
 
-    loadScenes();
+    const addAccountForm = document.getElementById('addAccountForm');
+    if (addAccountForm) {
+        addAccountForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const formData = new FormData(addAccountForm);
+            try {
+                const response = await fetch('userManagement.php', { method: 'POST', body: formData });
+                const result = await response.json();
+                showAlertMessage(result.message, result.status === 'success');
+
+                if (result.status === 'success') {
+                    addAccountForm.reset();
+                    if (addAccountFormContainer) addAccountFormContainer.classList.add('hidden');
+                    fetchData(1);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        });
+    }
 });
 
-// Fungsi Global untuk Fetch Data AJAX (Pencarian & Paginasi User)
+
+// ==========================================
+// 6. GLOBAL FUNCTIONS & EVENT DELEGATION
+// ==========================================
+
+function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+
 function fetchData(page = 1, search = '') {
     fetch(`getAccounts.php?ajax=true&page=${page}&search_username=${encodeURIComponent(search)}`)
         .then(response => response.json())
@@ -352,36 +367,124 @@ function fetchData(page = 1, search = '') {
         .catch(error => console.error('Gagal mengambil data:', error));
 }
 
-// Script untuk toggle form tambah akun
-const btnToggleAddForm = document.getElementById('btnToggleAddForm');
-if (btnToggleAddForm) {
-    btnToggleAddForm.addEventListener('click', function() {
-        const formContainer = document.getElementById('addAccountFormContainer');
-        if (formContainer) formContainer.classList.toggle('hidden');
-    });
-}
-
-const btnCloseAddForm = document.getElementById('btnCloseAddForm');
-if (btnCloseAddForm) {
-    btnCloseAddForm.addEventListener('click', function() {
-        const formContainer = document.getElementById('addAccountFormContainer');
-        if (formContainer) formContainer.classList.add('hidden');
-    });
-}
-
-// Fungsi untuk mengaktifkan input edit username
-function enableEditUsername(userId) {
-    const spanName = document.getElementById('username-text-' + userId);
-    const inputName = document.getElementById('username-input-' + userId);
+function showAlertMessage(message, isSuccess = true) {
+    let alertContainer = document.getElementById('userAlertContainer');
     
-    if (spanName && inputName) {
-        if (spanName.style.display !== 'none') {
-            spanName.style.display = 'none';
-            inputName.style.display = 'inline-block';
-            inputName.focus();
-        } else {
-            spanName.style.display = 'inline';
-            inputName.style.display = 'none';
+    // Jika container belum ada di HTML, buat secara otomatis
+    if (!alertContainer) {
+        alertContainer = document.createElement('div');
+        alertContainer.id = 'userAlertContainer';
+        document.body.appendChild(alertContainer);
+    }
+
+    // Atur posisi fixed di pojok kiri atas (di bawah navbar) dengan z-index tinggi
+    alertContainer.style.cssText = `
+        position: fixed;
+        top: 75px; /* Ubah angka ini jika navbar Anda lebih tinggi atau lebih rendah */
+        left: 20px;
+        z-index: 9999; /* Layer terpisah di atas form/konten */
+        display: flex;
+        flex-direction: column; /* Menumpuk ke bawah secara otomatis */
+        gap: 8px; /* Jarak antar notifikasi */
+        max-width: 350px;
+        pointer-events: none; /* Supaya area kosong tidak menghalangi klik ke elemen di bawahnya */
+    `;
+
+    // Buat elemen notifikasi satuan (toast)
+    const alertItem = document.createElement('div');
+    const bg = isSuccess ? '#d4edda' : '#f8d7da';
+    const color = isSuccess ? '#155724' : '#721c24';
+
+    alertItem.style.cssText = `
+        padding: 12px 16px; 
+        background: ${bg}; 
+        color: ${color}; 
+        border-radius: 6px; 
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+        opacity: 1; 
+        transform: translateY(0);
+        transition: opacity 0.5s ease, transform 0.5s ease;
+        pointer-events: auto; /* Agar notifikasi tetap interaktif */
+    `;
+    alertItem.textContent = message;
+
+    // Masukkan ke dalam container (akan otomatis menumpuk ke bawah)
+    alertContainer.appendChild(alertItem);
+
+    // Proses Fade Out setelah tepat 2 detik (2000 ms)
+    setTimeout(() => {
+        alertItem.style.opacity = '0';
+        alertItem.style.transform = 'translateY(-10px)'; // Efek geser sedikit ke atas saat menghilang
+        
+        // Hapus elemen dari DOM setelah animasi transisi selesai (0.5 detik)
+        setTimeout(() => {
+            alertItem.remove();
+        }, 500);
+    }, 2000);
+}
+
+// Global Event Delegation untuk Tabel User (Update, Reset Password, Hapus)
+document.addEventListener('click', async function(e) {
+    const btnUpdate = e.target.closest('.btnUpdateUser');
+    const btnReset = e.target.closest('.btnResetPass');
+    const btnDelete = e.target.closest('.btnDeleteUser');
+
+    if (btnUpdate) {
+        const userId = btnUpdate.getAttribute('data-id');
+        const formData = new FormData();
+        formData.append('action', 'update_user');
+        formData.append('id', userId);
+        formData.append('username', document.getElementById(`input-username-${userId}`).value);
+        formData.append('status', document.getElementById(`input-status-${userId}`).value);
+        formData.append('role', document.getElementById(`input-role-${userId}`).value);
+
+        await sendUserDataAction(formData);
+    }
+
+    if (btnReset) {
+        const userId = btnReset.getAttribute('data-id');
+        const username = btnReset.getAttribute('data-username');
+        
+        let newPass = prompt(`Masukkan password baru untuk user ${username}:`);
+        if (newPass === null) return; 
+        if (newPass.trim() === "") {
+            alert("Password baru tidak boleh kosong!");
+            return;
         }
+        
+        if (!confirm(`Simpan password baru untuk user ${username}?`)) return;
+
+        const formData = new FormData();
+        formData.append('action', 'reset_password');
+        formData.append('id', userId);
+        formData.append('new_password', newPass);
+
+        await sendUserDataAction(formData);
+    }
+
+    if (btnDelete) {
+        const userId = btnDelete.getAttribute('data-id');
+        if (!confirm("Apakah Anda benar-benar ingin menghapus akun ini?")) return;
+
+        const formData = new FormData();
+        formData.append('action', 'delete_user');
+        formData.append('id', userId);
+
+        await sendUserDataAction(formData);
+    }
+});
+
+async function sendUserDataAction(formData) {
+    try {
+        const response = await fetch('userManagement.php', { method: 'POST', body: formData });
+        const result = await response.json();
+        
+        showAlertMessage(result.message, result.status === 'success');
+        if (result.status === 'success' && typeof fetchData === 'function') {
+            fetchData(1);
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Terjadi kesalahan koneksi.');
     }
 }
