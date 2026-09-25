@@ -63,6 +63,10 @@ try {
         $area         = trim($_POST['area'] ?? null);
         $title        = $sceneId; 
         
+        // Ambil data Latitude dan Longitude
+        $latitude     = isset($_POST['latitude']) && $_POST['latitude'] !== '' ? (float)$_POST['latitude'] : null;
+        $longitude    = isset($_POST['longitude']) && $_POST['longitude'] !== '' ? (float)$_POST['longitude'] : null;
+
         $captureDate  = $_POST['captureDateTime'] ?? null;
         $defaultYaw   = isset($_POST['default_yaw']) && $_POST['default_yaw'] !== '' ? (float)$_POST['default_yaw'] : null;
         $defaultPitch = isset($_POST['default_pitch']) && $_POST['default_pitch'] !== '' ? (float)$_POST['default_pitch'] : null;
@@ -74,6 +78,10 @@ try {
             throw new Exception("Scene ID wajib diisi.");
         }
 
+        if ($latitude === null || $longitude === null) {
+            throw new Exception("Latitude dan Longitude wajib diisi.");
+        }
+
         // --- Eksekusi Database (INSERT atau UPDATE) ---
         if (!empty($editId)) {
             // Query UPDATE untuk mode Edit
@@ -81,6 +89,8 @@ try {
                         scene_id = :scene_id, 
                         title = :title, 
                         area = :area, 
+                        latitude = :latitude,
+                        longitude = :longitude,
                         panorama = :panorama, 
                         default_yaw = :default_yaw, 
                         default_pitch = :default_pitch, 
@@ -94,6 +104,8 @@ try {
                 ':scene_id'     => $sceneId,
                 ':title'        => $title,
                 ':area'         => (!empty($area) ? $area : null),
+                ':latitude'     => $latitude,
+                ':longitude'    => $longitude,
                 ':panorama'     => $panoramaPath,
                 ':default_yaw'  => $defaultYaw,
                 ':default_pitch'=> $defaultPitch,
@@ -106,14 +118,16 @@ try {
             $message = 'Scene berhasil diperbarui!';
         } else {
             // Query INSERT untuk mode Tambah Baru
-            $sql = "INSERT INTO scenes (scene_id, title, area, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
-                    VALUES (:scene_id, :title, :area, :panorama, :default_yaw, :default_pitch, :h_fov, :north_offset, :capture_date)";
+            $sql = "INSERT INTO scenes (scene_id, title, area, latitude, longitude, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
+                    VALUES (:scene_id, :title, :area, :latitude, :longitude, :panorama, :default_yaw, :default_pitch, :h_fov, :north_offset, :capture_date)";
             
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
                 ':scene_id'     => $sceneId,
                 ':title'        => $title,
                 ':area'         => (!empty($area) ? $area : null),
+                ':latitude'     => $latitude,
+                ':longitude'    => $longitude,
                 ':panorama'     => $panoramaPath,
                 ':default_yaw'  => $defaultYaw,
                 ':default_pitch'=> $defaultPitch,

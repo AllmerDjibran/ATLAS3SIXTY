@@ -1,0 +1,225 @@
+// ==========================================
+// SCENE MANAGEMENT (CONFIG FORM, LIST, CRUD)
+// Depends on: utils.js (escapeHtml), pannellum-viewer.js (loadPannellumViewer)
+// ==========================================
+let allScenes = [];
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadScenes();
+
+    const searchSceneInput = document.getElementById("searchScene");
+    const panoForm = document.getElementById("panoForm");
+    const btnDeleteScene = document.getElementById("btnDeleteScene");
+    const btnNewScene = document.getElementById("btnNewScene");
+    const panoramaUpload = document.getElementById('panoramaUpload');
+    const imagePreview = document.getElementById('imagePreview');
+    const imagePreviewPlaceholder = document.getElementById('imagePreviewPlaceholder');
+
+    if (btnNewScene) {
+        btnNewScene.addEventListener("click", () => {
+            panoForm.reset();
+
+            const editIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
+            if (editIdInput) editIdInput.value = "";
+
+            if (panoramaUpload) panoramaUpload.setAttribute("required", "required");
+
+            if (imagePreview) {
+                imagePreview.src = "";
+                imagePreview.classList.add("hidden");
+            }
+            if (imagePreviewPlaceholder) {
+                imagePreviewPlaceholder.classList.remove("hidden");
+                imagePreviewPlaceholder.style.display = "block";
+            }
+
+            if (btnDeleteScene) btnDeleteScene.classList.add("hidden");
+            document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
+        });
+    }
+
+    if (panoForm) {
+        panoForm.addEventListener("submit", async function(e) {
+            e.preventDefault();
+            const formData = new FormData(panoForm);
+            try {
+                const response = await fetch("configFormController.php", { method: "POST", body: formData });
+                const result = await response.json();
+                alert(result.message);
+                if (result.status === "success") loadScenes();
+            } catch (error) {
+                console.error("Error:", error);
+                alert("Terjadi kesalahan koneksi saat menyimpan data.");
+            }
+        });
+    }
+
+    if (btnDeleteScene) {
+        btnDeleteScene.addEventListener("click", async () => {
+            const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
+            const sceneIdVal = document.getElementById("sceneId").value;
+
+            if (!hiddenIdInput || !hiddenIdInput.value) {
+                alert("Tidak ada scene yang dipilih untuk dihapus.");
+                return;
+            }
+
+            if (!confirm(`Apakah Anda benar-benar ingin menghapus panorama "${sceneIdVal}"?`)) return;
+
+            try {
+                const formData = new FormData();
+                formData.append("id", hiddenIdInput.value);
+                const response = await fetch("deleteScene.php", { method: "POST", body: formData });
+                const result = await response.json();
+
+                alert(result.message);
+                if (result.status === "success") {
+                    if (btnNewScene) btnNewScene.click();
+                    loadScenes();
+                }
+            } catch (error) {
+                console.error("Error:", error);
+                alert("Terjadi kesalahan koneksi saat menghapus data.");
+            }
+        });
+    }
+
+    if (searchSceneInput) {
+        searchSceneInput.addEventListener("input", (e) => {
+            const keyword = e.target.value.toLowerCase();
+            const filtered = allScenes.filter(scene =>
+                scene.scene_id.toLowerCase().includes(keyword) ||
+                (scene.area && scene.area.toLowerCase().includes(keyword))
+            );
+            renderSceneList(filtered);
+        });
+    }
+});
+
+function loadScenes() {
+    const container = document.getElementById('sceneListContainer');
+    if (!container) return;
+
+    container.innerHTML = '<div class="loading-text">Memuat data...</div>';
+
+    fetch('getScenes.php')
+        .then(response => response.json())
+        .then(result => {
+            if (result.status === 'success') {
+                allScenes = result.data;
+                renderSceneList(allScenes);
+            } else {
+                container.innerHTML = `<div class="loading-text" style="color:red;">Gagal memuat: ${result.message}</div>`;
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching scenes:', error);
+            container.innerHTML = '<div class="loading-text" style="color:red;">Terjadi kesalahan koneksi.</div>';
+        });
+}
+
+function renderSceneList(scenes) {
+    const container = document.getElementById('sceneListContainer');
+    if (!container) return;
+
+    container.innerHTML = '';
+    if (scenes.length === 0) {
+        container.innerHTML = '<div class="empty-text">Belum ada scene tersedia.</div>';
+        return;
+    }
+
+    scenes.forEach((scene, index) => {
+        const item = document.createElement('div');
+        item.className = 'scene-item';
+        item.dataset.id = scene.id;
+
+        item.innerHTML = `
+            <div class="scene-item-info">
+                <strong>${escapeHtml(scene.scene_id)}</strong>
+                <small>${escapeHtml(scene.area || 'Tanpa Area')}</small>
+            </div>
+        `;
+
+        item.addEventListener('click', function() {
+            document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
+            item.classList.add('active');
+
+            loadPannellumViewer(
+                scene.panorama,
+                scene.default_yaw,
+                scene.default_pitch,
+                scene.h_fov,
+                scene.north_offset
+            );
+
+            populateForm(scene);
+        });
+
+        container.appendChild(item);
+
+        // Otomatis muat scene pertama sebagai default di viewer saat pertama kali dimuat
+        if (index === 0) {
+            loadPannellumViewer(
+                scene.panorama,
+                scene.default_yaw,
+                scene.default_pitch,
+                scene.h_fov,
+                scene.north_offset
+            );
+            populateForm(scene);
+            item.classList.add('active');
+        }
+    });
+}
+
+function populateForm(scene) {
+    let editIdInput = document.getElementById('formEditId');
+    const panoForm = document.getElementById('panoForm');
+
+    if (!editIdInput && panoForm) {
+        editIdInput = document.createElement("input");
+        editIdInput.type = "hidden";
+        editIdInput.name = "id";
+        editIdInput.id = "formEditId";
+        panoForm.appendChild(editIdInput);
+    }
+    if (editIdInput) editIdInput.value = scene.id;
+
+    const panoUploadInput = document.getElementById('panoramaUpload');
+    if (panoUploadInput) {
+        panoUploadInput.removeAttribute('required');
+    }
+
+    document.getElementById('sceneId').value = scene.scene_id || '';
+    document.getElementById('area').value = scene.area || '';
+
+    const latInput = document.getElementById('latInput');
+    const lngInput = document.getElementById('lngInput');
+    if (latInput) latInput.value = scene.latitude || '';
+    if (lngInput) lngInput.value = scene.longitude || '';
+
+    document.getElementById('captureDateTime').value = scene.capture_date || '';
+
+    const yawInput = document.querySelector('input[name="default_yaw"]');
+    if (yawInput) yawInput.value = scene.default_yaw || '';
+
+    const pitchInput = document.querySelector('input[name="default_pitch"]');
+    if (pitchInput) pitchInput.value = scene.default_pitch || '';
+
+    const hfovInput = document.querySelector('input[name="hfov"]');
+    if (hfovInput) hfovInput.value = scene.h_fov || '';
+
+    const northOffsetInput = document.getElementById('cfgNorthOffset');
+    if (northOffsetInput) northOffsetInput.value = scene.north_offset || '';
+
+    const btnDelete = document.getElementById('btnDeleteScene');
+    if (btnDelete) btnDelete.classList.remove('hidden');
+
+    const imgPreview = document.getElementById('imagePreview');
+    const placeholder = document.getElementById('imagePreviewPlaceholder');
+    if (imgPreview && placeholder && scene.panorama) {
+        imgPreview.src = scene.panorama;
+        imgPreview.classList.remove('hidden');
+        placeholder.classList.add('hidden');
+    }
+}

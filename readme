@@ -3,4 +3,5 @@ version 2.0.0 menambahkan isi halaman config
 version 2.1.0 menambahkan controller untuk form upload pano
 version 2.2.1 menambahkan fitur edit data pano dan css
 version 2.3.1 membenarkan bugs di edit user
-- edit user ada bug notifnya muncul sekali dan data tidak bisa diubah lebih dari satu kali, dan jika ingin diubah lebih dari satu kali maka harus refresh halaman terlebih dahulu
+version 3.0.0 menambahkan prototype viewer pannellum
+ada bug di config dimana update form masih belum stabil karena tidak terupdate ke database

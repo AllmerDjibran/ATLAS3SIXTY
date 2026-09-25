@@ -29,6 +29,8 @@ function getDBConnection() {
             scene_id TEXT NOT NULL,
             title TEXT NOT NULL,
             area TEXT,
+            latitude REAL,
+            longitude REAL,
             panorama TEXT NOT NULL,
             default_yaw REAL,
             default_pitch REAL,

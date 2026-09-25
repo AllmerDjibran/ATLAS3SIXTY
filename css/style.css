@@ -508,11 +508,14 @@ button { font-family: inherit; }
 #imagePreviewPlaceholder { font-size: .9rem; color: var(--ink-faint); }
 
 #coordinatePickerMap {
+    position: relative;
     height: 300px !important;
+    width: 100% !important;
     margin-bottom: 0 !important;
     border: 1px solid var(--border) !important;
     border-radius: var(--radius) !important;
-    z-index: 0;
+    z-index: 1;
+    grid-column: 1 / -1 !important;
 }
 
 /* baris lat/lng & yaw/pitch/fov: dua kolom di layar lebar */
