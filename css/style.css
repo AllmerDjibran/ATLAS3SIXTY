@@ -7,10 +7,10 @@
 /* ---------- 1. Design tokens ---------- */
 :root {
     /* Permukaan */
-    --bg:            #eef2f4;
-    --surface:       #ffffff;
-    --surface-alt:   #f6f8f9;
-    --border:        #d9e1e5;
+    --bg:          #eef2f4;
+    --surface:     #ffffff;
+    --surface-alt: #f6f8f9;
+    --border:      #d9e1e5;
     --border-strong: #c3cfd6;
 
     /* Teks */
@@ -49,17 +49,23 @@
 /* ---------- 2. Reset & dasar ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { 
+    -webkit-text-size-adjust: 100%; 
+    scroll-behavior: smooth; 
+    height: 100%; /* Ditambahkan agar tinggi 100vh akurat */
+}
 
 body {
     margin: 0;
     min-height: 100vh;
+    height: 100%; /* Ditambahkan untuk mengunci tinggi halaman */
     font-family: var(--font);
     font-size: 15px;
     line-height: 1.55;
     color: var(--ink);
     background: var(--bg);
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden; /* Mencegah geseran horizontal */
 }
 
 h1, h2, h3, h4 { margin: 0 0 .5em; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
@@ -458,18 +464,71 @@ button { font-family: inherit; }
 
 @media (max-width: 720px) {
     .app-navbar { gap: 12px; padding: 0 12px; }
-    .nav-brand { font-size: 0; }          /* sisakan ikon saja */
+    .nav-brand { font-size: 0; }         /* sisakan ikon saja */
     .nav-brand span { font-size: 1.3rem; }
     #userHeader span { display: none; }
 }
 
-/* ---------- 7. Panel konten ---------- */
-#panelViewer, #panelConfig, #panelTagEditor, #panelObservations,
+/* ---------- 7. Panel konten umum & Viewer Khusus Fullscreen ---------- */
+#panelConfig, #panelTagEditor, #panelObservations,
 #panelReports, #panelProcedures, #panelDashboard, #panelUsers {
     width: 100%;
     max-width: 1440px;
     margin: 0 auto;
     padding: 28px 24px 48px;
+}
+
+/* Panel Viewer dibuat khusus memenuhi sisa ruang layar di bawah navbar */
+#panelViewer {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--nav-h));
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* Kontainer Pannellum mengambil seluruh ruang sisa dalam #panelViewer */
+#panelViewer #panorama {
+    flex: 1;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+#sceneSelectorPanel {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 10; /* Pastikan berada di atas canvas Pannellum */
+    background: rgba(0, 0, 0, 0.7);
+    padding: 8px 12px;
+    border-radius: 6px;
+    color: #fff;
+    font-family: sans-serif;
+    font-size: 14px;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+}
+
+#sceneSelectorPanel label {
+    margin-right: 6px;
+    font-weight: bold;
+}
+
+#sceneSelectorPanel select {
+    background: #222;
+    color: #fff;
+    border: 1px solid #444;
+    padding: 4px 8px;
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+}
+
+#sceneSelectorPanel select:hover {
+    border-color: #666;
 }
 
 /* Konfigurasi: form di kiri, daftar scene di kanan */
@@ -796,8 +855,8 @@ button { font-family: inherit; }
 #paginationContainer .current,
 #paginationContainer [aria-current="page"] { color: #fff; background: var(--brand); border-color: var(--brand); }
 
-/* ---------- 11. Placeholder panel (Viewer, Reports, dst.) ---------- */
-#panelViewer, #panelTagEditor, #panelObservations,
+/* ---------- 11. Placeholder panel lainnya (TagEditor, Observations, dll.) ---------- */
+#panelTagEditor, #panelObservations,
 #panelReports, #panelProcedures, #panelDashboard {
     font-size: 1.1rem;
     font-weight: 600;
