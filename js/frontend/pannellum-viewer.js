@@ -47,6 +47,10 @@ function fetchScenesFromDB(showNotification = false) {
                         firstScene.h_fov || 100, 
                         firstScene.north_offset || 0
                     );
+
+                    if (typeof updateMiniMap === 'function') {
+                        updateMiniMap(firstScene);
+                    }
                 }
 
                 if (showNotification) {
@@ -94,10 +98,19 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         "yaw": parseFloat(defaultYaw) || 0,
         "pitch": parseFloat(defaultPitch) || 0,
         "hfov": parseFloat(hfov) || 100,
-        "compass": true,
+        // Kompas bawaan Pannellum dimatikan karena sudah digantikan oleh
+        // kompas custom di panel minimap (lihat viewer-minimap.js)
+        "compass": false,
         "northOffset": parseFloat(northOffset) || 0,
-        "showControls": true
+        "showControls": true,
+        "showZoomCtrl": false,
+        "showFullscreenCtrl": false
     });
+
+    // Sinkronkan kompas custom begitu viewer siap
+    if (typeof startCompassSync === 'function') {
+        startCompassSync();
+    }
 }
 
 // Handler ketika dropdown scene diubah
@@ -113,6 +126,10 @@ function onSceneChange(selectElement) {
             scene.h_fov || 100,
             scene.north_offset || 0
         );
+
+        if (typeof updateMiniMap === 'function') {
+            updateMiniMap(scene);
+        }
     }
 }
 
@@ -124,3 +141,38 @@ function refreshPannellumViewer() {
         }, 300); 
     }
 }
+
+// Tambahkan fungsi ini untuk mengaktifkan kontrol kustom pojok kiri bawah
+document.addEventListener('DOMContentLoaded', () => {
+    const btnZoomIn = document.getElementById('customZoomIn');
+    const btnZoomOut = document.getElementById('customZoomOut');
+    const btnFullscreen = document.getElementById('customFullscreen');
+
+    if (btnZoomIn) {
+        btnZoomIn.addEventListener('click', () => {
+            if (viewer && typeof viewer.setHfov === 'function') {
+                const currentHfov = viewer.getHfov();
+                // Angka '15' adalah besar lompatan zoom, '200' adalah durasi milidetik (buat lebih kecil misal 100 atau 0 agar instan)
+                viewer.setHfov(Math.max(currentHfov - 15, 20), false, 150); 
+            }
+        });
+    }
+
+    if (btnZoomOut) {
+        btnZoomOut.addEventListener('click', () => {
+            if (viewer && typeof viewer.setHfov === 'function') {
+                const currentHfov = viewer.getHfov();
+                // Lompatan zoom out sebesar 15 dengan durasi animasi singkat (150ms)
+                viewer.setHfov(Math.min(currentHfov + 15, 120), false, 150); 
+            }
+        });
+    }
+
+    if (btnFullscreen) {
+        btnFullscreen.addEventListener('click', () => {
+            if (viewer && typeof viewer.toggleFullscreen === 'function') {
+                viewer.toggleFullscreen();
+            }
+        });
+    }
+});

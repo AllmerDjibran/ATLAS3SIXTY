@@ -62,6 +62,7 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <!-- script.js untuk frontend & AJAX search -->
         <script src="js/frontend/utils.js"></script>
         <script src="js/frontend/pannellum-viewer.js"></script>
+        <script src="js/frontend/viewer-minimap.js"></script>
         <script src="js/frontend/tab-management.js"></script>
         <script src="js/frontend/image-preview.js"></script>
         <script src="js/frontend/map-picker.js"></script>
