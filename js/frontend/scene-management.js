@@ -43,11 +43,32 @@ document.addEventListener('DOMContentLoaded', () => {
         panoForm.addEventListener("submit", async function(e) {
             e.preventDefault();
             const formData = new FormData(panoForm);
+            
+            // Ambil ID yang sedang diedit saat ini (jika ada) untuk mempertahankan fokus setelah save
+            const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
+            const editingId = hiddenIdInput ? hiddenIdInput.value : null;
+
             try {
                 const response = await fetch("configFormController.php", { method: "POST", body: formData });
                 const result = await response.json();
                 alert(result.message);
-                if (result.status === "success") loadScenes();
+                
+                if (result.status === "success") {
+                    // Muat ulang daftar scene, lalu sinkronkan viewer & dropdown
+                    loadScenes(editingId); 
+                    
+                    // Jika file viewer.js aktif, perbarui juga fetchScenesFromDB-nya secara senyap
+                    if (typeof fetchScenesFromDB === 'function') {
+                        fetchScenesFromDB(false);
+                    }
+
+                    // Beri sedikit jeda agar fetch data selesai, lalu paksa minimap viewer update posisi baru
+                    setTimeout(() => {
+                        if (typeof refreshActiveMiniMap === 'function') {
+                            refreshActiveMiniMap();
+                        }
+                    }, 400);
+                }
             } catch (error) {
                 console.error("Error:", error);
                 alert("Terjadi kesalahan koneksi saat menyimpan data.");
@@ -97,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-function loadScenes() {
+function loadScenes(targetSceneId = null) {
     const container = document.getElementById('sceneListContainer');
     if (!container) return;
 
@@ -108,6 +129,14 @@ function loadScenes() {
         .then(result => {
             if (result.status === 'success') {
                 allScenes = result.data;
+                
+                // Jika ada targetSceneId yang sedang diedit, set activeSceneId ke ID tersebut
+                if (targetSceneId) {
+                    activeSceneId = targetSceneId;
+                } else if (!activeSceneId && allScenes.length > 0) {
+                    activeSceneId = allScenes[0].id;
+                }
+
                 renderSceneList(allScenes);
             } else {
                 container.innerHTML = `<div class="loading-text" style="color:red;">Gagal memuat: ${result.message}</div>`;

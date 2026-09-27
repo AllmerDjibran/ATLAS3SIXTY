@@ -49,11 +49,20 @@ function initMiniMap() {
  * @param {Object} scene - objek scene dari scenesData (butuh latitude & longitude)
  */
 function updateMiniMap(scene) {
-    if (!scene) return;
+    if (!scene) {
+        console.warn("updateMiniMap: Objek scene kosong/undefined.");
+        return;
+    }
+
+    console.log("Data scene aktif di minimap:", scene); // Debugging cek isi data
 
     const lat = parseFloat(scene.latitude);
     const lng = parseFloat(scene.longitude);
-    if (isNaN(lat) || isNaN(lng)) return;
+
+    if (isNaN(lat) || isNaN(lng)) {
+        console.warn(`updateMiniMap: Koordinat tidak valid untuk scene "${scene.scene_id || scene.title}". Lat: ${scene.latitude}, Lng: ${scene.longitude}`);
+        return;
+    }
 
     if (!miniMap) initMiniMap();
     if (!miniMap) return;
@@ -66,10 +75,10 @@ function updateMiniMap(scene) {
         miniMapMarker = L.marker(latlng).addTo(miniMap);
     }
 
+    // Gunakan setView dengan zoom tetap atau default 17 agar peta langsung bergeser
     miniMap.setView(latlng, miniMap.getZoom() || 17);
 
-    // Container bisa saja baru terlihat (mis. setelah ganti tab), pastikan
-    // Leaflet menghitung ulang ukurannya supaya tile tidak terpotong.
+    // Pastikan ukuran peta disegarkan
     setTimeout(() => {
         if (miniMap) miniMap.invalidateSize();
     }, 200);
@@ -100,4 +109,35 @@ function updateCompassNeedle() {
     const rotation = -(yaw - northOffset);
 
     needle.style.transform = `rotate(${rotation}deg)`;
+}
+
+/**
+ * Memperbarui posisi minimap secara langsung berdasarkan data scene aktif saat ini
+ * Dapat dipanggil dari luar (misal setelah form config disimpan)
+ */
+function refreshActiveMiniMap() {
+    // Jika variabel scenesData dan activeSceneId tersedia di global scope
+    if (typeof scenesData !== 'undefined' && scenesData.length > 0) {
+        // Cari scene yang sedang aktif saat ini
+        let activeScene = null;
+        
+        // Cek apakah activeSceneId dari scene-management.js tersedia
+        if (typeof activeSceneId !== 'undefined' && activeSceneId !== null) {
+            activeScene = scenesData.find(s => String(s.id) === String(activeSceneId));
+        }
+        
+        // Jika tidak ketemu, fallback ke scene pertama atau dari dropdown viewer
+        if (!activeScene) {
+            const selectElement = document.getElementById('sceneSelect');
+            if (selectElement && selectElement.value !== "") {
+                activeScene = scenesData[selectElement.value];
+            } else {
+                activeScene = scenesData[0];
+            }
+        }
+
+        if (activeScene) {
+            updateMiniMap(activeScene);
+        }
+    }
 }
