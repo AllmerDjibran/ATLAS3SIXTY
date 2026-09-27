@@ -27,5 +27,11 @@ version 3.2.0
 version 3.2.1
 - membetulkan bug "page config ketika edit scene, scene yang terpilih kembali ke yang paling atas. seharusnya simpan scene lalu menetap di scene tersebut"
 
-bug list
-- ketika edit data scene dan sudah disimpan, data di viewer belum berubah dan harus di refresh dulu
+version 3.2.2
+- membetulkan bug "ketika edit data scene dan sudah disimpan, data di viewer belum berubah dan harus di refresh dulu"
+
+version 3.3.0
+- menambahkan fitur mengatur default pitch dan yaw lewat viewer
+
+bugs
+- nav link tidak terload di viewer

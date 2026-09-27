@@ -45,7 +45,8 @@ function fetchScenesFromDB(showNotification = false) {
                         firstScene.default_yaw, 
                         firstScene.default_pitch, 
                         firstScene.h_fov || 100, 
-                        firstScene.north_offset || 0
+                        firstScene.north_offset || 0,
+                        firstScene.id // ✅ Tambahkan ini
                     );
 
                     if (typeof updateMiniMap === 'function') {
@@ -87,8 +88,12 @@ function populateSceneDropdown(scenes) {
 }
 
 // Fungsi pemuat Pannellum Viewer
-function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov = 100, northOffset = 0) {
+function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov = 100, northOffset = 0, sceneId = null) {
     if (viewer) {
+        // Bersihkan hotspot nav link milik scene sebelumnya sebelum viewer di-destroy
+        if (typeof clearViewerHotspots === 'function') {
+            clearViewerHotspots();
+        }
         viewer.destroy();
     }
     viewer = pannellum.viewer('panorama', {
@@ -98,8 +103,6 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         "yaw": parseFloat(defaultYaw) || 0,
         "pitch": parseFloat(defaultPitch) || 0,
         "hfov": parseFloat(hfov) || 100,
-        // Kompas bawaan Pannellum dimatikan karena sudah digantikan oleh
-        // kompas custom di panel minimap (lihat viewer-minimap.js)
         "compass": false,
         "northOffset": parseFloat(northOffset) || 0,
         "showControls": true,
@@ -107,9 +110,20 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         "showFullscreenCtrl": false
     });
 
+    viewer.on('load', () => {
+        if (typeof loadViewerHotspots === 'function' && sceneId) {
+            loadViewerHotspots(sceneId);
+        }
+    });
+
     // Sinkronkan kompas custom begitu viewer siap
     if (typeof startCompassSync === 'function') {
         startCompassSync();
+    }
+
+    // Muat hotspot nav link untuk scene ini (jika modul nav-link-management.js tersedia)
+    if (typeof loadViewerHotspots === 'function' && sceneId) {
+        loadViewerHotspots(sceneId);
     }
 }
 
@@ -124,7 +138,8 @@ function onSceneChange(selectElement) {
             scene.default_yaw,
             scene.default_pitch,
             scene.h_fov || 100,
-            scene.north_offset || 0
+            scene.north_offset || 0,
+            scene.id // <-- Pastikan scene.id diteruskan di sini agar nav link ikut dimuat
         );
 
         if (typeof updateMiniMap === 'function') {

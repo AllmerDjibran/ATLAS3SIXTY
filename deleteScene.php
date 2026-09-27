@@ -34,6 +34,12 @@ try {
         $stmtDelete = $pdo->prepare("DELETE FROM scenes WHERE id = ?");
         $stmtDelete->execute([$id]);
 
+        // Hapus juga semua nav link yang terkait dengan scene ini, baik sebagai
+        // scene asal maupun sebagai scene tujuan, agar tidak ada data nav_links
+        // yang menjadi "orphan"/menunjuk ke scene yang sudah tidak ada.
+        $stmtDeleteLinks = $pdo->prepare("DELETE FROM nav_links WHERE scene_id = ? OR target_scene_id = ?");
+        $stmtDeleteLinks->execute([$id, $id]);
+
         echo json_encode([
             'status' => 'success',
             'message' => 'Scene berhasil dihapus!'

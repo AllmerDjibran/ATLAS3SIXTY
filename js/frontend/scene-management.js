@@ -5,7 +5,14 @@
 let allScenes = [];
 let activeSceneId = null;
 
+// Deklarasikan variabel global untuk elemen nav link
+let navLinksSection, formEditId;
+
 document.addEventListener('DOMContentLoaded', () => {
+    // Inisialisasi variabel elemen di dalam DOMContentLoaded agar elemen pasti sudah ada
+    navLinksSection = document.getElementById('navLinksSection');
+    formEditId = document.getElementById('formEditId');
+
     loadScenes();
 
     const searchSceneInput = document.getElementById("searchScene");
@@ -36,6 +43,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (btnDeleteScene) btnDeleteScene.classList.add("hidden");
             document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
+
+            // PANGGIL FUNGSI MODE NEW SCENE DI SINI
+            setupNewSceneMode();
         });
     }
 
@@ -44,7 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const formData = new FormData(panoForm);
             
-            // Ambil ID yang sedang diedit saat ini (jika ada) untuk mempertahankan fokus setelah save
             const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
             const editingId = hiddenIdInput ? hiddenIdInput.value : null;
 
@@ -54,15 +63,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 alert(result.message);
                 
                 if (result.status === "success") {
-                    // Muat ulang daftar scene, lalu sinkronkan viewer & dropdown
                     loadScenes(editingId); 
                     
-                    // Jika file viewer.js aktif, perbarui juga fetchScenesFromDB-nya secara senyap
                     if (typeof fetchScenesFromDB === 'function') {
                         fetchScenesFromDB(false);
                     }
 
-                    // Beri sedikit jeda agar fetch data selesai, lalu paksa minimap viewer update posisi baru
                     setTimeout(() => {
                         if (typeof refreshActiveMiniMap === 'function') {
                             refreshActiveMiniMap();
@@ -130,7 +136,6 @@ function loadScenes(targetSceneId = null) {
             if (result.status === 'success') {
                 allScenes = result.data;
                 
-                // Jika ada targetSceneId yang sedang diedit, set activeSceneId ke ID tersebut
                 if (targetSceneId) {
                     activeSceneId = targetSceneId;
                 } else if (!activeSceneId && allScenes.length > 0) {
@@ -188,9 +193,6 @@ function renderSceneList(scenes) {
 
         container.appendChild(item);
 
-        // LOGIKA PERBAIKAN: 
-        // Pilih scene berdasarkan activeSceneId jika ada, 
-        // jika tidak ada (pertama kali load halaman), baru pilih index ke-0.
         const isMatchActive = activeSceneId ? String(scene.id) === String(activeSceneId) : (index === 0);
 
         if (isMatchActive) {
@@ -203,7 +205,7 @@ function renderSceneList(scenes) {
             );
             populateForm(scene);
             item.classList.add('active');
-            activeSceneId = scene.id; // Pastikan sinkron
+            activeSceneId = scene.id;
         }
     });
 }
@@ -259,5 +261,42 @@ function populateForm(scene) {
         imgPreview.src = scene.panorama;
         imgPreview.classList.remove('hidden');
         placeholder.classList.add('hidden');
+    }
+
+    // PANGGIL FUNGSI MODE EDIT DI SINI KETIKA FORM DIISI OLEH SCENE YANG DIPILIH
+    setupEditMode(scene);
+}
+
+// ==========================================
+// PENGATUR VISIBILITAS PANEL NAV LINK
+// ==========================================
+
+function setupEditMode(sceneData) {
+    if (!navLinksSection) navLinksSection = document.getElementById('navLinksSection');
+    if (!formEditId) formEditId = document.getElementById('formEditId');
+
+    if (formEditId) formEditId.value = sceneData.id; 
+    if (navLinksSection) navLinksSection.classList.remove('hidden'); // Tampilkan panel Nav Link
+    
+    // Panggil fungsi untuk memuat data nav link berdasarkan ID scene (opsional, jika fungsi loadNavLinks sudah ada)
+    if (typeof loadNavLinks === 'function') {
+        loadNavLinks(sceneData.id);
+    }
+}
+
+function setupNewSceneMode() {
+    if (!navLinksSection) navLinksSection = document.getElementById('navLinksSection');
+    if (!formEditId) formEditId = document.getElementById('formEditId');
+
+    if (formEditId) formEditId.value = ''; 
+    if (navLinksSection) navLinksSection.classList.add('hidden'); // Sembunyikan panel Nav Link
+
+    if (typeof clearViewerHotspots === 'function') {
+        clearViewerHotspots();
+    }
+
+    const navLinksContainer = document.getElementById('navLinksContainer');
+    if (navLinksContainer) {
+        navLinksContainer.innerHTML = '<div class="no-links-text" style="color: #778; font-style: italic; font-size: 0.9em;">Simpan scene terlebih dahulu untuk menambahkan nav link.</div>';
     }
 }

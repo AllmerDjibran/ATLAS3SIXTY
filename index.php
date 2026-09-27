@@ -67,6 +67,7 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <script src="js/frontend/image-preview.js"></script>
         <script src="js/frontend/map-picker.js"></script>
         <script src="js/frontend/scene-management.js"></script>
+        <script src="js/frontend/nav-link-management.js"></script>
         <script src="js/frontend/user-management.js"></script>
     </body>
 </html>
