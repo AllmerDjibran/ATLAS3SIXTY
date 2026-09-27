@@ -24,6 +24,8 @@ version 3.2.0
 - menambahkan opsi pilih scene di halaman viewer
 - membetulkan bug dimana pannellum viewer gagal menunjukkan gambar dan harus di fullscreen dulu baru muncul
 
+version 3.2.1
+- membetulkan bug "page config ketika edit scene, scene yang terpilih kembali ke yang paling atas. seharusnya simpan scene lalu menetap di scene tersebut"
+
 bug list
-- page config ketika edit scene, scene yang terpilih kembali ke yang paling atas. seharusnya simpan scene lalu menetap di scene tersebut
 - ketika edit data scene dan sudah disimpan, data di viewer belum berubah dan harus di refresh dulu

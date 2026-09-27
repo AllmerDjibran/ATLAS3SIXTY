@@ -3,6 +3,7 @@
 // Depends on: utils.js (escapeHtml), pannellum-viewer.js (loadPannellumViewer)
 // ==========================================
 let allScenes = [];
+let activeSceneId = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     loadScenes();
@@ -141,6 +142,7 @@ function renderSceneList(scenes) {
         `;
 
         item.addEventListener('click', function() {
+            activeSceneId = scene.id;
             document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
             item.classList.add('active');
 
@@ -157,8 +159,12 @@ function renderSceneList(scenes) {
 
         container.appendChild(item);
 
-        // Otomatis muat scene pertama sebagai default di viewer saat pertama kali dimuat
-        if (index === 0) {
+        // LOGIKA PERBAIKAN: 
+        // Pilih scene berdasarkan activeSceneId jika ada, 
+        // jika tidak ada (pertama kali load halaman), baru pilih index ke-0.
+        const isMatchActive = activeSceneId ? String(scene.id) === String(activeSceneId) : (index === 0);
+
+        if (isMatchActive) {
             loadPannellumViewer(
                 scene.panorama,
                 scene.default_yaw,
@@ -168,6 +174,7 @@ function renderSceneList(scenes) {
             );
             populateForm(scene);
             item.classList.add('active');
+            activeSceneId = scene.id; // Pastikan sinkron
         }
     });
 }
@@ -197,6 +204,8 @@ function populateForm(scene) {
     const lngInput = document.getElementById('lngInput');
     if (latInput) latInput.value = scene.latitude || '';
     if (lngInput) lngInput.value = scene.longitude || '';
+
+    setMapLocation(scene.latitude, scene.longitude);
 
     document.getElementById('captureDateTime').value = scene.capture_date || '';
 

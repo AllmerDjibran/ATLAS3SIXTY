@@ -40,6 +40,22 @@ function getDBConnection() {
             PRIMARY KEY(id AUTOINCREMENT)
         )");
 
+        // Buat tabel nav_links
+        $pdo->exec("CREATE TABLE IF NOT EXISTS nav_links (
+            id INTEGER NOT NULL,
+            scene_id INTEGER NOT NULL,
+            target_scene_id	INTEGER NOT NULL,
+            label TEXT,
+            symbol TEXT DEFAULT 'up' CHECK(symbol IN ('up', 'down', 'right', 'left', 'up-right', 'up-left', 'down-right', 'down-left')),
+            pitch REAL,
+            yaw	REAL,
+            target_pitch INTEGER,
+            target_yaw INTEGER,
+            PRIMARY KEY(id AUTOINCREMENT),
+            FOREIGN KEY(scene_id) REFERENCES scenes(id),
+            FOREIGN KEY(target_scene_id) REFERENCES scenes(id)
+        )");
+
         return $pdo;
     } catch (PDOException $e) {
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {

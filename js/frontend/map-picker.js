@@ -1,20 +1,20 @@
 // ==========================================
 // LEAFLET MAP PICKER (CONFIG - KOORDINAT)
 // ==========================================
-let pickerMap = null; // Buat variabel global agar bisa diakses fungsi lain jika diperlukan
+let pickerMap = null; 
+let pickerMarker = null; // Ubah nama/jadikan global agar bisa diakses fungsi lain
 
 document.addEventListener('DOMContentLoaded', () => {
     const mapContainer = document.getElementById('coordinatePickerMap');
     if (!mapContainer) return;
 
-    // Inisialisasi peta
+    // Inisialisasi peta (Default ke Malang/lokasi awal, nanti akan di-pan otomatis oleh scene)
     pickerMap = L.map('coordinatePickerMap').setView([-7.9826, 112.6308], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(pickerMap);
 
-    let marker = null;
     const latInput = document.getElementById('latInput');
     const lngInput = document.getElementById('lngInput');
 
@@ -24,11 +24,11 @@ document.addEventListener('DOMContentLoaded', () => {
         latInput.value = lat;
         lngInput.value = lng;
 
-        if (marker) {
-            marker.setLatLng(e.latlng);
+        if (pickerMarker) {
+            pickerMarker.setLatLng(e.latlng);
         } else {
-            marker = L.marker(e.latlng, { draggable: true }).addTo(pickerMap);
-            marker.on('dragend', function(event) {
+            pickerMarker = L.marker(e.latlng, { draggable: true }).addTo(pickerMap);
+            pickerMarker.on('dragend', function(event) {
                 const pos = event.target.getLatLng();
                 latInput.value = pos.lat.toFixed(6);
                 lngInput.value = pos.lng.toFixed(6);
@@ -41,12 +41,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const lng = parseFloat(lngInput.value);
         if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
             const newLatLng = [lat, lng];
-            if (marker) {
-                marker.setLatLng(newLatLng);
+            if (pickerMarker) {
+                pickerMarker.setLatLng(newLatLng);
             } else {
-                marker = L.marker(newLatLng, { draggable: true }).addTo(pickerMap);
+                pickerMarker = L.marker(newLatLng, { draggable: true }).addTo(pickerMap);
+                pickerMarker.on('dragend', function(event) {
+                    const pos = event.target.getLatLng();
+                    latInput.value = pos.lat.toFixed(6);
+                    lngInput.value = pos.lng.toFixed(6);
+                });
             }
-            pickerMap.panTo(newLatLng);
+            pickerMap.setView(newLatLng, pickerMap.getZoom()); // Pakai setView agar terpusat
         }
     }
 
@@ -57,23 +62,59 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /**
+ * Fungsi global untuk menggeser peta & memperbarui marker secara otomatis berdasarkan koordinat scene
+ */
+function setMapLocation(lat, lng) {
+    if (!pickerMap) return;
+
+    const parsedLat = parseFloat(lat);
+    const parsedLng = parseFloat(lng);
+
+    if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
+        const targetLatLng = [parsedLat, parsedLng];
+
+        // Beri sedikit jeda jika peta baru pertama kali dirender / panel baru dibuka
+        setTimeout(() => {
+            pickerMap.invalidateSize();
+            pickerMap.setView(targetLatLng, 16); // Zoom level 16 cukup ideal untuk detail lokasi scene
+
+            if (pickerMarker) {
+                pickerMarker.setLatLng(targetLatLng);
+            } else {
+                pickerMarker = L.marker(targetLatLng, { draggable: true }).addTo(pickerMap);
+                pickerMarker.on('dragend', function(event) {
+                    const pos = event.target.getLatLng();
+                    const latInput = document.getElementById('latInput');
+                    const lngInput = document.getElementById('lngInput');
+                    if (latInput) latInput.value = pos.lat.toFixed(6);
+                    if (lngInput) lngInput.value = pos.lng.toFixed(6);
+                });
+            }
+        }, 150);
+    } else {
+        // Jika latitude/longitude kosong, hapus marker jika ada
+        if (pickerMarker && pickerMap) {
+            pickerMap.removeLayer(pickerMarker);
+            pickerMarker = null;
+        }
+    }
+}
+
+/**
  * Panggil fungsi ini ketika panel config / tab konfigurasi diklik atau dibuka
  */
 function refreshMapSize() {
     if (pickerMap) {
-        // Berikan jeda agar render CSS/animasi panel selesai sepenuhnya
         setTimeout(() => {
             pickerMap.invalidateSize();
-        }, 300); // 300 milidetik biasanya sudah sangat aman
+        }, 300);
     }
 }
 
-// Panggil refreshMapSize ketika tombol tab Config diklik
 document.addEventListener('DOMContentLoaded', () => {
     const tabConfig = document.getElementById('tabConfig');
     if (tabConfig) {
         tabConfig.addEventListener('click', () => {
-            // Berikan sedikit waktu agar transisi panel / kelas aktif selesai
             if (typeof refreshMapSize === 'function') {
                 refreshMapSize();
             }
