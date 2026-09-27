@@ -671,6 +671,42 @@ button { font-family: inherit; }
     grid-column: 1 / -1 !important;
 }
 
+/* Baris Default Yaw / Default Pitch / tombol "Atur dari Viewer" */
+.formRow {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+}
+.formCol { flex: 1; min-width: 0; }
+.formCol label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+
+.btnOrientation {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand-deep);
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s var(--ease);
+}
+.btnOrientation:hover { background: var(--brand-hover); }
+
+/* Baris tombol Simpan Scene / Hapus */
+.formActions {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+}
+
 /* baris lat/lng & yaw/pitch/fov: dua kolom di layar lebar */
 @media (min-width: 720px) {
     #panoForm { grid-template-columns: repeat(6, 1fr); display: grid; }
@@ -726,8 +762,8 @@ button { font-family: inherit; }
 .dialN     { fill: var(--danger); }
 
 /* tombol form (Simpan / Hapus) — menimpa inline style */
-#panoForm > div[style] { margin-top: 6px !important; }
 #panoForm button[type="submit"] {
+    flex: 1;
     padding: 11px 20px !important;
     font-size: 1rem;
     font-weight: 600;
@@ -743,8 +779,11 @@ button { font-family: inherit; }
 #btnDeleteScene {
     padding: 11px 18px !important;
     font-weight: 600 !important;
+    color: #fff;
     background: var(--danger) !important;
+    border: 0;
     border-radius: var(--radius-sm) !important;
+    cursor: pointer;
     transition: background .15s;
 }
 #btnDeleteScene:hover { background: var(--danger-hover) !important; }

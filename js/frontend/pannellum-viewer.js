@@ -176,3 +176,97 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+document.addEventListener('DOMContentLoaded', () => {
+    const btnPick = document.getElementById('btnPickOrientation');
+    const overlay = document.getElementById('orientationPickerOverlay');
+    const btnSave = document.getElementById('btnSaveOrientation');
+    const btnCancel = document.getElementById('btnCancelOrientation');
+    
+    const inputYaw = document.getElementById('default_yaw_input');
+    const inputPitch = document.getElementById('default_pitch_input');
+    const panoForm = document.getElementById('panoForm'); 
+    
+    if (btnPick) {
+        btnPick.addEventListener('click', (e) => {
+            e.preventDefault();
+            
+            if (!overlay) {
+                alert('Elemen overlay "orientationPickerOverlay" belum ditambahkan ke HTML!');
+                return;
+            }
+
+            if (typeof viewer === 'undefined' || !viewer) {
+                alert('Viewer belum aktif atau panorama belum dimuat. Buka tab Viewer terlebih dahulu setidaknya sekali.');
+                return;
+            }
+
+            // Pindahkan otomatis ke tab Viewer saat mode picker dibuka
+            const tabViewer = document.getElementById('tabViewer');
+            if (tabViewer) {
+                tabViewer.click();
+            }
+
+            overlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                if (viewer && typeof viewer.resize === 'function') {
+                    viewer.resize();
+                }
+            }, 100);
+        });
+    }
+
+    if (btnCancel) {
+        btnCancel.addEventListener('click', () => {
+            if (overlay) overlay.classList.add('hidden');
+        });
+    }
+
+    if (btnSave) {
+        btnSave.addEventListener('click', () => {
+            if (typeof viewer !== 'undefined' && viewer) {
+                // 1. Ambil nilai yaw dan pitch kamera saat ini dari viewer
+                let currentYaw = viewer.getYaw();
+                let currentPitch = viewer.getPitch();
+
+                // Normalisasi Yaw agar berada di rentang 0 - 360 derajat
+                currentYaw = (currentYaw % 360 + 360) % 360;
+
+                // Masukkan ke dalam input form
+                if (inputYaw) inputYaw.value = currentYaw.toFixed(2);
+                if (inputPitch) inputPitch.value = currentPitch.toFixed(2);
+            }
+
+            // Sembunyikan overlay
+            if (overlay) overlay.classList.add('hidden');
+
+            // 2. Kembali ke halaman/tab Config secara otomatis
+            // (Sesuaikan ID tombol/tab config di aplikasi Anda, misal: 'tabConfig' atau 'btnConfig')
+            const tabConfig = document.getElementById('tabConfig') || document.querySelector('[href="#panelConfig"]') || document.querySelector('.tab-config');
+            if (tabConfig) {
+                tabConfig.click();
+            } else {
+                // Fallback: Jika menggunakan sistem kelas/tampilan panel biasa
+                const panelConfig = document.getElementById('panelConfig');
+                if (panelConfig) {
+                    panelConfig.classList.remove('hidden');
+                }
+            }
+
+            // 3. Otomatis simpan ke database
+            if (panoForm) {
+                const sceneIdInput = document.getElementById('sceneId');
+                if (sceneIdInput && sceneIdInput.value.trim() !== "") {
+                    // Beri jeda sedikit agar transisi tab berjalan mulus sebelum request submit dikirim
+                    setTimeout(() => {
+                        const submitEvent = new Event('submit', { cancelable: true, bubbles: true });
+                        panoForm.dispatchEvent(submitEvent);
+                    }, 200);
+                } else {
+                    alert('Orientasi default berhasil dipilih dan dimasukkan ke form, tetapi Scene ID masih kosong. Mohon lengkapi data lainnya.');
+                }
+            }
+        });
+    }
+});

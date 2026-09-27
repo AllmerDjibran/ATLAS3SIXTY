@@ -3,29 +3,43 @@
     <form id="panoForm" action="configFormController.php" method="POST" enctype="multipart/form-data">
         <!-- Hidden input untuk mode Edit/Update -->
         <input type="hidden" name="id" id="formEditId">
+
         <div id="imagePreviewWrap">
             <img id="imagePreview" src="" alt="preview" class="hidden" />
             <span id="imagePreviewPlaceholder">No image selected</span>
         </div>
-        
+
         <input id="panoramaUpload" name="panoramaUpload" type="file" accept=".png, .jpg, .jpeg" required>
         <div class="hint">Equirectangular images, 2:1 ratio (e.g. 4096×2048). JPG/PNG.</div>
-        
+
         <input id="sceneId" name="sceneId" type="text" placeholder="Scene ID" required>
-        
+
         <input id="area" name="area" type="text" placeholder="Area">
-        
+
         <!-- Coordinates Inputs -->
         <input id="latInput" type="number" step="any" min="-90" max="90" name="latitude" placeholder="Latitude" required>
         <input id="lngInput" type="number" step="any" min="-180" max="180" name="longitude" placeholder="Longitude" required>
-        
+
         <!-- Leaflet Map Container -->
-        <div id="coordinatePickerMap" style="height: 300px; width: 100%; margin-bottom: 15px; border-radius: 4px;"></div>
+        <div id="coordinatePickerMap"></div>
 
         <input type="datetime-local" id="captureDateTime" name="captureDateTime">
-        
-        <input type="number" step="any" min="0" max="360" name="default_yaw" placeholder="Default Yaw">
-        <input type="number" step="any" min="-90" max="90" name="default_pitch" placeholder="Default Pitch">
+
+        <!-- Default Yaw, Pitch & tombol ambil arah pandang dari viewer -->
+        <div class="formRow">
+            <div class="formCol">
+                <label for="default_yaw_input">Default Yaw</label>
+                <input type="number" step="any" min="0" max="360" name="default_yaw" id="default_yaw_input" placeholder="Default Yaw">
+            </div>
+            <div class="formCol">
+                <label for="default_pitch_input">Default Pitch</label>
+                <input type="number" step="any" min="-90" max="90" name="default_pitch" id="default_pitch_input" placeholder="Default Pitch">
+            </div>
+            <button type="button" id="btnPickOrientation" class="btnOrientation" title="Atur arah pandang dari viewer">
+                🎯 Atur dari Viewer
+            </button>
+        </div>
+
         <input type="number" step="any" min="1" max="180" name="hfov" placeholder="H.FOV">
 
         <!-- North Offset -->
@@ -61,15 +75,15 @@
                 </div>
             </div>
             <div class="hint">
-            The panorama yaw where the camera points <strong>True North</strong>.
-            Rotate the needle to match your image — the map compass will calibrate automatically.
+                The panorama yaw where the camera points <strong>True North</strong>.
+                Rotate the needle to match your image — the map compass will calibrate automatically.
             </div>
         </div>
 
         <!-- Tombol Submit & Tombol Hapus -->
-        <div style="display: flex; gap: 10px; margin-top: 15px;">
-            <button type="submit" style="flex: 1; padding: 10px 20px;">Simpan Scene</button>
-            <button type="button" id="btnDeleteScene" class="hidden" style="background: #ef4444; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold;">Hapus</button>
+        <div class="formActions">
+            <button type="submit">Simpan Scene</button>
+            <button type="button" id="btnDeleteScene" class="hidden">Hapus</button>
         </div>
     </form>
 

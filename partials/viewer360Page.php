@@ -34,4 +34,27 @@
             </svg>
         </div>
     </div>
+
+    <!-- Overlay Mode Penentuan Yaw & Pitch -->
+    <div id="orientationPickerOverlay" class="hidden" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 9999; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; box-sizing: border-box; padding: 30px;">
+        
+        <!-- Instruksi di Atas -->
+        <div style="background: rgba(15, 52, 96, 0.85); color: white; padding: 10px 20px; border-radius: 8px; font-family: sans-serif; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: auto;">
+            Geser (drag) panorama hingga titik tengah (crosshair) mengarah ke posisi default yang diinginkan.
+        </div>
+
+        <!-- Crosshair di Tengah Layar -->
+        <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;">
+            <div style="width: 20px; height: 20px; border: 2px solid rgba(233, 69, 96, 0.9); border-radius: 50%; position: relative;">
+                <div style="position: absolute; top: 8px; left: -4px; width: 28px; height: 4px; background: rgba(233, 69, 96, 0.9);"></div>
+                <div style="position: absolute; top: -4px; left: 8px; width: 4px; height: 28px; background: rgba(233, 69, 96, 0.9);"></div>
+            </div>
+        </div>
+
+        <!-- Tombol Kontrol di Bawah -->
+        <div style="background: rgba(26, 26, 46, 0.9); padding: 12px 20px; border-radius: 10px; display: flex; gap: 15px; pointer-events: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.4);">
+            <button type="button" id="btnCancelOrientation" style="background: #475569; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Cancel</button>
+            <button type="button" id="btnSaveOrientation" style="background: #e94560; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Simpan</button>
+        </div>
+    </div>
 </div>
