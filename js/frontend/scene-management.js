@@ -4,6 +4,7 @@
 // ==========================================
 let allScenes = [];
 let activeSceneId = null;
+let lastEditedSceneId = null; // Scene terakhir yang dimuat ke form (untuk mendeteksi perpindahan scene)
 
 // Deklarasikan variabel global untuk elemen nav link
 let navLinksSection, formEditId;
@@ -277,6 +278,14 @@ function setupEditMode(sceneData) {
 
     if (formEditId) formEditId.value = sceneData.id; 
     if (navLinksSection) navLinksSection.classList.remove('hidden'); // Tampilkan panel Nav Link
+
+    // Pindah ke scene lain -> tutup form tambah/edit nav link yang masih terbuka.
+    // (Jika scene-nya sama, misalnya setelah "Simpan Scene", form dibiarkan apa adanya.)
+    const sceneChanged = String(lastEditedSceneId) !== String(sceneData.id);
+    lastEditedSceneId = sceneData.id;
+    if (sceneChanged && typeof closeNavLinkForm === 'function') {
+        closeNavLinkForm();
+    }
     
     // Panggil fungsi untuk memuat data nav link berdasarkan ID scene (opsional, jika fungsi loadNavLinks sudah ada)
     if (typeof loadNavLinks === 'function') {
@@ -291,12 +300,18 @@ function setupNewSceneMode() {
     if (formEditId) formEditId.value = ''; 
     if (navLinksSection) navLinksSection.classList.add('hidden'); // Sembunyikan panel Nav Link
 
+    // Mode scene baru: pastikan form nav link tertutup dan state-nya direset
+    lastEditedSceneId = null;
+    if (typeof closeNavLinkForm === 'function') {
+        closeNavLinkForm();
+    }
+
     if (typeof clearViewerHotspots === 'function') {
         clearViewerHotspots();
     }
 
     const navLinksContainer = document.getElementById('navLinksContainer');
     if (navLinksContainer) {
-        navLinksContainer.innerHTML = '<div class="no-links-text" style="color: #778; font-style: italic; font-size: 0.9em;">Simpan scene terlebih dahulu untuk menambahkan nav link.</div>';
+        navLinksContainer.innerHTML = '<div class="no-links-text">Simpan scene terlebih dahulu untuk menambahkan nav link.</div>';
     }
 }

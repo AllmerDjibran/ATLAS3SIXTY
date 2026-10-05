@@ -81,80 +81,109 @@
         </div>
 
         <!-- ========================================================= -->
-        <!-- PANEL NAV LINK DIPINDAHKAN KE DALAM FORM (DI ATAS TOMBOL) -->
+        <!-- PANEL NAV LINK (di dalam form, di atas tombol Simpan Scene)  -->
         <!-- ========================================================= -->
-        <div id="navLinksSection" class="hidden" style="margin: 20px 0; padding: 15px; border: 1px dashed #ccc; border-radius: 8px; background: #f9f9f9;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h4 style="margin: 0;">🔗 Navigasi Tautan (Hotspots / Nav Links)</h4>
-                <button type="button" id="btnAddNavLink" class="btn-sm" style="cursor: pointer;">+ Tambah Nav Link</button>
+        <div id="navLinksSection" class="navlinks-section hidden">
+            <div class="navlinks-header">
+                <div>
+                    <h4>🔗 Nav Link</h4>
+                    <div class="hint">Hubungkan scene ini dengan scene lain agar pengguna bisa berpindah tempat.</div>
+                </div>
+                <button type="button" id="btnAddNavLink" class="btn-sm">+ Tambah Nav Link</button>
             </div>
-            <div class="hint" style="margin-bottom: 10px;">
-                Hubungkan scene ini dengan scene panorama lainnya agar pengguna bisa berpindah tempat.
-            </div>
-            <div id="navLinksContainer" style="display: flex; flex-direction: column; gap: 10px;">
-                <div class="no-links-text" style="color: #778; font-style: italic; font-size: 0.9em;">Belum ada nav link yang ditambahkan.</div>
+
+            <div id="navLinksContainer" class="navlinks-list">
+                <div class="no-links-text">Belum ada nav link yang ditambahkan.</div>
             </div>
 
             <!-- Form Tambah/Edit Nav Link -->
-            <div id="navLinkFormWrap" class="hidden" style="margin-top: 12px; padding: 12px; border: 1px solid #dde3f0; border-radius: 8px; background: #fff;">
-                <h5 id="navLinkFormTitle" style="margin: 0 0 10px 0;">Tambah Nav Link</h5>
-
-                <div class="formRow">
-                    <div class="formCol">
-                        <label for="navLinkTargetScene">Scene Tujuan</label>
-                        <select id="navLinkTargetScene">
-                            <option value="" disabled selected>Pilih scene tujuan...</option>
-                        </select>
-                    </div>
-                    <div class="formCol">
-                        <label for="navLinkSymbol">Simbol</label>
-                        <select id="navLinkSymbol">
-                            <option value="up">⬆️ Atas</option>
-                            <option value="down">⬇️ Bawah</option>
-                            <option value="left">⬅️ Kiri</option>
-                            <option value="right">➡️ Kanan</option>
-                            <option value="info">ℹ️ Info</option>
-                        </select>
-                    </div>
+            <div id="navLinkFormWrap" class="navlink-form hidden">
+                <div class="navlink-form-head">
+                    <h5 id="navLinkFormTitle">Tambah Nav Link</h5>
                 </div>
 
-                <label for="navLinkLabel">Label</label>
-                <input type="text" id="navLinkLabel" placeholder="mis. Menuju Lobi" style="width: 100%; margin: 4px 0 8px 0;">
+                <div class="navlink-form-body">
 
-                <div class="formRow">
-                    <div class="formCol">
-                        <label>Posisi Hotspot (Pitch / Yaw)</label>
-                        <div style="display:flex; gap:8px; align-items:center;">
-                            <input type="number" step="any" id="navLinkPitchInput" placeholder="Pitch" readonly style="background:#f3f5fa;">
-                            <input type="number" step="any" id="navLinkYawInput" placeholder="Yaw" readonly style="background:#f3f5fa;">
-                            <button type="button" id="btnPickHotspotPosition" class="btnOrientation" title="Atur posisi hotspot dari viewer">
-                                🎯 Atur dari Viewer
-                            </button>
+                    <!-- 1. Tujuan & tampilan -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">1</span> Tujuan &amp; Tampilan</h6>
+                        <div class="nl-grid">
+                            <div class="nl-field">
+                                <label for="navLinkTargetScene">Scene Tujuan</label>
+                                <select id="navLinkTargetScene">
+                                    <option value="" disabled selected>Pilih scene tujuan...</option>
+                                </select>
+                            </div>
+                            <div class="nl-field">
+                                <label for="navLinkSymbol">Simbol</label>
+                                <select id="navLinkSymbol">
+                                    <option value="up">⬆️ Atas</option>
+                                    <option value="up-right">↗️ Atas Kanan</option>
+                                    <option value="right">➡️ Kanan</option>
+                                    <option value="down-right">↘️ Bawah Kanan</option>
+                                    <option value="down">⬇️ Bawah</option>
+                                    <option value="down-left">↙️ Bawah Kiri</option>
+                                    <option value="left">⬅️ Kiri</option>
+                                    <option value="up-left">↖️ Atas Kiri</option>
+                                </select>
+                            </div>
+                            <div class="nl-field nl-field-wide">
+                                <label for="navLinkLabel">Label</label>
+                                <input type="text" id="navLinkLabel" placeholder="mis. Menuju Lobi">
+                            </div>
                         </div>
-                    </div>
+                    </section>
+
+                    <!-- 2. Posisi hotspot di scene ini -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">2</span> Posisi Hotspot di Scene Ini</h6>
+                        <div class="nl-coords">
+                            <div class="nl-field">
+                                <label for="navLinkPitchInput">Pitch</label>
+                                <input type="number" step="any" id="navLinkPitchInput" placeholder="Pitch" readonly>
+                            </div>
+                            <div class="nl-field">
+                                <label for="navLinkYawInput">Yaw</label>
+                                <input type="number" step="any" id="navLinkYawInput" placeholder="Yaw" readonly>
+                            </div>
+                            <div class="nl-inline-actions">
+                                <button type="button" id="btnPickHotspotPosition" class="btnOrientation" title="Atur posisi hotspot dari viewer">
+                                    🎯 Atur dari Viewer
+                                </button>
+                            </div>
+                        </div>
+                        <div class="hint">Arahkan crosshair di viewer ke titik tempat hotspot akan muncul.</div>
+                    </section>
+
+                    <!-- 3. Arah pandang kedatangan di scene tujuan -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title">
+                            <span class="nl-step">3</span> Arah Kedatangan di Scene Tujuan
+                            <span class="fieldBadge">opsional</span>
+                        </h6>
+                        <div class="nl-coords">
+                            <div class="nl-field">
+                                <label for="navLinkTargetPitch">Pitch</label>
+                                <input type="number" step="any" id="navLinkTargetPitch" placeholder="Default" readonly>
+                            </div>
+                            <div class="nl-field">
+                                <label for="navLinkTargetYaw">Yaw</label>
+                                <input type="number" step="any" id="navLinkTargetYaw" placeholder="Default" readonly>
+                            </div>
+                            <div class="nl-inline-actions">
+                                <button type="button" id="btnPickArrivalPosition" class="btnOrientation" title="Atur arah pandang kedatangan dari viewer (memuat sementara scene tujuan)">
+                                    🎯 Atur dari Viewer
+                                </button>
+                                <button type="button" id="btnResetArrivalPosition" class="btn-sm" title="Kosongkan, pakai orientasi default scene tujuan">
+                                    ↺ Reset
+                                </button>
+                            </div>
+                        </div>
+                        <div class="hint">Kosongkan untuk memakai orientasi default scene tujuan. Pilih scene tujuan terlebih dahulu.</div>
+                    </section>
                 </div>
 
-                <div class="formRow">
-                    <div class="formCol">
-                        <label for="navLinkTargetYaw">Yaw Kedatangan (opsional)</label>
-                        <input type="number" step="any" id="navLinkTargetYaw" placeholder="Default scene tujuan" readonly style="background:#f3f5fa;">
-                    </div>
-                    <div class="formCol">
-                        <label for="navLinkTargetPitch">Pitch Kedatangan (opsional)</label>
-                        <input type="number" step="any" id="navLinkTargetPitch" placeholder="Default scene tujuan" readonly style="background:#f3f5fa;">
-                    </div>
-                </div>
-                <div style="display:flex; gap:8px; margin: 6px 0;">
-                    <button type="button" id="btnPickArrivalPosition" class="btnOrientation" title="Atur arah pandang kedatangan dari viewer (memuat sementara scene tujuan)">
-                        🎯 Atur dari Viewer
-                    </button>
-                    <button type="button" id="btnResetArrivalPosition" class="btn-sm" title="Kosongkan, pakai orientasi default scene tujuan">
-                        ↺ Reset
-                    </button>
-                </div>
-                <div class="hint">Kosongkan Yaw/Pitch kedatangan untuk memakai orientasi default scene tujuan. Pilih scene tujuan terlebih dahulu sebelum mengatur dari viewer.</div>
-
-                <div class="formActions" style="margin-top: 10px;">
+                <div class="navlink-form-footer">
                     <button type="button" id="btnSaveNavLink">Simpan Nav Link</button>
                     <button type="button" id="btnCancelNavLink" class="btn-sm">Batal</button>
                 </div>

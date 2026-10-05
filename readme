@@ -33,5 +33,9 @@ version 3.2.2
 version 3.3.0
 - menambahkan fitur mengatur default pitch dan yaw lewat viewer
 
-bugs
-- nav link tidak terload di viewer
+version 4.0.0
+- menambahkan fitur add nav links
+
+bug
+- UI nav link masih kurang nyaman untuk digunakan
+- UI form menambahkan nav link masih aneh

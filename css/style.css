@@ -1042,3 +1042,165 @@ button { font-family: inherit; }
 #customViewerControls button:active {
     background: rgba(255, 255, 255, 0.35);
 }
+
+/* ---------- 10. Nav Link (halaman Config) ---------- */
+.navlinks-section {
+    padding: 18px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+.navlinks-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.navlinks-header h4 { margin: 0 0 2px; font-size: 1rem; }
+.navlinks-header .hint { margin: 0; }
+
+/* Daftar nav link */
+.navlinks-list { display: flex; flex-direction: column; gap: 8px; }
+.navlinks-list .no-links-text {
+    padding: 14px;
+    text-align: center;
+    font-size: .9rem;
+    font-style: italic;
+    color: var(--ink-faint);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+}
+.nav-link-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+.nav-link-item:hover { border-color: var(--border-strong); }
+.nav-link-item.is-editing {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px rgba(31, 111, 120, .14);
+}
+.nav-link-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.nav-link-glyph {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    background: var(--brand-tint);
+    border-radius: 50%;
+}
+.nav-link-text { min-width: 0; }
+.nav-link-title {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.nav-link-meta { font-size: .8rem; color: var(--ink-faint); }
+.nav-link-actions { display: flex; flex-shrink: 0; gap: 6px; }
+.nav-link-actions .btnDeleteNavLink:hover { background: var(--danger); }
+
+/* Form tambah / edit nav link */
+.navlink-form {
+    margin-top: 14px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+}
+.navlink-form-head {
+    padding: 12px 16px;
+    background: var(--brand-tint);
+    border-bottom: 1px solid var(--border);
+}
+.navlink-form-head h5 { margin: 0; font-size: .95rem; color: var(--brand-deep); }
+.navlink-form-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+
+.nl-group { display: flex; flex-direction: column; gap: 10px; }
+.nl-group + .nl-group { padding-top: 16px; border-top: 1px solid var(--border); }
+.nl-group .hint { margin-top: 0; }
+.nl-group-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+}
+.nl-step {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    font-size: .72rem;
+    color: #fff;
+    background: var(--brand);
+    border-radius: 50%;
+}
+.nl-group-title .fieldBadge { text-transform: none; letter-spacing: 0; }
+
+.nl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.nl-field { min-width: 0; }
+.nl-field-wide { grid-column: 1 / -1; }
+.nl-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+.nl-coords {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    align-items: end;
+}
+.nl-inline-actions { display: flex; align-items: center; gap: 8px; }
+.nl-inline-actions .btn-sm { padding: 10px 12px; }
+
+.navlink-form input[readonly] {
+    color: var(--ink-soft);
+    background: var(--surface-alt);
+    cursor: default;
+}
+
+.navlink-form-footer {
+    display: flex;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--surface-alt);
+    border-top: 1px solid var(--border);
+}
+.navlink-form-footer .btn-sm { padding: 10px 18px; }
+#btnSaveNavLink {
+    flex: 1;
+    padding: 10px 16px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background .15s var(--ease);
+}
+#btnSaveNavLink:hover { background: var(--brand-hover); }
+
+@media (max-width: 560px) {
+    .navlinks-header { flex-direction: column; }
+    .nl-grid, .nl-coords { grid-template-columns: 1fr; }
+    .nl-inline-actions { flex-wrap: wrap; }
+}

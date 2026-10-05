@@ -8,6 +8,7 @@
 let currentNavLinks = [];      // Nav link milik scene yang sedang tampil di viewer
 let activeHotspotIds = [];     // ID hotspot yang sedang aktif di pannellum viewer
 let editingNavLinkId = null;   // null = mode tambah, terisi = mode edit
+let viewerSceneId = null;      // Scene yang hotspot-nya sedang dirender di viewer (bisa beda dari scene yang diedit di Config)
 let pickingHotspotMode = false;
 let pickingArrivalMode = false;
 
@@ -17,12 +18,6 @@ document.addEventListener('DOMContentLoaded', () => {
     navLinksContainerEl = document.getElementById('navLinksContainer');
 
     injectNavLinkStyles();
-
-    // Klik pada area panorama dipakai untuk menangkap posisi (pitch/yaw) hotspot
-    const panoramaEl = document.getElementById('panorama');
-    if (panoramaEl) {
-        panoramaEl.addEventListener('click', handlePanoramaClickForHotspot);
-    }
 
     // Tombol "+ Tambah Nav Link"
     const btnAddNavLink = document.getElementById('btnAddNavLink');
@@ -46,10 +41,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Tombol Cancel pada overlay picking
+    // Tombol Konfirmasi pada overlay picker (dipakai untuk posisi hotspot DAN arah kedatangan)
+    const btnSaveHotspotPicker = document.getElementById('btnSaveHotspotPicker');
+    if (btnSaveHotspotPicker) {
+        btnSaveHotspotPicker.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (!viewer || typeof viewer.getPitch !== 'function') {
+                alert('Viewer belum siap.');
+                return;
+            }
+
+            // Baca mode SEBELUM keluar dari picker (karena flag di-reset saat keluar)
+            const isArrival = pickingArrivalMode;
+
+            // 1. Ambil pitch & yaw dari titik tengah (crosshair) viewer
+            const pitch = viewer.getPitch();
+            const yaw = ((viewer.getYaw() % 360) + 360) % 360;
+
+            // 2. Masukkan ke input yang sesuai dengan mode picker
+            const pitchInput = document.getElementById(isArrival ? 'navLinkTargetPitch' : 'navLinkPitchInput');
+            const yawInput = document.getElementById(isArrival ? 'navLinkTargetYaw' : 'navLinkYawInput');
+            if (pitchInput) pitchInput.value = pitch.toFixed(2);
+            if (yawInput) yawInput.value = yaw.toFixed(2);
+
+            // 3a. Kembali ke Config dengan form nav link TETAP TERBUKA
+            exitHotspotPickingModeAndKeepFormOpen();
+        });
+    }
+
+    // Tombol Cancel pada overlay picking hotspot
     const btnCancelHotspotPicker = document.getElementById('btnCancelHotspotPicker');
     if (btnCancelHotspotPicker) {
-        btnCancelHotspotPicker.addEventListener('click', () => exitHotspotPickingMode());
+        btnCancelHotspotPicker.addEventListener('click', (e) => {
+            e.preventDefault();
+            exitHotspotPickingModeAndCloseForm();
+        });
     }
 
     // Tombol Simpan pada form nav link
@@ -66,31 +92,33 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ==========================================
-// MEMUAT & MERENDER NAV LINK (dipanggil dari pannellum-viewer.js & scene-management.js)
+// MEMUAT & MERENDER NAV LINK
 // ==========================================
 
-/**
- * Alias, dipanggil oleh scene-management.js (setupEditMode) saat sebuah scene dibuka untuk diedit.
- */
+// ID scene yang sedang diedit di tab Config
+function getConfigSceneId() {
+    return document.getElementById('formEditId')?.value || '';
+}
+
+// Dipanggil saat scene dipilih di Config: muat daftar nav link (Config) + hotspot di viewer
 function loadNavLinks(sceneId) {
+    loadConfigNavLinks(sceneId);
     loadViewerHotspots(sceneId);
 }
 
-/**
- * Mengambil nav link dari backend untuk sebuah scene, lalu merender ulang
- * daftar di panel Config maupun hotspot di viewer Pannellum.
- */
-function loadViewerHotspots(sceneId) {
+// Muat nav link untuk DAFTAR di tab Config (scene yang sedang diedit).
+// Tidak menyentuh hotspot di viewer.
+function loadConfigNavLinks(sceneId) {
     if (!sceneId) return;
 
     fetch(`navLinkController.php?scene_id=${encodeURIComponent(sceneId)}`)
         .then(response => response.json())
         .then(result => {
-            clearViewerHotspots();
+            // Abaikan respons usang: user sudah pindah ke scene lain di Config
+            if (String(sceneId) !== String(getConfigSceneId())) return;
 
             if (result.status === 'success') {
                 currentNavLinks = result.data || [];
-                currentNavLinks.forEach(link => addHotspotToViewer(link));
             } else {
                 currentNavLinks = [];
                 console.error('Gagal memuat nav link:', result.message);
@@ -103,9 +131,41 @@ function loadViewerHotspots(sceneId) {
         });
 }
 
-/**
- * Menghapus semua hotspot nav link yang sedang tampil dari viewer Pannellum aktif.
- */
+// Muat nav link untuk HOTSPOT di viewer (scene yang sedang tampil di viewer).
+// Tidak menyentuh daftar di tab Config.
+function loadViewerHotspots(sceneId) {
+    if (!sceneId) return;
+    viewerSceneId = sceneId;
+
+    fetch(`navLinkController.php?scene_id=${encodeURIComponent(sceneId)}`)
+        .then(response => response.json())
+        .then(result => {
+            // Abaikan respons usang: viewer sudah pindah ke scene lain
+            if (String(sceneId) !== String(viewerSceneId)) return;
+
+            clearViewerHotspots();
+
+            if (result.status === 'success') {
+                (result.data || []).forEach(link => addHotspotToViewer(link));
+            } else {
+                console.error('Gagal memuat nav link:', result.message);
+            }
+        })
+        .catch(error => {
+            console.error('Gagal memuat nav link:', error);
+        });
+}
+
+// Setelah nav link scene tertentu berubah (simpan/hapus): perbarui daftar Config,
+// dan perbarui hotspot viewer HANYA jika viewer memang sedang menampilkan scene tersebut.
+function refreshNavLinks(sceneId) {
+    if (!sceneId) return;
+    loadConfigNavLinks(sceneId);
+    if (String(viewerSceneId) === String(sceneId)) {
+        loadViewerHotspots(sceneId);
+    }
+}
+
 function clearViewerHotspots() {
     if (!Array.isArray(activeHotspotIds)) {
         activeHotspotIds = [];
@@ -115,32 +175,26 @@ function clearViewerHotspots() {
         return;
     }
     activeHotspotIds.forEach(id => {
-        try { viewer.removeHotSpot(id); } catch (e) { /* hotspot mungkin sudah tidak ada */ }
+        try { viewer.removeHotSpot(id); } catch (e) { /* abaikan */ }
     });
     activeHotspotIds = [];
 }
 
-/**
- * Menambahkan satu hotspot nav link ke viewer Pannellum yang sedang aktif.
- */
 function addHotspotToViewer(link) {
-    // Pastikan objek viewer Pannellum benar-benar ada dan method addHotspot tersedia
     if (!viewer || typeof viewer.addHotSpot !== 'function') return;
 
-    // Pastikan activeHotspotIds berupa array
     if (!Array.isArray(activeHotspotIds)) {
         activeHotspotIds = [];
     }
 
     const hotspotId = 'navlink-' + link.id;
 
-    // Cek apakah hotspot dengan ID yang sama sudah ada di viewer, hapus dulu jika ada untuk menghindari duplikasi/konflik
     try {
         if (typeof viewer.removeHotSpot === 'function') {
             viewer.removeHotSpot(hotspotId);
         }
     } catch (e) {
-        // Abaikan jika belum ada
+        // Abaikan
     }
 
     try {
@@ -167,9 +221,6 @@ function addHotspotToViewer(link) {
     }
 }
 
-/**
- * Dipanggil oleh Pannellum untuk membangun tampilan kustom sebuah hotspot nav link.
- */
 function renderNavLinkHotspot(hotSpotDiv, args) {
     hotSpotDiv.classList.add('navlink-hotspot');
     hotSpotDiv.innerHTML = `
@@ -177,6 +228,8 @@ function renderNavLinkHotspot(hotSpotDiv, args) {
         <div class="navlink-hotspot-label">${escapeHtml(args.label)}</div>
     `;
     hotSpotDiv.addEventListener('click', () => {
+        // Saat mode picker aktif, klik pada hotspot tidak boleh memindahkan scene
+        if (pickingHotspotMode || pickingArrivalMode) return;
         navigateToSceneById(args.targetSceneId, args.targetYaw, args.targetPitch);
     });
 }
@@ -189,9 +242,6 @@ function symbolGlyph(symbol) {
     return map[symbol] || '⬆️';
 }
 
-/**
- * Memindahkan viewer ke scene tujuan saat sebuah hotspot nav link diklik.
- */
 function navigateToSceneById(targetSceneId, targetYaw, targetPitch) {
     const sourceList = (typeof scenesData !== 'undefined' && scenesData.length) ? scenesData : allScenes;
     const targetScene = (sourceList || []).find(s => String(s.id) === String(targetSceneId));
@@ -211,12 +261,11 @@ function navigateToSceneById(targetSceneId, targetYaw, targetPitch) {
         targetScene.id
     );
 
-    // Sinkronkan dropdown pemilih scene di panel Viewer (jika ada)
     const selectElement = document.getElementById('sceneSelect');
     if (selectElement && typeof scenesData !== 'undefined') {
         const targetIndex = scenesData.findIndex(s => String(s.id) === String(targetSceneId));
         if (targetIndex !== -1) {
-            selectElement.value = targetIndex; // ✅ Gunakan indeks array yang sesuai dengan option.value
+            selectElement.value = targetIndex;
         }
     }
 
@@ -226,7 +275,7 @@ function navigateToSceneById(targetSceneId, targetYaw, targetPitch) {
 }
 
 // ==========================================
-// DAFTAR NAV LINK DI PANEL CONFIG (LIST, EDIT, DELETE)
+// DAFTAR NAV LINK DI PANEL CONFIG
 // ==========================================
 
 function renderNavLinksList() {
@@ -234,7 +283,7 @@ function renderNavLinksList() {
     if (!navLinksContainerEl) return;
 
     if (!currentNavLinks || currentNavLinks.length === 0) {
-        navLinksContainerEl.innerHTML = '<div class="no-links-text" style="color: #778; font-style: italic; font-size: 0.9em;">Belum ada nav link yang ditambahkan.</div>';
+        navLinksContainerEl.innerHTML = '<div class="no-links-text">Belum ada nav link yang ditambahkan.</div>';
         return;
     }
 
@@ -243,18 +292,23 @@ function renderNavLinksList() {
     currentNavLinks.forEach(link => {
         const row = document.createElement('div');
         row.className = 'nav-link-item';
-        row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:#fff; border:1px solid #e2e6ee; border-radius:6px; transition: background .15s;';
+        if (editingNavLinkId && String(editingNavLinkId) === String(link.id)) {
+            row.classList.add('is-editing'); // tandai nav link yang sedang diedit
+        }
 
         const targetName = link.target_scene_title || link.target_scene_name || ('Scene #' + link.target_scene_id);
         const pitchVal = parseFloat(link.pitch) || 0;
         const yawVal = parseFloat(link.yaw) || 0;
 
         row.innerHTML = `
-            <div>
-                <strong>${symbolGlyph(link.symbol)} ${escapeHtml(link.label || '(Tanpa label)')}</strong>
-                <div style="font-size:.8em;color:#667;">→ ${escapeHtml(targetName)} · pitch ${pitchVal.toFixed(1)}°, yaw ${yawVal.toFixed(1)}°</div>
+            <div class="nav-link-main">
+                <div class="nav-link-glyph">${symbolGlyph(link.symbol)}</div>
+                <div class="nav-link-text">
+                    <div class="nav-link-title">${escapeHtml(link.label || '(Tanpa label)')}</div>
+                    <div class="nav-link-meta">→ ${escapeHtml(targetName)} · pitch ${pitchVal.toFixed(1)}°, yaw ${yawVal.toFixed(1)}°</div>
+                </div>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div class="nav-link-actions">
                 <button type="button" class="btn-sm btnEditNavLink" data-id="${link.id}" title="Edit">✏️</button>
                 <button type="button" class="btn-sm btnDeleteNavLink" data-id="${link.id}" title="Hapus">🗑️</button>
             </div>
@@ -288,8 +342,7 @@ function deleteNavLink(id) {
         .then(result => {
             alert(result.message);
             if (result.status === 'success') {
-                const currentSceneId = document.getElementById('formEditId')?.value;
-                if (currentSceneId) loadViewerHotspots(currentSceneId);
+                refreshNavLinks(getConfigSceneId());
             }
         })
         .catch(error => {
@@ -330,12 +383,19 @@ function openNavLinkForm(existingLink) {
         document.getElementById('navLinkTargetPitch').value = '';
         document.getElementById('navLinkTargetYaw').value = '';
     }
+
+    // Tandai baris yang sedang diedit & pastikan form kelihatan
+    renderNavLinksList();
+    formWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function closeNavLinkForm() {
     const formWrap = document.getElementById('navLinkFormWrap');
     if (formWrap) formWrap.classList.add('hidden');
+
+    const wasEditing = editingNavLinkId !== null;
     editingNavLinkId = null;
+    if (wasEditing) renderNavLinksList(); // hapus penanda baris yang sedang diedit
 }
 
 function populateTargetSceneOptions() {
@@ -394,7 +454,7 @@ async function saveNavLink() {
 
         if (result.status === 'success') {
             closeNavLinkForm();
-            loadViewerHotspots(currentSceneId);
+            refreshNavLinks(currentSceneId);
         }
     } catch (error) {
         console.error('Gagal menyimpan nav link:', error);
@@ -403,116 +463,174 @@ async function saveNavLink() {
 }
 
 // ==========================================
-// MODE PENENTUAN POSISI HOTSPOT (KLIK PADA PANORAMA)
+// MODE PENENTUAN POSISI HOTSPOT (CROSSHAIR) DENGAN AUTO-INIT
 // ==========================================
 
-function enableHotspotPickingMode() {
+// Scene yang sedang diedit di form Config
+function getEditedScene() {
+    const editedId = document.getElementById('formEditId')?.value;
+    if (!editedId) return null;
+    return findSceneById(editedId);
+}
+
+function findSceneById(id) {
+    const sourceList = (typeof allScenes !== 'undefined' && allScenes.length)
+        ? allScenes
+        : (typeof scenesData !== 'undefined' ? scenesData : []);
+    return sourceList.find(s => String(s.id) === String(id)) || null;
+}
+
+// Tampilkan sebuah scene di viewer + sinkronkan dropdown & minimap
+function showSceneInViewer(scene, yaw, pitch) {
+    loadPannellumViewer(
+        scene.panorama,
+        yaw || 0,
+        pitch || 0,
+        scene.h_fov || 100,
+        scene.north_offset || 0,
+        scene.id
+    );
+
+    const selectElement = document.getElementById('sceneSelect');
+    if (selectElement && typeof scenesData !== 'undefined') {
+        const idx = scenesData.findIndex(s => String(s.id) === String(scene.id));
+        if (idx !== -1) selectElement.value = idx;
+    }
+    if (typeof updateMiniMap === 'function') updateMiniMap(scene);
+}
+
+// Buka overlay crosshair untuk mode 'hotspot' atau 'arrival'
+function openPickerOverlay(mode, scene, startYaw, startPitch, instruction) {
     const overlay = document.getElementById('hotspotPickerOverlay');
     if (!overlay) {
         alert('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
         return;
     }
-    if (typeof viewer === 'undefined' || !viewer) {
-        alert('Viewer belum aktif atau panorama belum dimuat. Buka tab Viewer terlebih dahulu setidaknya sekali.');
+    if (typeof loadPannellumViewer !== 'function') {
+        alert('Viewer belum tersedia.');
         return;
     }
 
-    // Pindahkan otomatis ke tab Viewer saat mode picker dibuka
+    // Pindah ke tab Viewer lebih dulu agar container panorama punya ukuran
     const tabViewer = document.getElementById('tabViewer');
     if (tabViewer) tabViewer.click();
 
+    showSceneInViewer(scene, startYaw, startPitch);
+
+    const instructionEl = document.getElementById('hotspotPickerInstruction');
+    if (instructionEl) instructionEl.textContent = instruction;
+
     overlay.classList.remove('hidden');
-    pickingHotspotMode = true;
+    pickingHotspotMode = (mode === 'hotspot');
+    pickingArrivalMode = (mode === 'arrival');
 
     setTimeout(() => {
         if (viewer && typeof viewer.resize === 'function') viewer.resize();
     }, 100);
 }
 
-function handlePanoramaClickForHotspot(event) {
-    if (!viewer || typeof viewer.mouseEventToCoords !== 'function') return;
-
-    const coords = viewer.mouseEventToCoords(event);
-    if (!coords) return;
-
-    const [pitch, yaw] = coords;
-    const normalizedYaw = ((yaw % 360) + 360) % 360;
-
-    // JIKA DALAM MODE PICKER KEDATANGAN (ARRIVAL)
-    if (pickingArrivalMode) {
-        document.getElementById('navLinkTargetPitch').value = pitch.toFixed(2);
-        document.getElementById('navLinkTargetYaw').value = normalizedYaw.toFixed(2);
-        
-        pickingArrivalMode = false;
-        alert('Posisi kedatangan berhasil disimpan!');
-        
-        // Kembalikan viewer ke scene utama yang sedang diedit
-        const currentSceneId = document.getElementById('formEditId')?.value;
-        if (currentSceneId) {
-            const sourceList = (typeof allScenes !== 'undefined' && allScenes.length) ? allScenes : scenesData;
-            const currentScene = (sourceList || []).find(s => String(s.id) === String(currentSceneId));
-            if (currentScene) {
-                loadPannellumViewer(
-                    currentScene.panorama,
-                    currentScene.default_yaw,
-                    currentScene.default_pitch,
-                    currentScene.h_fov || 100,
-                    currentScene.north_offset || 0,
-                    currentScene.id
-                );
-            }
-        }
-        
-        // Kembali ke panel config / form
-        returnToConfigPanel();
+// Picker posisi hotspot (di scene yang sedang diedit)
+function enableHotspotPickingMode() {
+    const scene = getEditedScene();
+    if (!scene) {
+        alert('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
         return;
     }
 
-    // JIKA DALAM MODE PICKER HOTSPOT BIASA
-    if (pickingHotspotMode) {
-        const pitchInput = document.getElementById('navLinkPitchInput');
-        const yawInput = document.getElementById('navLinkYawInput');
-        if (pitchInput) pitchInput.value = pitch.toFixed(2);
-        if (yawInput) yawInput.value = normalizedYaw.toFixed(2);
-
-        exitHotspotPickingMode();
+    // Posisi awal crosshair: posisi hotspot saat ini (mode edit) atau orientasi default scene
+    let startPitch = scene.default_pitch;
+    let startYaw = scene.default_yaw;
+    if (editingNavLinkId) {
+        const p = document.getElementById('navLinkPitchInput')?.value;
+        const y = document.getElementById('navLinkYawInput')?.value;
+        if (p !== '' && p !== undefined) startPitch = p;
+        if (y !== '' && y !== undefined) startYaw = y;
     }
+
+    openPickerOverlay(
+        'hotspot', scene, startYaw, startPitch,
+        'Geser (drag) panorama hingga titik tengah (crosshair) mengarah ke posisi hotspot yang diinginkan.'
+    );
 }
 
-// Helper untuk kembali ke panel config
-function returnToConfigPanel() {
-    const tabConfig = document.getElementById('tabConfig') || document.querySelector('[href="#panelConfig"]') || document.querySelector('.tab-config');
-    if (tabConfig) {
-        tabConfig.click();
-    } else {
-        const panelConfig = document.getElementById('panelConfig');
-        if (panelConfig) panelConfig.classList.remove('hidden');
+// Picker arah pandang kedatangan (di scene TUJUAN)
+function enableArrivalPickingMode() {
+    const targetSelect = document.getElementById('navLinkTargetScene');
+    const targetId = targetSelect ? targetSelect.value : '';
+
+    if (!targetId) {
+        alert('Silakan pilih Scene Tujuan terlebih dahulu sebelum mengatur arah pandang kedatangan.');
+        if (targetSelect) targetSelect.focus();
+        return;
     }
-    const formWrap = document.getElementById('navLinkFormWrap');
-    if (formWrap) formWrap.classList.remove('hidden');
+
+    const targetScene = findSceneById(targetId);
+    if (!targetScene) {
+        alert('Data scene tujuan tidak ditemukan.');
+        return;
+    }
+
+    // Posisi awal crosshair: nilai kedatangan yang sudah ada, atau orientasi default scene tujuan
+    let startPitch = targetScene.default_pitch;
+    let startYaw = targetScene.default_yaw;
+    const p = document.getElementById('navLinkTargetPitch')?.value;
+    const y = document.getElementById('navLinkTargetYaw')?.value;
+    if (p !== '' && p !== undefined) startPitch = p;
+    if (y !== '' && y !== undefined) startYaw = y;
+
+    openPickerOverlay(
+        'arrival', targetScene, startYaw, startPitch,
+        'Anda sedang melihat scene tujuan. Geser (drag) panorama hingga crosshair mengarah ke arah pandang kedatangan yang diinginkan.'
+    );
 }
 
-function exitHotspotPickingMode() {
+// Keluar dari mode picker lalu kembali ke tab Config.
+// keepFormOpen = true  -> Konfirmasi: form nav link tetap terbuka untuk dilanjutkan
+// keepFormOpen = false -> Cancel: form nav link ditutup
+function exitHotspotPicker(keepFormOpen) {
+    const wasArrival = pickingArrivalMode;
     pickingHotspotMode = false;
+    pickingArrivalMode = false;
 
     const overlay = document.getElementById('hotspotPickerOverlay');
     if (overlay) overlay.classList.add('hidden');
 
-    // Kembali ke tab/panel Config
-    const tabConfig = document.getElementById('tabConfig') || document.querySelector('[href="#panelConfig"]') || document.querySelector('.tab-config');
-    if (tabConfig) {
-        tabConfig.click();
-    } else {
-        const panelConfig = document.getElementById('panelConfig');
-        if (panelConfig) panelConfig.classList.remove('hidden');
+    // Setelah memilih arah kedatangan, viewer sedang menampilkan scene tujuan.
+    // Kembalikan ke scene yang sedang diedit.
+    if (wasArrival) {
+        const editedScene = getEditedScene();
+        if (editedScene) {
+            showSceneInViewer(editedScene, editedScene.default_yaw, editedScene.default_pitch);
+        }
     }
 
+    const tabConfig = document.getElementById('tabConfig');
+    if (tabConfig) tabConfig.click();
+
     const formWrap = document.getElementById('navLinkFormWrap');
-    if (formWrap) formWrap.classList.remove('hidden');
+    if (!formWrap) return;
+
+    if (keepFormOpen) {
+        formWrap.classList.remove('hidden');
+        // Pastikan form kelihatan setelah kembali ke Config
+        setTimeout(() => {
+            formWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 50);
+    } else {
+        closeNavLinkForm();
+    }
+}
+
+function exitHotspotPickingModeAndKeepFormOpen() {
+    exitHotspotPicker(true);
+}
+
+function exitHotspotPickingModeAndCloseForm() {
+    exitHotspotPicker(false);
 }
 
 // ==========================================
-// STYLING HOTSPOT NAV LINK (disuntikkan sekali)
+// STYLING HOTSPOT NAV LINK
 // ==========================================
 
 function injectNavLinkStyles() {
@@ -554,55 +672,21 @@ function injectNavLinkStyles() {
             white-space: nowrap;
             font-family: sans-serif;
         }
-        .nav-link-item:hover {
-            background: #f3f5fa !important;
-        }
     `;
     document.head.appendChild(style);
 }
 
-document.getElementById('btnPickArrivalPosition').addEventListener('click', function(e) {
-    e.preventDefault();
-    const targetSceneSelect = document.getElementById('navLinkTargetScene');
-    const selectedTargetId = targetSceneSelect.value;
+// ==========================================
+// ARRIVAL POSITION PICKER (UNTUK SCENE TUJUAN)
+// ==========================================
 
-    if (!selectedTargetId) {
-        alert('Silakan pilih Scene Tujuan terlebih dahulu sebelum mengatur arah pandang kedatangan dari viewer.');
-        targetSceneSelect.focus();
-        return;
-    }
-
-    // Ambil daftar scene dari variabel global yang tersedia di project Anda
-    const sourceList = (typeof allScenes !== 'undefined' && allScenes.length) ? allScenes : (typeof scenesData !== 'undefined' ? scenesData : []);
-    const targetSceneData = sourceList.find(s => String(s.id) === String(selectedTargetId) || String(s.scene_id) === String(selectedTargetId));
-    
-    if (!targetSceneData) {
-        alert('Data scene tujuan tidak ditemukan.');
-        return;
-    }
-
-    // Pindahkan otomatis ke tab Viewer
-    const tabViewer = document.getElementById('tabViewer');
-    if (tabViewer) tabViewer.click();
-
-    // Muat panorama scene tujuan ke viewer secara sementara untuk diatur sudut pandangnya
-    if (typeof loadPannellumViewer === 'function') {
-        loadPannellumViewer(
-            targetSceneData.panorama,
-            targetSceneData.default_yaw || 0,
-            targetSceneData.default_pitch || 0,
-            targetSceneData.h_fov || 100,
-            targetSceneData.north_offset || 0,
-            targetSceneData.id
-        );
-        
-        // Aktifkan mode picker kedatangan dan nonaktifkan mode hotspot biasa
-        pickingArrivalMode = true;
-        pickingHotspotMode = false;
-        
-        alert('Viewer beralih ke scene tujuan. Geser pandangan ke arah kedatangan yang diinginkan, lalu klik di dalam panorama untuk menyimpan posisi.');
-    }
-});
+const btnPickArrivalPosition = document.getElementById('btnPickArrivalPosition');
+if (btnPickArrivalPosition) {
+    btnPickArrivalPosition.addEventListener('click', (e) => {
+        e.preventDefault();
+        enableArrivalPickingMode();
+    });
+}
 
 // Tombol Reset Arrival Position
 const btnResetArrivalPosition = document.getElementById('btnResetArrivalPosition');
