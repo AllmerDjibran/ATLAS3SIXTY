@@ -1,0 +1,227 @@
+<?php
+// ==========================================
+// TAG CONTROLLER (Info Tag / Equipment Tag)
+// GET  ?scene_id=ID      -> daftar tag milik satu scene
+// GET  ?all=1            -> daftar semua tag + judul scene (untuk Tag Editor)
+// POST                   -> create/update satu tag (admin & contributor approved)
+// POST action=bulk_update (JSON) -> simpan banyak edit sekaligus (Tag Editor)
+// DELETE id=...          -> hapus tag (admin & contributor approved)
+// ==========================================
+require_once __DIR__ . '/databaseConnection.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+const TAG_SELECT = "SELECT t.*, s.scene_id AS scene_code, s.title AS scene_title
+    FROM tags t
+    JOIN scenes s ON s.id = t.scene_id";
+
+function tagRespond($payload, $code = 200) {
+    http_response_code($code);
+    echo json_encode($payload);
+    exit;
+}
+
+function tagCanRead() {
+    return ($_SESSION['status'] ?? 'guest') === 'approved' && isset($_SESSION['user']);
+}
+
+function tagCanWrite() {
+    return ($_SESSION['status'] ?? 'guest') === 'approved'
+        && in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true);
+}
+
+function sceneExists(PDO $pdo, $id) {
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM scenes WHERE id = ?");
+    $stmt->execute([$id]);
+    return $stmt->fetchColumn() > 0;
+}
+
+// Ambil satu field teks dari POST, trim; string kosong disimpan sebagai NULL agar rapi
+function tagField($key, $maxLength = null) {
+    $value = trim($_POST[$key] ?? '');
+    if ($value === '') return null;
+    if ($maxLength !== null) $value = mb_substr($value, 0, $maxLength);
+    return $value;
+}
+
+$pdo = getDBConnection();
+$method = $_SERVER['REQUEST_METHOD'];
+
+try {
+    if ($method === 'GET') {
+        if (!tagCanRead()) {
+            tagRespond(['status' => 'error', 'message' => 'Anda tidak punya akses untuk membaca tag.'], 403);
+        }
+
+        if (isset($_GET['all']) && $_GET['all'] === '1') {
+            $rows = $pdo->query(TAG_SELECT . ' ORDER BY t.scene_id, t.id')->fetchAll(PDO::FETCH_ASSOC);
+            tagRespond(['status' => 'success', 'data' => $rows]);
+        }
+
+        $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;
+        if ($sceneId <= 0) {
+            tagRespond(['status' => 'error', 'message' => 'Scene ID tidak valid.']);
+        }
+
+        $stmt = $pdo->prepare(TAG_SELECT . ' WHERE t.scene_id = :scene_id ORDER BY t.id');
+        $stmt->execute([':scene_id' => $sceneId]);
+        tagRespond(['status' => 'success', 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    }
+
+    if ($method === 'POST') {
+        if (!tagCanWrite()) {
+            tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat mengubah tag.'], 403);
+        }
+
+        // --- Bulk update dari Tag Editor (body JSON) ---
+        if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+            $payload = json_decode(file_get_contents('php://input'), true);
+            $updates = $payload['updates'] ?? [];
+            if (!is_array($updates) || !count($updates)) {
+                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan yang dikirim.']);
+            }
+
+            $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
+                'manufacturer', 'model', 'spec', 'location', 'install_date', 'datasheet_url',
+                'pi_tag', 'pi_unit', 'pi_var_name'];
+
+            $saved = 0;
+            $pdo->beginTransaction();
+            foreach ($updates as $patch) {
+                $id = intval($patch['id'] ?? 0);
+                if ($id <= 0) continue;
+
+                $sets = [];
+                $params = [];
+                foreach ($editable as $field) {
+                    if (!array_key_exists($field, $patch)) continue;
+                    $value = $patch[$field];
+                    if (in_array($field, ['pitch', 'yaw'], true)) {
+                        $value = ($value === null || $value === '') ? null : floatval($value);
+                    } else {
+                        $value = trim((string) ($value ?? ''));
+                        $value = $value === '' ? null : $value;
+                    }
+                    $sets[] = "$field = :$field";
+                    $params[":$field"] = $value;
+                }
+                if (!$sets) continue;
+
+                $params[':id'] = $id;
+                $params[':now'] = gmdate('Y-m-d H:i:s');
+                $stmt = $pdo->prepare('UPDATE tags SET ' . implode(', ', $sets) . ", updated_at = :now WHERE id = :id");
+                $stmt->execute($params);
+                $saved += $stmt->rowCount();
+            }
+            $pdo->commit();
+
+            // Kembalikan data terbaru agar frontend sinkron
+            $ids = array_filter(array_map(fn($p) => intval($p['id'] ?? 0), $updates));
+            $fresh = [];
+            if ($ids) {
+                $in = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $pdo->prepare(TAG_SELECT . " WHERE t.id IN ($in)");
+                $stmt->execute(array_values($ids));
+                $fresh = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            tagRespond(['status' => 'success', 'message' => "Tag Editor: $saved tag tersimpan.", 'saved' => $saved, 'data' => $fresh]);
+        }
+
+        // --- Create / Update tunggal ---
+        $id = isset($_POST['tag_id']) ? intval($_POST['tag_id']) : 0;
+        $sceneId = isset($_POST['scene_id']) ? intval($_POST['scene_id']) : 0;
+        $label = tagField('label', 200);
+        $pitch = isset($_POST['pitch']) && $_POST['pitch'] !== '' ? floatval($_POST['pitch']) : null;
+        $yaw = isset($_POST['yaw']) && $_POST['yaw'] !== '' ? floatval($_POST['yaw']) : null;
+
+        if ($sceneId <= 0) {
+            tagRespond(['status' => 'error', 'message' => 'Scene tidak valid.']);
+        }
+        if ($label === null) {
+            tagRespond(['status' => 'error', 'message' => 'Label tag wajib diisi.']);
+        }
+        if ($pitch === null || $yaw === null) {
+            tagRespond(['status' => 'error', 'message' => 'Posisi pitch/yaw belum ditentukan. Atur posisi tag dari viewer terlebih dahulu.']);
+        }
+        if (!sceneExists($pdo, $sceneId)) {
+            tagRespond(['status' => 'error', 'message' => 'Scene tidak ditemukan (mungkin sudah dihapus).']);
+        }
+
+        $fields = [
+            'icon' => tagField('icon') ?? '📌',
+            'description' => tagField('description'),
+            'link' => tagField('link'),
+            'equipment_id' => tagField('equipment_id'),
+            'manufacturer' => tagField('manufacturer'),
+            'model' => tagField('model'),
+            'spec' => tagField('spec'),
+            'location' => tagField('location'),
+            'install_date' => tagField('install_date'),
+            'datasheet_url' => tagField('datasheet_url'),
+            'pi_tag' => tagField('pi_tag'),
+            'pi_unit' => tagField('pi_unit'),
+            'pi_var_name' => tagField('pi_var_name'),
+        ];
+
+        $now = gmdate('Y-m-d H:i:s');
+
+        if ($id > 0) {
+            $sets = ['scene_id = :scene_id', 'label = :label', 'pitch = :pitch', 'yaw = :yaw', 'updated_at = :now'];
+            $params = [':scene_id' => $sceneId, ':label' => $label, ':pitch' => $pitch, ':yaw' => $yaw, ':now' => $now, ':id' => $id];
+            foreach ($fields as $col => $val) {
+                $sets[] = "$col = :$col";
+                $params[":$col"] = $val;
+            }
+            $stmt = $pdo->prepare('UPDATE tags SET ' . implode(', ', $sets) . ' WHERE id = :id');
+            $stmt->execute($params);
+
+            if ($stmt->rowCount() === 0) {
+                $check = $pdo->prepare('SELECT scene_id FROM tags WHERE id = ?');
+                $check->execute([$id]);
+                if (!$check->fetch()) {
+                    tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).']);
+                }
+            }
+            tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui!']);
+        } else {
+            $cols = array_merge(['scene_id', 'label', 'pitch', 'yaw'], array_keys($fields));
+            $placeholders = array_map(fn($c) => ":$c", $cols);
+            $params = [':scene_id' => $sceneId, ':label' => $label, ':pitch' => $pitch, ':yaw' => $yaw];
+            foreach ($fields as $col => $val) $params[":$col"] = $val;
+
+            $stmt = $pdo->prepare('INSERT INTO tags (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')');
+            $stmt->execute($params);
+            tagRespond(['status' => 'success', 'message' => 'Tag baru berhasil ditambahkan!', 'id' => $pdo->lastInsertId()]);
+        }
+    }
+
+    if ($method === 'DELETE') {
+        if (!tagCanWrite()) {
+            tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat menghapus tag.'], 403);
+        }
+
+        parse_str(file_get_contents('php://input'), $_DELETE);
+        $id = isset($_DELETE['id']) ? intval($_DELETE['id']) : 0;
+        if ($id <= 0) {
+            tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.']);
+        }
+
+        $stmt = $pdo->prepare('DELETE FROM tags WHERE id = ?');
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) {
+            tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).']);
+        }
+        tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus!']);
+    }
+
+    tagRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.']);
+
+} catch (PDOException $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    tagRespond(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()]);
+}

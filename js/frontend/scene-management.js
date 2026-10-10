@@ -303,6 +303,11 @@ function setupEditMode(sceneData) {
     if (typeof setupConfigObservations === 'function') {
         setupConfigObservations(sceneData.id, sceneChanged);
     }
+
+    // Panel Info Tag (tag-management.js) juga mengikuti scene yang sedang diedit
+    if (typeof setupConfigTags === 'function') {
+        setupConfigTags(sceneData.id, sceneChanged);
+    }
 }
 
 function setupNewSceneMode() {
@@ -329,5 +334,10 @@ function setupNewSceneMode() {
     // Mode scene baru: panel observation juga disembunyikan & direset
     if (typeof setupConfigObservations === 'function') {
         setupConfigObservations(null, true);
+    }
+
+    // Mode scene baru: panel info tag juga disembunyikan & direset
+    if (typeof setupConfigTags === 'function') {
+        setupConfigTags(null, true);
     }
 }

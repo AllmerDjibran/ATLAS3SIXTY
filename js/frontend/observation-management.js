@@ -1,20 +1,17 @@
 // ==========================================
 // OBSERVATION MANAGEMENT
-// - Tab Observations: daftar, filter, form tambah/edit (admin & contributor)
 // - Marker observation di viewer + kartu detail
+// - Form observation di tab Config
+// - Daftar & edit massal kini berada di Data Manager (js/frontend/data-manager.js)
 // Depends on: utils.js (escapeHtml), pannellum-viewer.js (viewer),
 //             nav-link-management.js (startCustomPicker, showSceneInViewer, findSceneById, viewerSceneId)
 // ==========================================
 const OBS_API = 'observationController.php';
 
-let obsData = [];          // Semua observation (untuk tab Observations)
 let obsTypes = [];         // Daftar tipe dari observationController (harus sama dengan CHECK(type) di DB)
 let obsStatuses = ['Open', 'In Progress', 'Closed'];
 let obsScenes = [];        // Daftar scene
 let obsCanEdit = false;    // Admin & contributor
-let obsEditingId = null;   // null = mode tambah
-let obsSaving = false;
-let obsPhotoObjectUrl = null;
 
 // State marker di viewer
 let viewerObsSceneId = null;   // Scene yang observation-nya sedang dirender di viewer
@@ -97,64 +94,12 @@ function obsBadgesHtml(o) {
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', () => {
-    const panel = obsEl('panelObservations');
-    const tab = obsEl('tabObservations');
-    // Tab tidak tersedia untuk user ini (belum login / belum approved)
-    if (!panel || !tab || tab.classList.contains('hidden')) return;
+    // Panel Observations sudah menjadi bagian Data Manager (mode obs)
+    // Pakai data-visible, bukan class hidden (panel selalu diawali hidden karena Viewer tab default)
+    const dmPanel = obsEl('panelDataManager');
+    if (!dmPanel || dmPanel.dataset.visible !== '1') return;
 
-    obsCanEdit = panel.dataset.canEdit === '1';
-
-    ['obsSearch'].forEach(id => {
-        const el = obsEl(id);
-        if (el) el.addEventListener('input', renderObservationList);
-    });
-    ['obsFilterStatus', 'obsFilterType', 'obsFilterScene'].forEach(id => {
-        const el = obsEl(id);
-        if (el) el.addEventListener('change', renderObservationList);
-    });
-
-    // Aksi pada kartu daftar (delegasi event)
-    const list = obsEl('obsList');
-    if (list) {
-        list.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-action]');
-            if (!btn) return;
-            const o = obsData.find(x => String(x.id) === String(btn.dataset.id));
-            if (!o) return;
-
-            if (btn.dataset.action === 'view') viewObservationInViewer(o);
-            if (btn.dataset.action === 'edit') openObsForm(o);
-            if (btn.dataset.action === 'delete') deleteObservation(o);
-        });
-    }
-
-    if (obsCanEdit) {
-        const btnNew = obsEl('btnNewObservation');
-        if (btnNew) btnNew.addEventListener('click', () => openObsForm(null));
-
-        const form = obsEl('obsForm');
-        if (form) form.addEventListener('submit', submitObsForm);
-
-        ['btnCloseObsForm', 'btnCancelObsForm'].forEach(id => {
-            const el = obsEl(id);
-            if (el) el.addEventListener('click', closeObsForm);
-        });
-
-        const btnPick = obsEl('btnPickObsPosition');
-        if (btnPick) btnPick.addEventListener('click', pickObsPosition);
-
-        // Ganti scene -> posisi lama tidak berlaku lagi untuk panorama yang baru
-        const sceneSelect = obsEl('obsScene');
-        if (sceneSelect) {
-            sceneSelect.addEventListener('change', () => {
-                obsEl('obsPitch').value = '';
-                obsEl('obsYaw').value = '';
-            });
-        }
-
-        const photoInput = obsEl('obsPhoto');
-        if (photoInput) photoInput.addEventListener('change', onObsPhotoSelected);
-    }
+    obsCanEdit = dmPanel.dataset.canEdit === '1';
 
     // --- Form observation di tab Config (mirip form nav link) ---
     const btnAddCfgObs = obsEl('btnAddConfigObs');
@@ -191,44 +136,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (cfgPhotoInput) cfgPhotoInput.addEventListener('change', onCfgPhotoSelected);
 
     loadObservations();
-    // Data selalu disegarkan saat tab dibuka
-    tab.addEventListener('click', () => loadObservations());
+    // Data disegarkan saat tab Observations/Tag/Nav dibuka (obsScenes/types dipakai Data Manager & viewer)
+    ['tabObservations', 'tabNavLinks', 'tabTagEditor'].forEach(id => {
+        const t = obsEl(id);
+        if (t) t.addEventListener('click', () => loadObservations());
+    });
 });
 
 async function loadObservations() {
-    const list = obsEl('obsList');
     try {
         const [obsRes, sceneRes] = await Promise.all([
             obsRequest(OBS_API),
             obsRequest('getScenes.php')
         ]);
-        obsData = obsRes.data || [];
         obsTypes = obsRes.types || [];
         if (Array.isArray(obsRes.statuses) && obsRes.statuses.length) {
             obsStatuses = obsRes.statuses;
         }
         obsScenes = sceneRes.data || [];
-
-        populateObsFilters();
-        populateObsFormSelects();
-        renderObservationList();
     } catch (err) {
         console.error('Gagal memuat observation:', err);
-        if (list) {
-            // TypeError dari fetch() = server tidak terjangkau / koneksi putus ("Failed to fetch")
-            const isNetwork = err instanceof TypeError;
-            list.innerHTML = `
-                <div class="obs-load-error">
-                    <span class="loading-text" style="color: var(--danger);">
-                        ${isNetwork
-                            ? 'Tidak dapat terhubung ke server. Pastikan server (XAMPP/PHP) masih berjalan, lalu muat ulang halaman.'
-                            : 'Gagal memuat: ' + escapeHtml(err.message)}
-                    </span>
-                    <button type="button" class="btn-sm" id="btnRetryObservations">↻ Coba Lagi</button>
-                </div>`;
-            const btnRetry = obsEl('btnRetryObservations');
-            if (btnRetry) btnRetry.addEventListener('click', loadObservations);
-        }
     }
 }
 
@@ -249,297 +176,6 @@ function obsFillSelect(select, firstOptionsHtml, items, valueFn, labelFn) {
     }
 }
 
-function populateObsFilters() {
-    obsFillSelect(obsEl('obsFilterType'),
-        '<option value="">Semua tipe</option><option value="__none">Tanpa tipe</option>',
-        obsTypes, t => t.name, t => t.name);
-    obsFillSelect(obsEl('obsFilterScene'),
-        '<option value="">Semua scene</option>',
-        obsScenes, s => s.id, obsSceneLabel);
-}
-
-function populateObsFormSelects() {
-    if (!obsCanEdit) return;
-
-    obsFillSelect(obsEl('obsScene'),
-        '<option value="" disabled selected>Pilih scene...</option>',
-        obsScenes, s => s.id, obsSceneLabel);
-    obsFillSelect(obsEl('obsType'),
-        '<option value="">— Tanpa tipe —</option>',
-        obsTypes, t => t.name, t => t.name);
-}
-
-function renderObservationList() {
-    const list = obsEl('obsList');
-    if (!list) return;
-
-    const q = (obsEl('obsSearch')?.value || '').trim().toLowerCase();
-    const fStatus = obsEl('obsFilterStatus')?.value || '';
-    const fType = obsEl('obsFilterType')?.value || '';
-    const fScene = obsEl('obsFilterScene')?.value || '';
-
-    const filtered = obsData.filter(o => {
-        if (fStatus && o.status !== fStatus) return false;
-        if (fType === '__none') {
-            if (o.type) return false;
-        } else if (fType && String(o.type) !== fType) {
-            return false;
-        }
-        if (fScene && String(o.scene_id) !== fScene) return false;
-        if (q) {
-            const haystack = [o.title, o.description, o.pic, o.type_name, o.scene_code]
-                .map(v => String(v || '').toLowerCase()).join(' ');
-            if (!haystack.includes(q)) return false;
-        }
-        return true;
-    });
-
-    // Ringkasan
-    const summary = obsEl('obsSummary');
-    if (summary) {
-        const openCount = filtered.filter(o => o.status === 'Open').length;
-        const overdueCount = filtered.filter(obsIsOverdue).length;
-        summary.innerHTML = `<strong>${filtered.length}</strong> observation · <strong>${openCount}</strong> open`
-            + (overdueCount > 0 ? ` · <span class="obs-summary-overdue"><strong>${overdueCount}</strong> terlambat</span>` : '');
-    }
-
-    if (filtered.length === 0) {
-        list.innerHTML = `<div class="no-links-text">${obsData.length === 0 ? 'Belum ada observation.' : 'Tidak ada observation yang cocok dengan filter.'}</div>`;
-        return;
-    }
-
-    list.innerHTML = filtered.map(o => {
-        const isEditing = obsEditingId !== null && String(obsEditingId) === String(o.id);
-        const photo = o.photo
-            ? `<a class="obs-card-photo" href="${escapeHtml(o.photo)}" target="_blank" rel="noopener" title="Buka foto"><img src="${escapeHtml(o.photo)}" alt="" loading="lazy"></a>`
-            : '<div class="obs-card-photo obs-card-photo-empty">📷</div>';
-        const desc = o.description ? `<p class="obs-card-desc">${escapeHtml(o.description)}</p>` : '';
-
-        const editActions = obsCanEdit
-            ? `<button type="button" class="btn-sm" data-action="edit" data-id="${o.id}" title="Edit">✏️</button>
-               <button type="button" class="btn-sm btnDeleteNavLink" data-action="delete" data-id="${o.id}" title="Hapus">🗑️</button>`
-            : '';
-
-        return `
-            <article class="obs-card${obsIsClosed(o) ? ' is-closed' : ''}${isEditing ? ' is-editing' : ''}">
-                ${photo}
-                <div class="obs-card-body">
-                    <h4 class="obs-card-title">${escapeHtml(o.title)}</h4>
-                    <div class="obs-badges">${obsBadgesHtml(o)}</div>
-                    ${desc}
-                    <dl class="obs-meta">
-                        <div><dt>Scene</dt><dd>${escapeHtml(o.scene_code || '-')}</dd></div>
-                        <div><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd></div>
-                        <div><dt>Due date</dt><dd class="${obsIsOverdue(o) ? 'is-overdue' : ''}">${escapeHtml(obsFormatDate(o.due_date))}</dd></div>
-                        <div><dt>Status diubah</dt><dd>${escapeHtml(obsFormatDateTime(o.status_changed_at))}</dd></div>
-                    </dl>
-                </div>
-                <div class="obs-card-actions">
-                    <button type="button" class="btn-sm" data-action="view" data-id="${o.id}" title="Lihat marker di viewer">📍 Lihat</button>
-                    ${editActions}
-                </div>
-            </article>`;
-    }).join('');
-}
-
-// ---------- Form ----------
-
-function openObsForm(o) {
-    if (!obsCanEdit) return;
-    const panel = obsEl('obsFormPanel');
-    const root = obsEl('panelObservations');
-    const form = obsEl('obsForm');
-    if (!panel || !root || !form) return;
-
-    populateObsFormSelects();
-    form.reset();
-    resetObsPhotoPreview();
-
-    obsEditingId = o ? o.id : null;
-    obsEl('obsId').value = o ? o.id : '';
-    obsEl('obsFormTitle').textContent = o ? 'Edit Observation' : 'Observation Baru';
-
-    if (o) {
-        obsEl('obsScene').value = String(o.scene_id);
-        obsEl('obsPitch').value = Number(o.pitch).toFixed(2);
-        obsEl('obsYaw').value = Number(o.yaw).toFixed(2);
-        obsEl('obsTitle').value = o.title || '';
-        obsEl('obsDescription').value = o.description || '';
-        obsEl('obsType').value = o.type || '';
-        obsEl('obsStatus').value = o.status || 'Open';
-        obsEl('obsPic').value = o.pic || '';
-        obsEl('obsDue').value = o.due_date || '';
-        obsEl('obsStatusInfo').textContent = 'Status terakhir diubah: ' + obsFormatDateTime(o.status_changed_at);
-
-        if (o.photo) {
-            showObsPhotoPreview(o.photo);
-            obsEl('obsRemovePhotoWrap').classList.remove('hidden');
-        }
-    } else {
-        obsEl('obsStatusInfo').textContent = '';
-    }
-
-    panel.classList.remove('hidden');
-    root.classList.add('obs-form-open');
-    renderObservationList(); // tandai kartu yang sedang diedit
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function closeObsForm() {
-    const panel = obsEl('obsFormPanel');
-    const root = obsEl('panelObservations');
-    if (panel) panel.classList.add('hidden');
-    if (root) root.classList.remove('obs-form-open');
-
-    obsEditingId = null;
-    resetObsPhotoPreview();
-    renderObservationList();
-}
-
-function showObsPhotoPreview(src) {
-    const wrap = obsEl('obsPhotoPreviewWrap');
-    const img = obsEl('obsPhotoPreview');
-    if (!wrap || !img) return;
-    img.src = src;
-    wrap.classList.remove('hidden');
-}
-
-function resetObsPhotoPreview() {
-    if (obsPhotoObjectUrl) {
-        URL.revokeObjectURL(obsPhotoObjectUrl);
-        obsPhotoObjectUrl = null;
-    }
-    const wrap = obsEl('obsPhotoPreviewWrap');
-    const img = obsEl('obsPhotoPreview');
-    if (wrap) wrap.classList.add('hidden');
-    if (img) img.src = '';
-    const removeWrap = obsEl('obsRemovePhotoWrap');
-    if (removeWrap) removeWrap.classList.add('hidden');
-    const removeCb = obsEl('obsRemovePhoto');
-    if (removeCb) removeCb.checked = false;
-}
-
-function onObsPhotoSelected() {
-    const input = obsEl('obsPhoto');
-    const file = input && input.files && input.files[0];
-    if (!file) return;
-
-    if (obsPhotoObjectUrl) URL.revokeObjectURL(obsPhotoObjectUrl);
-    obsPhotoObjectUrl = URL.createObjectURL(file);
-    showObsPhotoPreview(obsPhotoObjectUrl);
-
-    // Foto baru menggantikan yang lama, jadi opsi "hapus" tidak relevan
-    const removeCb = obsEl('obsRemovePhoto');
-    if (removeCb) removeCb.checked = false;
-}
-
-async function submitObsForm(e) {
-    e.preventDefault();
-    if (obsSaving) return;
-
-    if (!obsEl('obsScene').value) {
-        alert('Pilih scene terlebih dahulu.');
-        return;
-    }
-    if (obsEl('obsPitch').value === '' || obsEl('obsYaw').value === '') {
-        alert('Tentukan posisi marker dengan tombol "Atur dari Viewer".');
-        return;
-    }
-    if (!obsEl('obsTitle').value.trim()) {
-        alert('Judul wajib diisi.');
-        obsEl('obsTitle').focus();
-        return;
-    }
-
-    const formData = new FormData(obsEl('obsForm'));
-    formData.set('action', 'save');
-
-    const btn = obsEl('btnSaveObservation');
-    obsSaving = true;
-    if (btn) btn.disabled = true;
-
-    try {
-        const result = await obsRequest(OBS_API, { method: 'POST', body: formData });
-        closeObsForm();
-        await loadObservations();
-        refreshViewerObservations();
-        alert(result.message);
-    } catch (err) {
-        alert(err.message);
-    } finally {
-        obsSaving = false;
-        if (btn) btn.disabled = false;
-    }
-}
-
-async function deleteObservation(o) {
-    if (!obsCanEdit) return;
-    if (!confirm(`Hapus observation "${o.title}"?`)) return;
-
-    const formData = new FormData();
-    formData.set('action', 'delete');
-    formData.set('id', o.id);
-
-    try {
-        await obsRequest(OBS_API, { method: 'POST', body: formData });
-        if (obsEditingId !== null && String(obsEditingId) === String(o.id)) closeObsForm();
-        if (obsCardCurrent && String(obsCardCurrent.id) === String(o.id)) hideObservationCard();
-        await loadObservations();
-        refreshViewerObservations();
-    } catch (err) {
-        alert(err.message);
-    }
-}
-
-// ---------- Picker posisi marker (crosshair di viewer) ----------
-
-function returnToObservationsTab() {
-    const tab = obsEl('tabObservations');
-    if (tab) tab.click();
-
-    const panel = obsEl('obsFormPanel');
-    if (panel && !panel.classList.contains('hidden')) {
-        setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
-    }
-}
-
-function pickObsPosition() {
-    const sceneId = obsEl('obsScene').value;
-    if (!sceneId) {
-        alert('Pilih scene terlebih dahulu sebelum menentukan posisi marker.');
-        obsEl('obsScene').focus();
-        return;
-    }
-
-    const scene = obsScenes.find(s => String(s.id) === String(sceneId));
-    if (!scene) {
-        alert('Data scene tidak ditemukan.');
-        return;
-    }
-    if (typeof startCustomPicker !== 'function') {
-        alert('Modul viewer belum siap.');
-        return;
-    }
-
-    hideObservationCard();
-
-    // Crosshair mulai dari posisi marker saat ini (jika ada), atau orientasi default scene
-    const p = obsEl('obsPitch').value;
-    const y = obsEl('obsYaw').value;
-    const startPitch = p !== '' ? p : scene.default_pitch;
-    const startYaw = y !== '' ? y : scene.default_yaw;
-
-    startCustomPicker(
-        scene, startYaw, startPitch,
-        'Geser (drag) panorama hingga crosshair mengarah ke titik temuan yang ingin ditandai.',
-        (pitch, yaw) => {
-            obsEl('obsPitch').value = pitch.toFixed(2);
-            obsEl('obsYaw').value = yaw.toFixed(2);
-            returnToObservationsTab();
-        },
-        () => returnToObservationsTab()
-    );
-}
 
 // ---------- Lihat di viewer / edit dari viewer ----------
 
@@ -561,9 +197,8 @@ function viewObservationInViewer(o) {
 
 function editObservationFromViewer(o) {
     if (!obsCanEdit) return;
-    const tab = obsEl('tabObservations');
-    if (tab) tab.click();
-    openObsForm(o);
+    // Form edit kini berada di Data Manager (mode Observations)
+    if (typeof dmEditObservation === 'function') dmEditObservation(o);
 }
 
 // ==========================================
@@ -1002,6 +637,7 @@ function pickCfgObsPosition() {
     }
 
     hideObservationCard();
+    atlasConfigReturn.remember('cfgObsFormWrap');
     const backToConfig = () => {
         const tabConfig = obsEl('tabConfig');
         if (tabConfig) tabConfig.click();

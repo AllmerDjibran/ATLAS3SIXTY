@@ -2,6 +2,16 @@
     <!-- Area Notifikasi Pesan AJAX -->
     <div id="userAlertContainer" style="margin-bottom: 10px;"></div>
 
+    <!-- Pengaturan Session Idle Timeout -->
+    <div id="idleTimeoutCard" style="background: #f8f9fa; padding: 12px 15px; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 15px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <strong style="font-size: .9rem;">⏱ Session Idle Timeout</strong>
+        <label style="font-size: .85rem;">Menit:
+            <input type="number" id="idleMinutesInput" min="1" max="720" value="<?php echo htmlspecialchars((string) (pv_idleMinutes($pdo) ?? 15)); ?>" style="padding: 6px; width: 80px;">
+        </label>
+        <button type="button" id="btnApplyIdleMinutes" style="padding: 6px 14px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Terapkan</button>
+        <span id="idleTimeoutMsg" class="hidden" style="font-size: .85rem;"></span>
+    </div>
+
     <div style="margin-bottom: 15px;">
         <!-- searchbar username -->
         <input type="text" id="searchUsername" placeholder="Cari username..." autocomplete="off" style="padding: 6px; width: 250px;">

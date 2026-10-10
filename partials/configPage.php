@@ -1,5 +1,20 @@
-<div id="panelConfig" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-    <!-- Form untuk upload panorama -->
+<div id="panelConfig" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden<?php echo (($userRole === 'admin') && ($userStatus === 'approved')) ? ' has-pi' : ''; ?>">
+    <!-- Kolom KIRI: daftar scene panorama -->
+    <aside id="panoSidebar" class="pano-sidebar">
+        <div class="sidebar-header">
+            <h3>Daftar Scene Panorama</h3>
+            <button type="button" id="btnNewScene" class="btn-sm">+ Scene Baru</button>
+        </div>
+        <div class="search-box">
+            <input type="text" id="searchScene" placeholder="Cari Scene ID atau Area..." />
+        </div>
+        <div id="sceneListContainer" class="scene-list">
+            <div class="loading-text">Memuat data...</div>
+        </div>
+    </aside>
+    <!-- Kolom TENGAH: form scene + section nav link / observation / tag -->
+    <div class="config-main">
+        <!-- Form untuk upload panorama -->
     <form id="panoForm" action="configFormController.php" method="POST" enctype="multipart/form-data">
         <!-- Hidden input untuk mode Edit/Update -->
         <input type="hidden" name="id" id="formEditId">
@@ -80,8 +95,15 @@
             </div>
         </div>
 
+        <!-- Tombol Submit & Tombol Hapus -->
+        <div class="formActions">
+            <button type="submit">Simpan Scene</button>
+            <button type="button" id="btnDeleteScene" class="hidden">Hapus</button>
+        </div>
+    </form>
+
         <!-- ========================================================= -->
-        <!-- PANEL NAV LINK (di dalam form, di atas tombol Simpan Scene)  -->
+        <!-- PANEL NAV LINK (di luar form scene, di bawahnya)              -->
         <!-- ========================================================= -->
         <div id="navLinksSection" class="navlinks-section hidden">
             <div class="navlinks-header">
@@ -191,9 +213,7 @@
         </div>
 
         <!-- ========================================================= -->
-        <!-- PANEL OBSERVATION (di dalam form, di bawah panel Nav Link)   -->
-        <!-- Mirip nav link: marker observation muncul di viewer untuk   -->
-        <!-- scene yang sedang diedit.                                   -->
+        <!-- PANEL OBSERVATION (di luar form scene)                        -->
         <!-- ========================================================= -->
         <div id="obsConfigSection" class="navlinks-section hidden">
             <div class="navlinks-header">
@@ -300,24 +320,156 @@
             </div>
         </div>
 
-        <!-- Tombol Submit & Tombol Hapus -->
-        <div class="formActions">
-            <button type="submit">Simpan Scene</button>
-            <button type="button" id="btnDeleteScene" class="hidden">Hapus</button>
-        </div>
-    </form>
+        <!-- ========================================================= -->
+        <!-- PANEL INFO TAG (di luar form scene)                           -->
+        <!-- ========================================================= -->
+        <div id="tagsConfigSection" class="navlinks-section hidden">
+            <div class="navlinks-header">
+                <div>
+                    <h4>📌 Info Tag</h4>
+                    <div class="hint">Tandai peralatan/area pada scene ini. Hotspot tag tampil di viewer dan bisa terhubung ke PI Historian.</div>
+                </div>
+                <button type="button" id="btnAddConfigTag" class="btn-sm">+ Tambah Tag</button>
+            </div>
 
-    <!-- Sidebar untuk menunjukkan semua data panorama -->
-    <aside id="panoSidebar" class="pano-sidebar">
-        <div class="sidebar-header">
-            <h3>Daftar Scene Panorama</h3>
-            <button type="button" id="btnNewScene" class="btn-sm">+ Scene Baru</button>
+            <div id="tagsContainer" class="navlinks-list">
+                <div class="no-links-text">Belum ada tag pada scene ini.</div>
+            </div>
+
+            <!-- Form Tambah/Edit Tag -->
+            <div id="tagFormWrap" class="navlink-form hidden">
+                <div class="navlink-form-head">
+                    <h5 id="tagFormTitle">Tambah Tag</h5>
+                </div>
+
+                <div class="navlink-form-body">
+
+                    <!-- 1. Informasi dasar -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">1</span> Informasi Dasar</h6>
+                        <div class="nl-grid">
+                            <div class="nl-field">
+                                <label for="tagIcon">Ikon</label>
+                                <select id="tagIcon"></select>
+                            </div>
+                            <div class="nl-field nl-field-wide">
+                                <label for="tagLabelInput">Label *</label>
+                                <input type="text" id="tagLabelInput" maxlength="200" placeholder="mis. Pompa Transfer P-101A">
+                            </div>
+                        </div>
+                        <div class="nl-field">
+                            <label for="tagDescInput">Deskripsi</label>
+                            <textarea id="tagDescInput" rows="3" placeholder="Baris biasa = paragraf. Baris berisi | akan otomatis menjadi tabel. Dukung **bold**, *italic*, `code`."></textarea>
+                        </div>
+                        <div class="nl-field">
+                            <label for="tagLinkInput">Link URL (opsional)</label>
+                            <input type="url" id="tagLinkInput" placeholder="https://...">
+                        </div>
+                    </section>
+
+                    <!-- 2. Posisi hotspot di scene ini -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">2</span> Posisi Hotspot di Scene Ini</h6>
+                        <div class="nl-coords">
+                            <div class="nl-field">
+                                <label for="tagPitchInput">Pitch</label>
+                                <input type="number" step="any" id="tagPitchInput" placeholder="Pitch" readonly>
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagYawInput">Yaw</label>
+                                <input type="number" step="any" id="tagYawInput" placeholder="Yaw" readonly>
+                            </div>
+                            <div class="nl-inline-actions">
+                                <button type="button" id="btnPickTagPosition" class="btnOrientation" title="Atur posisi tag dari viewer">
+                                    🎯 Atur dari Viewer
+                                </button>
+                            </div>
+                        </div>
+                        <div class="hint">Arahkan crosshair di viewer ke titik equipment, lalu Simpan.</div>
+                    </section>
+
+                    <!-- 3. Data equipment -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title">
+                            <span class="nl-step">3</span> Data Equipment
+                            <span class="fieldBadge">opsional</span>
+                        </h6>
+                        <div class="nl-grid">
+                            <div class="nl-field">
+                                <label for="tagEquipId">Tag Number</label>
+                                <input type="text" id="tagEquipId" placeholder="mis. P-101A">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagManufacturer">Manufacturer</label>
+                                <input type="text" id="tagManufacturer">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagModel">Model</label>
+                                <input type="text" id="tagModel">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagSpec">Spec</label>
+                                <input type="text" id="tagSpec" placeholder="mis. 250 m³/h, 12 bar">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagLocation">Location</label>
+                                <input type="text" id="tagLocation">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagInstallDate">Install Date</label>
+                                <input type="date" id="tagInstallDate">
+                            </div>
+                        </div>
+                        <div class="nl-field">
+                            <label for="tagDatasheetUrl">Datasheet URL</label>
+                            <input type="url" id="tagDatasheetUrl" placeholder="https://...">
+                        </div>
+                    </section>
+
+                    <!-- 4. PI Historian -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title">
+                            <span class="nl-step">4</span> PI Historian
+                            <span class="fieldBadge">opsional</span>
+                        </h6>
+                        <div class="nl-grid">
+                            <div class="nl-field nl-field-wide">
+                                <label for="tagPiTag">PI Tag Path</label>
+                                <input type="text" id="tagPiTag" placeholder="\\SERVER\UNIT.WORKING_VALUE">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagPiVarName">Nama Variabel</label>
+                                <input type="text" id="tagPiVarName" placeholder="mis. Discharge Pressure">
+                            </div>
+                            <div class="nl-field">
+                                <label for="tagPiUnit">Unit</label>
+                                <input type="text" id="tagPiUnit" placeholder="mis. bar">
+                            </div>
+                        </div>
+                        <div class="pi-preview-row hidden" id="tagPiPreviewWrap">
+                            <span class="pi-preview-label">Nilai terakhir:</span>
+                            <span id="tagPiPreviewValue" class="pi-preview-value">—</span>
+                            <button type="button" id="btnRefreshPiPreview" class="btn-sm">🔄 Cek Nilai</button>
+                        </div>
+                        <div class="hint">Isi PI Tag Path agar popup tag menampilkan nilai proses live (perlu konfigurasi PI di tab Tag Editor).</div>
+                    </section>
+                </div>
+
+                <div class="navlink-form-footer">
+                    <button type="button" id="btnSaveTag" class="obs-save">Simpan Tag</button>
+                    <button type="button" id="btnCancelTag" class="btn-sm">Batal</button>
+                </div>
+            </div>
         </div>
-        <div class="search-box">
-            <input type="text" id="searchScene" placeholder="Cari Scene ID atau Area..." />
-        </div>
-        <div id="sceneListContainer" class="scene-list">
-            <div class="loading-text">Memuat data...</div>
+    </div>
+
+    <!-- Kolom KANAN: pengaturan PI Historian (admin saja) -->
+    <?php if (($userRole === 'admin') && ($userStatus === 'approved')): ?>
+    <aside class="pi-sidebar">
+        <div class="pi-settings-card">
+            <h4>📊 Pengaturan PI Historian</h4>
+            <div id="piSettingsMountConfig" class="pi-settings-mount"></div>
         </div>
     </aside>
+    <?php endif; ?>
 </div>

@@ -40,6 +40,10 @@ try {
         $stmtDeleteLinks = $pdo->prepare("DELETE FROM nav_links WHERE scene_id = ? OR target_scene_id = ?");
         $stmtDeleteLinks->execute([$id, $id]);
 
+        // Hapus juga tag milik scene ini agar tidak menjadi data yatim
+        $stmtDeleteTags = $pdo->prepare("DELETE FROM tags WHERE scene_id = ?");
+        $stmtDeleteTags->execute([$id]);
+
         echo json_encode([
             'status' => 'success',
             'message' => 'Scene berhasil dihapus!'

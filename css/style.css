@@ -625,15 +625,36 @@ button { font-family: inherit; }
     transition: transform .1s linear;
 }
 
-/* Konfigurasi: form di kiri, daftar scene di kanan */
+/* Konfigurasi: daftar scene di KIRI, form+section di TENGAH, PI Historian di KANAN */
 #panelConfig {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: 300px minmax(0, 1fr);
     gap: 24px;
     align-items: start;
 }
+#panelConfig.has-pi {
+    grid-template-columns: 300px minmax(0, 1fr) 340px;
+}
+.config-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+.pi-sidebar {
+    position: sticky;
+    top: calc(var(--nav-h) + 24px);
+    max-height: calc(100vh - var(--nav-h) - 48px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+@media (max-width: 1280px) {
+    #panelConfig, #panelConfig.has-pi { grid-template-columns: 280px minmax(0, 1fr); }
+    .pi-sidebar { grid-column: 1 / -1; position: static; max-height: none; }
+}
 @media (max-width: 1000px) {
-    #panelConfig { grid-template-columns: 1fr; }
+    #panelConfig, #panelConfig.has-pi { grid-template-columns: 1fr; }
+    .pi-sidebar { grid-column: auto; }
 }
 
 /* ---------- 8. Form scene panorama ---------- */
@@ -1538,6 +1559,20 @@ button { font-family: inherit; }
     background: var(--brand);
 }
 
+/* Timer idle di navbar & pesan pengaturan idle (tab Users) */
+#navIdleTimer {
+    margin-right: 10px;
+    padding: 2px 8px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    background: var(--danger);
+    border-radius: var(--radius-sm);
+}
+.idle-msg { font-weight: 600; }
+.idle-msg.ok { color: #16a34a; }
+.idle-msg.error { color: var(--danger); }
+
 .obs-history {
     margin: 0;
     padding: 0;
@@ -1557,3 +1592,425 @@ button { font-family: inherit; }
 }
 .obs-history-meta { font-size: .78rem; color: var(--ink-soft); }
 .obs-history-empty { margin: 0; font-size: .85rem; color: var(--ink-faint); }
+
+
+/* ============================================================
+   INFO TAG — hotspot pill di viewer
+   ============================================================ */
+.atlas-tag-hotspot {
+    overflow: visible;
+    cursor: pointer;
+}
+.atlas-tag-pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-family: sans-serif;
+    font-size: 12px;
+    white-space: nowrap;
+    color: #fff;
+    background: rgba(26, 26, 46, .88);
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
+    transition: transform .15s ease, background .15s ease;
+    user-select: none;
+}
+.atlas-tag-pill:hover {
+    transform: translate(-50%, -50%) scale(1.08);
+    background: var(--brand-deep);
+}
+.atlas-tag-icon { font-size: 14px; }
+.atlas-tag-label { font-weight: 600; }
+
+/* Badge nilai live PI pada hotspot */
+.hs-pi-badge {
+    margin-left: 6px;
+    padding: 1px 7px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border-radius: 999px;
+    background: var(--brand-tint);
+    color: var(--brand-deep);
+}
+.hs-pi-badge.pi-val-error { background: var(--danger-tint); color: var(--danger); }
+.hs-pi-badge.pi-val-digital { background: var(--amber-tint); color: var(--amber); }
+.hs-pi-badge.pi-val-unknown,
+.hs-pi-badge.pi-val-nocfg { background: #e8ecef; color: var(--ink-faint); }
+
+/* Warna nilai PI (badge, popup, pratinjau form) */
+.pi-val-good { color: var(--brand-deep); }
+.pi-val-error { color: var(--danger); }
+.pi-val-digital { color: var(--amber); }
+.pi-val-unknown, .pi-val-nocfg { color: var(--ink-faint); }
+.pi-value.pi-val-good { color: var(--brand); }
+
+/* ============================================================
+   INFO TAG — window detail (modal terpusat, latar redup)
+   ============================================================ */
+#tagPopup {
+    position: fixed;
+    inset: 0;
+    z-index: 520;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(10, 12, 20, .6);
+}
+.tag-popup-card {
+    display: flex;
+    flex-direction: column;
+    width: min(380px, 100%);
+    max-height: calc(100vh - 40px);
+    overflow: hidden;
+    color: var(--ink);
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+}
+.tag-popup-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--brand-tint);
+    border-bottom: 1px solid var(--border);
+}
+.tag-popup-icon { font-size: 1.3rem; }
+.tag-popup-title {
+    flex: 1;
+    font-weight: 700;
+    font-size: .98rem;
+    overflow-wrap: anywhere;
+}
+.tag-popup-close {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    font-size: 1rem;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+.tag-popup-close:hover { color: var(--danger); }
+.tag-popup-body {
+    padding: 12px 14px;
+    overflow-y: auto;
+}
+.tag-popup-desc { font-size: .9rem; color: var(--ink-soft); }
+.popup-desc-text { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.popup-desc-table {
+    width: 100%;
+    margin: 0 0 10px;
+    border-collapse: collapse;
+    font-size: .84rem;
+}
+.popup-desc-table th, .popup-desc-table td {
+    padding: 5px 8px;
+    text-align: left;
+    border: 1px solid var(--border);
+}
+.popup-desc-table th {
+    background: var(--surface-alt);
+    color: var(--ink);
+    font-weight: 600;
+}
+.tag-popup-link {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 7px 12px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+}
+.tag-popup-link:hover { background: var(--brand-hover); }
+
+/* Section equipment di popup tag */
+.equip-section {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+.equip-section-header {
+    padding: 7px 10px;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    background: var(--surface-alt);
+    border-bottom: 1px solid var(--border);
+}
+.equip-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.equip-table td { padding: 5px 10px; border-bottom: 1px solid var(--border); }
+.equip-table tr:last-child td { border-bottom: 0; }
+.equip-table td:first-child { width: 42%; color: var(--ink-faint); white-space: nowrap; }
+.equip-datasheet-btn {
+    display: block;
+    padding: 7px 10px;
+    font-size: .84rem;
+    font-weight: 600;
+    color: var(--brand);
+    text-align: center;
+    background: var(--brand-tint);
+    border-top: 1px solid var(--border);
+    text-decoration: none;
+}
+.equip-datasheet-btn:hover { color: var(--brand-hover); }
+
+/* Section PI live di popup tag */
+.pi-section {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-alt);
+}
+.pi-section-header { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-soft); }
+.pi-descriptor { margin-top: 4px; font-size: .85rem; color: var(--ink-soft); }
+.pi-value-row { margin-top: 8px; display: flex; align-items: baseline; gap: 8px; }
+.pi-value {
+    font-size: 1.45rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.pi-tag-path {
+    margin-top: 6px;
+    font-size: .72rem;
+    color: var(--ink-faint);
+    font-family: monospace;
+    overflow-wrap: anywhere;
+}
+.pi-timestamp { margin-top: 2px; font-size: .75rem; color: var(--ink-faint); }
+
+/* ============================================================
+   INFO TAG — daftar & form di tab Config
+   ============================================================ */
+.tag-item-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 7px;
+    font-size: .7rem;
+    font-weight: 600;
+    color: var(--brand-deep);
+    background: var(--brand-tint);
+    border-radius: 999px;
+    vertical-align: middle;
+}
+.pi-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.pi-preview-label { font-size: .8rem; color: var(--ink-faint); }
+.pi-preview-value {
+    flex: 1;
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--brand-deep);
+}
+
+/* Pesan inline form (dipakai panel PI settings) */
+.formNote { display: inline-block; margin-top: 6px; font-size: .82rem; font-weight: 600; }
+.formNote.success { color: var(--success); }
+.formNote.error { color: var(--danger); }
+
+/* ============================================================
+   PI SETTINGS (tab Tag Editor, admin)
+   ============================================================ */
+.pi-settings-card {
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+}
+.pi-settings-card h4 { margin: 0 0 4px; }
+.pi-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 10px; }
+.pi-settings-grid .nl-field-wide { grid-column: 1 / -1; }
+.pi-settings-grid .nl-field { display: flex; flex-direction: column; gap: 4px; }
+.pi-settings-grid input {
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: .85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.pi-settings-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+@media (max-width: 720px) {
+    .pi-settings-grid { grid-template-columns: 1fr; }
+}
+
+/* Kartu Pengaturan PI di kolom kanan Config */
+.pi-sidebar .pi-settings-card { margin: 0; }
+.pi-sidebar .pi-settings-grid { grid-template-columns: 1fr; }
+
+/* ============================================================
+   TAG EDITOR — tabel massal semua tag
+   ============================================================ */
+.te-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+}
+.te-card {
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+}
+.te-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.te-toolbar-left { display: flex; align-items: center; gap: 10px; }
+.te-toolbar-left h4 { margin: 0; }
+.te-toolbar-right { display: flex; align-items: center; gap: 8px; }
+.te-toolbar-right select, .te-toolbar-right input[type="text"] {
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: .85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.te-toolbar-right input[type="text"] { width: 220px; }
+.te-count { font-size: .8rem; color: var(--ink-faint); }
+.te-unsaved-banner {
+    margin-top: 10px;
+    padding: 8px 12px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--amber);
+    background: var(--amber-tint);
+    border: 1px solid #ecd9ae;
+    border-radius: var(--radius-sm);
+}
+.te-table-wrap {
+    margin-top: 12px;
+    overflow: auto;
+    max-height: 60vh;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.te-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .82rem; }
+.te-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 8px 6px;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--ink-soft);
+    background: var(--surface-alt);
+    border-bottom: 2px solid var(--border);
+}
+.te-table td { padding: 4px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.te-row-dirty td { background: #fffaf0; }
+.te-cell-readonly { color: var(--ink-soft); white-space: nowrap; padding: 8px 6px !important; }
+.te-cell-actions { white-space: nowrap; }
+.te-input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 5px 6px;
+    font-family: inherit;
+    font-size: .8rem;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+}
+.te-input:hover, .te-input:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+.te-input-textarea { resize: vertical; min-height: 40px; }
+.te-btn-pin, .te-btn-del {
+    padding: 3px 5px;
+    font-size: .85rem;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.te-btn-pin:hover { background: var(--brand-tint); }
+.te-btn-del:hover { background: var(--danger-tint); }
+.te-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+/* Toast Tag Editor */
+.te-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    z-index: 999;
+    padding: 10px 18px;
+    font-size: .88rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--brand-deep);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    transform: translate(-50%, 20px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+}
+.te-toast-show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Halaman Nav Links: label scene di toolbar */
+.nlx-scene-label { font-size: .78rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+
+/* ============================================================
+   DATA MANAGER — toggle mode, modal edit, pengaturan PI
+   ============================================================ */
+.dm-mode-toggle { flex-wrap: wrap; }
+.dm-mode-btn { opacity: .65; }
+.dm-mode-btn.active {
+    opacity: 1;
+    background: var(--brand-deep);
+    color: #fff;
+    border-color: var(--brand-deep);
+}
+.dm-filterbar { margin-top: 10px; justify-content: flex-start; }
+.dm-filterbar .te-toolbar-left { flex-wrap: wrap; }
+.dm-filterbar select { max-width: 190px; }
+
+/* Modal edit dengan latar gelap */
+.dm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 800;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+    overflow: auto;
+    background: rgba(15, 26, 46, .62);
+}
+.dm-modal {
+    width: min(760px, 100%);
+    margin: auto 0;
+    box-shadow: var(--shadow-lg);
+}
+.dm-pi-modal { width: min(560px, 100%); }

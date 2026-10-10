@@ -497,6 +497,89 @@ function obsActionDelete(PDO $pdo) {
 
 // ---------- Router ----------
 
+/**
+ * BULK UPDATE (Data Manager): {updates: [{id, type?, status?, title?, pic?, due_date?, description?, pitch?, yaw?}]}
+ * Perubahan status otomatis dicatat ke observation_status_history.
+ */
+function obsActionBulkUpdate(PDO $pdo, array $payload) {
+    $updates = is_array($payload['updates'] ?? null) ? $payload['updates'] : [];
+    if (!count($updates)) {
+        throw new ObsInputException('Tidak ada perubahan untuk disimpan.');
+    }
+
+    $saved = 0;
+    $savedIds = [];
+    $now = obsNowUtc();
+
+    foreach ($updates as $u) {
+        $id = (int)($u['id'] ?? 0);
+        if ($id <= 0) continue;
+
+        $stmt = $pdo->prepare('SELECT * FROM observations WHERE id = ?');
+        $stmt->execute([$id]);
+        $old = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$old) continue;
+
+        $set = [];
+        $params = [':id' => $id];
+
+        if (array_key_exists('status', $u) && in_array($u['status'], OBS_STATUSES, true) && $u['status'] !== $old['status']) {
+            $set[] = 'status = :status';
+            $params[':status'] = $u['status'];
+            $set[] = 'status_change_date = :scd';
+            $params[':scd'] = $now;
+        }
+        if (array_key_exists('type', $u)) {
+            $type = trim((string)$u['type']);
+            if ($type === '' || array_key_exists($type, OBS_TYPES)) {
+                $set[] = 'type = :type';
+                $params[':type'] = $type !== '' ? $type : 'Other';
+            }
+        }
+        foreach (['title', 'pic', 'due_date', 'description'] as $col) {
+            if (!array_key_exists($col, $u)) continue;
+            $val = trim((string)$u[$col]);
+            if ($col === 'title' && $val === '') continue; // title wajib terisi
+            $dbCol = $col === 'description' ? 'detailed_description' : ($col === 'pic' ? 'person_in_charge' : $col);
+            $set[] = "$dbCol = :$col";
+            $params[":$col"] = $val !== '' ? $val : null;
+        }
+        foreach (['pitch', 'yaw'] as $col) {
+            if (!array_key_exists($col, $u) || $u[$col] === '' || $u[$col] === null) continue;
+            $set[] = "$col = :$col";
+            $params[":$col"] = floatval($u[$col]);
+        }
+
+        if (!$set) continue;
+
+        // kolom pencarian gabungan ikut disegarkan
+        $newTitle = array_key_exists('title', $u) && trim((string)$u['title']) !== '' ? trim((string)$u['title']) : $old['title'];
+        $newDesc  = array_key_exists('description', $u) ? trim((string)$u['description']) : ($old['detailed_description'] ?? '');
+        $set[] = 'title_or_description = :tod';
+        $params[':tod'] = $newTitle . ' ' . $newDesc;
+        $set[] = 'updated_at = :upd';
+        $params[':upd'] = $now;
+
+        $pdo->prepare('UPDATE observations SET ' . implode(', ', $set) . ' WHERE id = :id')->execute($params);
+        $saved++;
+        $savedIds[] = $id;
+
+        if (isset($params[':status'])) {
+            obsLogStatus($pdo, $old['observation_id'], $params[':status'], $now);
+        }
+    }
+
+    $rows = array_map('obsDecorate', array_values(array_filter(array_map(
+        fn($id) => obsFetchOne($pdo, $id), $savedIds
+    ))));
+
+    obsRespond([
+        'status'  => 'success',
+        'message' => "$saved observation tersimpan.",
+        'data'    => $rows
+    ]);
+}
+
 try {
     if (!obsCanRead()) {
         obsRespond(['status' => 'error', 'message' => 'Akses ditolak. Silakan login dengan akun yang sudah disetujui.'], 403);
@@ -515,6 +598,15 @@ try {
     if ($method === 'POST') {
         if (!obsCanWrite()) {
             obsRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat mengubah observation.'], 403);
+        }
+
+        // Permintaan JSON (Data Manager bulk save)
+        if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+            $payload = json_decode(file_get_contents('php://input'), true) ?: [];
+            if (($payload['action'] ?? '') === 'bulk_update') {
+                obsActionBulkUpdate($pdo, $payload);
+            }
+            throw new ObsInputException('Aksi JSON tidak dikenal.');
         }
 
         $action = $_POST['action'] ?? '';

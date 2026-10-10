@@ -6,10 +6,108 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/databaseConnection.php';
 $pdo = getDBConnection();
 
+// ---------- Sesi: idle timeout & guard login bersamaan ----------
+
+function pv_idleMinutes(PDO $pdo): int {
+    try {
+        $stmt = $pdo->prepare("SELECT value FROM settings WHERE key = 'idle_minutes'");
+        $stmt->execute();
+        $v = (int) $stmt->fetchColumn();
+        return $v > 0 ? $v : 15;
+    } catch (Exception $e) {
+        return 15;
+    }
+}
+
+function pv_jsonOut(array $payload): void {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload);
+    exit;
+}
+
+/** Matikan sesi saat ini dan beri tahu alasannya ke halaman login */
+function pv_endSession(string $reason): void {
+    // Untuk 'concurrent', token di DB milik sesi yang baru — jangan dihapus
+    if (isset($_SESSION['user']) && $reason !== 'concurrent') {
+        $stmt = getDBConnection()->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
+        $stmt->execute([$_SESSION['user']]);
+    }
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+    }
+    session_destroy();
+}
+
+/**
+ * Cek status sesi. Return:
+ *  ['valid'=>true, 'remainingSeconds'=>int] | ['valid'=>false,'reason'=>'nouser'|'idle'|'concurrent']
+ */
+function pv_sessionState(PDO $pdo): array {
+    if (!isset($_SESSION['user'])) {
+        return ['valid' => false, 'reason' => 'nouser'];
+    }
+
+    $idleSeconds = pv_idleMinutes($pdo) * 60;
+    $last = (int) ($_SESSION['last_activity'] ?? 0);
+    $remaining = $last > 0 ? ($idleSeconds - (time() - $last)) : $idleSeconds;
+
+    if ($last > 0 && time() - $last > $idleSeconds) {
+        return ['valid' => false, 'reason' => 'idle'];
+    }
+
+    // Token sesi harus masih sama dengan token di DB → login di perangkat lain menendang sesi ini
+    if (!empty($_SESSION['token'])) {
+        $stmt = $pdo->prepare("SELECT session_token FROM users WHERE username = ?");
+        $stmt->execute([$_SESSION['user']]);
+        $dbToken = $stmt->fetchColumn();
+        if ($dbToken !== false && $dbToken !== null && $dbToken !== $_SESSION['token']) {
+            return ['valid' => false, 'reason' => 'concurrent'];
+        }
+    }
+
+    return ['valid' => true, 'remainingSeconds' => max(0, $remaining)];
+}
+
+// Endpoint JSON: pengecekan berkala dari JS (session-idle.js)
+if (isset($_GET['action']) && $_GET['action'] === 'session_check') {
+    $state = pv_sessionState($pdo);
+    if (!$state['valid'] && isset($_SESSION['user'])) {
+        pv_endSession($state['reason'] ?? 'idle');
+    }
+    pv_jsonOut($state + ['idleMinutes' => pv_idleMinutes($pdo)]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Cek tipe aksi berdasarkan 'action_type'
     $action_type = $_POST['action_type'] ?? '';
+
+    // Aktivitas user dari JS: perpanjang last_activity
+    if ($action_type === 'session_activity') {
+        if (isset($_SESSION['user'])) {
+            $_SESSION['last_activity'] = time();
+            pv_jsonOut(['ok' => true]);
+        }
+        pv_jsonOut(['ok' => false, 'reason' => 'nouser']);
+    }
+
+    // Admin: atur menit idle timeout
+    if ($action_type === 'set_idle_minutes') {
+        if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+            http_response_code(403);
+            pv_jsonOut(['status' => 'error', 'message' => 'Hanya admin yang dapat mengubah pengaturan ini.']);
+        }
+        $val = (int) ($_POST['idle_minutes'] ?? 0);
+        if ($val < 1 || $val > 720) {
+            pv_jsonOut(['status' => 'error', 'message' => 'Masukkan jumlah menit antara 1 - 720.']);
+        }
+        $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('idle_minutes', :v)
+                               ON CONFLICT(key) DO UPDATE SET value = :v");
+        $stmt->execute([':v' => (string) $val]);
+        pv_jsonOut(['status' => 'success', 'message' => "Idle timeout diset {$val} menit.", 'idleMinutes' => $val]);
+    }
 
     // 1. PROSES REGISTER
     if ($action_type === 'register') {
@@ -58,10 +156,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($user && password_verify($inputPass, $user['password'])) {
-                $status = $user['status'] ?? 'pending';
+                // Token baru menendang sesi lama (satu sesi aktif per user, lintas browser)
+                $token = bin2hex(random_bytes(16));
+                $stmt = $pdo->prepare("UPDATE users SET session_token = :token WHERE username = :username");
+                $stmt->execute([':token' => $token, ':username' => $user['username']]);
+
+                session_regenerate_id(true);
                 $_SESSION['user'] = $user['username'];
                 $_SESSION['role'] = $user['role'];
                 $_SESSION['status'] = $user['status'];
+                $_SESSION['token'] = $token;
+                $_SESSION['last_activity'] = time();
                 
                 // Hapus pesan error login sebelumnya jika ada
                 unset($_SESSION['login_error']);
@@ -81,6 +186,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Proses Logout
 if (isset($_GET['logout'])) {
+    if (isset($_SESSION['user'])) {
+        $stmt = $pdo->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
+        $stmt->execute([$_SESSION['user']]);
+    }
+    $_SESSION = [];
     session_destroy();
     header("Location: /");
     exit();
@@ -88,5 +198,18 @@ if (isset($_GET['logout'])) {
 
 function checkUserLogin() {
     return isset($_SESSION['user']);
+}
+
+// ---------- Guard untuk seluruh page load ----------
+// Sesi kedaluwarsa (idle / ditendang login lain) → paksa logout lalu redirect
+if (isset($_SESSION['user'])) {
+    $pv_state = pv_sessionState($pdo);
+    if (!$pv_state['valid']) {
+        pv_endSession($pv_state['reason'] ?? 'idle');
+        header('Location: /index.php?logout_reason=' . urlencode($pv_state['reason'] ?? 'idle'));
+        exit;
+    }
+    // Setiap navigasi halaman dihitung sebagai aktivitas
+    $_SESSION['last_activity'] = time();
 }
 ?>

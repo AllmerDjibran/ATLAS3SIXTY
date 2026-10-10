@@ -19,6 +19,22 @@ function sceneExists($pdo, $id) {
 // Tangani berdasarkan jenis request (GET, POST, DELETE)
 try {
     if ($method === 'GET') {
+        // READ SEMUA nav link lintas scene (untuk tabel Data Manager)
+        if (!empty($_GET['all'])) {
+            $stmt = $pdo->prepare("
+                SELECT nl.*,
+                       src.scene_id AS scene_code, src.title AS scene_title, src.area AS scene_area,
+                       tgt.scene_id AS target_scene_name, tgt.title AS target_scene_title
+                FROM nav_links nl
+                JOIN scenes src ON nl.scene_id = src.id
+                JOIN scenes tgt ON nl.target_scene_id = tgt.id
+                ORDER BY nl.scene_id, nl.id
+            ");
+            $stmt->execute();
+            echo json_encode(['status' => 'success', 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+            exit;
+        }
+
         // READ: Mengambil semua nav link berdasarkan id scene saat ini
         $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;
         
@@ -41,6 +57,69 @@ try {
     } 
     
     elseif ($method === 'POST') {
+        // BULK UPDATE (Data Manager): body JSON {updates: [{id, ...fields}]}
+        if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+            $payload = json_decode(file_get_contents('php://input'), true);
+            $updates = is_array($payload['updates'] ?? null) ? $payload['updates'] : [];
+            if (!count($updates)) {
+                echo json_encode(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.']);
+                exit;
+            }
+
+            $editable = ['target_scene_id', 'label', 'symbol', 'pitch', 'yaw', 'target_pitch', 'target_yaw'];
+            $saved = 0;
+            foreach ($updates as $u) {
+                $linkId = intval($u['id'] ?? 0);
+                if ($linkId <= 0) continue;
+
+                $stmt = $pdo->prepare('SELECT scene_id FROM nav_links WHERE id = ?');
+                $stmt->execute([$linkId]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$row) continue;
+
+                $fields = [];
+                $params = [];
+                foreach ($editable as $col) {
+                    if (!array_key_exists($col, $u)) continue;
+                    $val = $u[$col];
+                    if ($col === 'symbol') {
+                        if (!in_array($val, $allowedSymbols, true)) continue 2;
+                    } elseif ($col === 'pitch' || $col === 'yaw') {
+                        $val = floatval($val);
+                    } elseif ($col === 'target_pitch' || $col === 'target_yaw') {
+                        $val = ($val === '' || $val === null) ? null : intval($val);
+                    } elseif ($col === 'target_scene_id') {
+                        $val = intval($val);
+                        if ($val <= 0 || $val === intval($row['scene_id']) || !sceneExists($pdo, $val)) continue 2;
+                    } else {
+                        $val = trim((string) $val);
+                    }
+                    $fields[] = "$col = ?";
+                    $params[] = $val;
+                }
+                if (!$fields) continue;
+
+                $params[] = $linkId;
+                $stmt = $pdo->prepare('UPDATE nav_links SET ' . implode(', ', $fields) . ' WHERE id = ?');
+                $stmt->execute($params);
+                $saved += $stmt->rowCount() > 0 ? 1 : 0;
+            }
+
+            $out = $pdo->prepare("
+                SELECT nl.*, tgt.title AS target_scene_title
+                FROM nav_links nl JOIN scenes tgt ON nl.target_scene_id = tgt.id
+                WHERE nl.id IN (" . implode(',', array_map(fn($u) => intval($u['id'] ?? 0), $updates)) . ")
+            ");
+            $out->execute();
+
+            echo json_encode([
+                'status' => 'success',
+                'message' => "$saved nav link tersimpan.",
+                'data' => $out->fetchAll(PDO::FETCH_ASSOC)
+            ]);
+            exit;
+        }
+
         // CREATE / UPDATE: Berdasarkan ada atau tidaknya ID nav link
         $id = isset($_POST['nav_link_id']) ? intval($_POST['nav_link_id']) : 0;
         $sceneId = isset($_POST['scene_id']) ? intval($_POST['scene_id']) : 0;

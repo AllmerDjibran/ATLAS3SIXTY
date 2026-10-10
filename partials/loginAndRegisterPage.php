@@ -35,9 +35,16 @@
                 </div>
 
                 <?php 
+                $pv_logout_reason = $_GET['logout_reason'] ?? '';
+                $pv_logout_messages = [
+                    'idle'       => '⏱ Anda logout otomatis karena tidak ada aktivitas terlalu lama.',
+                    'concurrent' => '⚠ Sesi Anda dihentikan karena akun ini login di tempat lain.',
+                ];
                 if (isset($_SESSION['login_error'])) {
                     echo '<div id="loginError" class="loginMsg loginMsg--error">' . $_SESSION['login_error'] . '</div>';
                     unset($_SESSION['login_error']); // Hapus setelah ditampilkan agar tidak muncul terus
+                } elseif (isset($pv_logout_messages[$pv_logout_reason])) {
+                    echo '<div id="loginError" class="loginMsg loginMsg--error">' . $pv_logout_messages[$pv_logout_reason] . '</div>';
                 } else {
                     echo '<div id="loginError" class="hidden loginMsg loginMsg--error"></div>';
                 }

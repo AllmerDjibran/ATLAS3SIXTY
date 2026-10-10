@@ -1,0 +1,390 @@
+// ==========================================
+// PI HISTORIAN (AVEVA PI Web API via proxy php)
+// Menyediakan: nilai live per PI tag (cache + polling),
+// section "Live Process Value" & "Equipment Details" di popup tag,
+// badge nilai live di hotspot tag, dan panel pengaturan (admin).
+// Backend: piController.php
+// ==========================================
+
+window._atlasPiCache = {};     // { piTagPath: {value, timestamp, uom, status, error} }
+window._atlasPiPollInterval = 60;
+
+let _atlasPiTimer = null;
+let _atlasPiCurrentPaths = [];
+
+// ==========================================
+// FORMAT NILAI
+// ==========================================
+
+function atlasFormatPiValue(cached, unitOverride) {
+    if (!cached) return { text: '—', cls: 'pi-val-unknown' };
+    if (cached.status === 'Not Configured') {
+        return { text: 'PI belum dikonfigurasi', cls: 'pi-val-nocfg' };
+    }
+    if (cached.error || cached.status === 'Error') {
+        return { text: '⚠ ' + (cached.error || 'Error'), cls: 'pi-val-error' };
+    }
+    const val = cached.value;
+    if (val === null || val === undefined) return { text: '—', cls: 'pi-val-unknown' };
+    if (typeof val === 'object' && val.Name) {
+        // Digital state, mis. { Name: "Shutdown", Value: 248 }
+        return { text: val.Name, cls: 'pi-val-digital' };
+    }
+    const num = typeof val === 'number' ? val : parseFloat(val);
+    const display = isNaN(num) ? String(val) : num.toLocaleString(undefined, { maximumFractionDigits: 4 });
+    const uom = unitOverride || cached.uom || '';
+    return { text: display + (uom ? ' ' + uom : ''), cls: 'pi-val-good' };
+}
+
+function atlasTimestampAgo(ts) {
+    if (!ts) return '';
+    try {
+        const diff = Date.now() - new Date(ts).getTime();
+        if (diff < 0) return 'baru saja';
+        if (diff < 60000) return Math.floor(diff / 1000) + 'd yang lalu';
+        if (diff < 3600000) return Math.floor(diff / 60000) + 'm yang lalu';
+        return Math.floor(diff / 3600000) + 'j yang lalu';
+    } catch (e) { return ''; }
+}
+
+// ==========================================
+// PENGAMBILAN NILAI (batch via proxy server)
+// ==========================================
+
+async function atlasPiFetchValues(paths) {
+    const unique = [...new Set((paths || []).filter(Boolean))];
+    if (!unique.length) return [];
+
+    const response = await fetch('piController.php?action=batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: unique })
+    });
+    const result = await response.json();
+    if (result.status !== 'success') {
+        throw new Error(result.message || 'Gagal mengambil nilai PI');
+    }
+    (result.data || []).forEach(r => { window._atlasPiCache[r.piTag] = r; });
+    return result.data || [];
+}
+
+// Ambil satu nilai lalu panggil cb(cachedResult) — dipakai pratinjau form tag
+function atlasRefreshSingleValue(piTag, cb) {
+    atlasPiFetchValues([piTag])
+        .then(rows => cb && cb(rows.find(r => r.piTag === piTag) || null))
+        .catch(err => {
+            window._atlasPiCache[piTag] = { piTag, value: null, timestamp: null, uom: '', status: 'Error', error: err.message };
+            cb && cb(window._atlasPiCache[piTag]);
+        });
+}
+
+// ==========================================
+// POLLING PER SCENE
+// ==========================================
+
+function atlasPiApplyResults(results) {
+    if (!results || !results.length) return;
+    atlasUpdateOpenPopupPi();
+    atlasUpdateHotspotPiBadges();
+    atlasUpdateTagFormPreview();
+}
+
+function atlasPiStopPolling() {
+    if (_atlasPiTimer !== null) {
+        clearInterval(_atlasPiTimer);
+        _atlasPiTimer = null;
+    }
+    _atlasPiCurrentPaths = [];
+}
+
+/**
+ * Mulai polling nilai PI untuk tag-tag pada scene yang tampil di viewer.
+ * @param {Array} tags - daftar tag (objek) milik scene; yang punya pi_tag ikut di-poll.
+ */
+function atlasPiStartPollingForScene(tags) {
+    atlasPiStopPolling();
+    _atlasPiCurrentPaths = [...new Set((tags || []).map(t => t.pi_tag).filter(Boolean))];
+    if (!_atlasPiCurrentPaths.length) return;
+
+    const poll = () => atlasPiFetchValues(_atlasPiCurrentPaths).then(atlasPiApplyResults).catch(console.warn);
+    poll();
+
+    const intervalSec = Math.max(5, window._atlasPiPollInterval || 60);
+    _atlasPiTimer = setInterval(poll, intervalSec * 1000);
+}
+
+// ==========================================
+// INJEKSI SECTION DI POPUP TAG (dipanggil tag-management.js)
+// ==========================================
+
+function atlasInjectEquipmentSection(tag) {
+    const inner = document.getElementById('tagPopupInner');
+    if (!inner) return;
+
+    const old = inner.querySelector('.equip-section');
+    if (old) old.remove();
+
+    const rows = [];
+    if (tag.equipment_id) rows.push(['🏷 Tag Number', tag.equipment_id]);
+    if (tag.manufacturer) rows.push(['🏭 Manufacturer', tag.manufacturer]);
+    if (tag.model) rows.push(['⚙ Model', tag.model]);
+    if (tag.spec) rows.push(['📋 Spec', tag.spec]);
+    if (tag.location) rows.push(['📍 Location', tag.location]);
+    if (tag.install_date) rows.push(['📅 Installed', tag.install_date]);
+
+    const hasDatasheet = tag.datasheet_url;
+    if (!rows.length && !hasDatasheet) return;
+
+    const section = document.createElement('div');
+    section.className = 'equip-section';
+    section.innerHTML = `
+        <div class="equip-section-header">🔧 Equipment Details</div>
+        ${rows.length ? `<table class="equip-table">${rows.map(r =>
+            `<tr><td>${r[0]}</td><td>${escapeHtml(String(r[1]))}</td></tr>`).join('')}</table>` : ''}
+        ${hasDatasheet ? `<a href="${escapeHtml(tag.datasheet_url)}" target="_blank" rel="noopener" class="equip-datasheet-btn">📄 Buka Datasheet</a>` : ''}
+    `;
+
+    // Urutan popup: deskripsi -> equipment -> PI -> link
+    const linkEl = document.getElementById('tagPopupLink');
+    (linkEl ? linkEl.parentNode : inner).insertBefore(section, linkEl || null);
+}
+
+function atlasInjectPiSection(tag) {
+    const inner = document.getElementById('tagPopupInner');
+    if (!inner) return;
+
+    const old = inner.querySelector('.pi-section');
+    if (old) old.remove();
+
+    if (!tag.pi_tag) return;
+
+    const cached = window._atlasPiCache[tag.pi_tag];
+    const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
+    const ago = cached ? atlasTimestampAgo(cached.timestamp) : '';
+
+    const section = document.createElement('div');
+    section.className = 'pi-section';
+    section.innerHTML = `
+        <div class="pi-section-header">
+            <span class="pi-icon">📊</span>
+            <span class="pi-label">Live Process Value</span>
+        </div>
+        ${tag.pi_var_name ? `<div class="pi-descriptor">${escapeHtml(tag.pi_var_name)}</div>` : ''}
+        <div class="pi-value-row">
+            <span class="pi-value ${fmt.cls}" id="piPopupValue">${escapeHtml(fmt.text)}</span>
+        </div>
+        <div class="pi-tag-path" title="${escapeHtml(tag.pi_tag)}">${escapeHtml(tag.pi_tag)}</div>
+        <div class="pi-timestamp" id="piPopupTimestamp">${ago ? 'Updated ' + ago : '—'}</div>
+    `;
+
+    const linkEl = document.getElementById('tagPopupLink');
+    (linkEl ? linkEl.parentNode : inner).insertBefore(section, linkEl || null);
+}
+
+// ==========================================
+// LIVE UPDATE (dipanggil setiap polling selesai)
+// ==========================================
+
+function atlasUpdateOpenPopupPi() {
+    if (typeof window._atlasOpenTagKey === 'undefined' || !window._atlasOpenTagKey) return;
+    const tag = (typeof getAtlasTag === 'function') ? getAtlasTag(window._atlasOpenTagKey) : null;
+    if (!tag || !tag.pi_tag) return;
+
+    const valEl = document.getElementById('piPopupValue');
+    const tsEl = document.getElementById('piPopupTimestamp');
+    if (!valEl) return;
+
+    const cached = window._atlasPiCache[tag.pi_tag];
+    const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
+    const ago = cached ? atlasTimestampAgo(cached.timestamp) : '';
+
+    valEl.textContent = fmt.text;
+    valEl.className = `pi-value ${fmt.cls}`;
+    if (tsEl) tsEl.textContent = ago ? 'Updated ' + ago : '—';
+}
+
+// Badge nilai live pada hotspot tag (dipanggil oleh tag-management saat render pill)
+function atlasUpdateHotspotPiBadges() {
+    document.querySelectorAll('.atlas-tag-hotspot').forEach(el => {
+        const key = el.getAttribute('data-tag-key');
+        if (!key || typeof getAtlasTag !== 'function') return;
+        const tag = getAtlasTag(key);
+        if (!tag || !tag.pi_tag) return;
+
+        const cached = window._atlasPiCache[tag.pi_tag];
+        if (!cached) return;
+
+        const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
+        let badge = el.querySelector('.hs-pi-badge');
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'hs-pi-badge';
+            el.appendChild(badge);
+        }
+        badge.textContent = fmt.cls === 'pi-val-nocfg' ? 'PI ?' : (fmt.cls === 'pi-val-error' ? '⚠ PI' : fmt.text);
+        badge.className = `hs-pi-badge ${fmt.cls}`;
+    });
+}
+
+// ==========================================
+// PENGATURAN PI (multi-mount: modal Data Manager & kartu Config, admin)
+// Markup disuntik ke .pi-settings-mount / .pi-settings-card oleh piMountSettingsPanels()
+// ==========================================
+
+const PI_PASS_PLACEHOLDER = '••••••••';
+
+function piSettingsMarkup() {
+    return `
+        <div class="hint">Kredensial disimpan di server dan dipakai untuk proxy nilai live tag.</div>
+        <div class="pi-settings-grid">
+            <div class="nl-field nl-field-wide">
+                <label>PI Web API Base URL</label>
+                <input type="url" class="pi-base-url" placeholder="https://server/piwebapi">
+            </div>
+            <div class="nl-field">
+                <label>Username</label>
+                <input type="text" class="pi-username" autocomplete="off" placeholder="domain\\user">
+            </div>
+            <div class="nl-field">
+                <label>Password</label>
+                <input type="password" class="pi-password" autocomplete="new-password" placeholder="Password">
+            </div>
+            <div class="nl-field">
+                <label>Interval Polling (detik)</label>
+                <input type="number" class="pi-poll-interval" min="5" max="3600" step="1" value="60">
+            </div>
+            <div class="nl-field">
+                <label class="obs-check"><input type="checkbox" class="pi-insecure-tls"> Abaikan verifikasi TLS (self-signed)</label>
+            </div>
+        </div>
+        <div class="pi-settings-actions">
+            <button type="button" class="obs-save pi-btn-save">💾 Simpan</button>
+            <button type="button" class="btn-sm pi-btn-test">🔌 Uji Koneksi</button>
+            <span class="formNote hidden pi-msg"></span>
+        </div>`;
+}
+
+function piSettingsMsg(text, kind, scope) {
+    const msg = (scope || document).querySelector('.pi-msg');
+    if (!msg) return;
+    if (!text) { msg.classList.add('hidden'); return; }
+    msg.textContent = text;
+    msg.className = 'formNote ' + (kind || '');
+    msg.classList.remove('hidden');
+}
+
+function piRenderSettings(data) {
+    if (!data) return;
+    window._atlasPiPollInterval = data.pollInterval || 60;
+    document.querySelectorAll('.pi-settings-mount').forEach(mount => {
+        const baseUrl = mount.querySelector('.pi-base-url');
+        if (!baseUrl) return;
+        baseUrl.value = data.baseUrl || '';
+        mount.querySelector('.pi-username').value = data.username || '';
+        const pass = mount.querySelector('.pi-password');
+        pass.value = data.hasPassword ? PI_PASS_PLACEHOLDER : '';
+        pass.placeholder = data.hasPassword ? '(tersimpan – ketik untuk mengganti)' : 'Password';
+        mount.querySelector('.pi-poll-interval').value = data.pollInterval || 60;
+        mount.querySelector('.pi-insecure-tls').checked = !!data.insecureTls;
+    });
+}
+
+async function piLoadSettings() {
+    try {
+        const response = await fetch('piController.php?action=settings');
+        const result = await response.json();
+        if (result.status === 'success') piRenderSettings(result.data);
+    } catch (e) {
+        console.warn('Gagal memuat pengaturan PI:', e);
+    }
+}
+
+function piSaveSettings(e) {
+    const mount = (e && e.target.closest) ? e.target.closest('.pi-settings-mount') : document.querySelector('.pi-settings-mount');
+    if (!mount || !mount.querySelector('.pi-base-url')) return;
+    const formData = new FormData();
+    formData.append('action', 'settings');
+    formData.append('base_url', mount.querySelector('.pi-base-url').value.trim());
+    formData.append('username', mount.querySelector('.pi-username').value.trim());
+    formData.append('password', mount.querySelector('.pi-password').value);
+    formData.append('poll_interval', mount.querySelector('.pi-poll-interval').value || 60);
+    if (mount.querySelector('.pi-insecure-tls').checked) formData.append('insecure_tls', '1');
+
+    fetch('piController.php', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(result => {
+            piSettingsMsg(result.message, result.status === 'success' ? 'success' : 'error', mount);
+            if (result.status === 'success') {
+                window._atlasPiCache = {};
+                piLoadSettings(); // menyinkronkan semua mount
+            }
+            setTimeout(() => piSettingsMsg('', '', mount), 4000);
+        })
+        .catch(() => piSettingsMsg('Gagal menyimpan pengaturan (masalah koneksi).', 'error', mount));
+}
+
+function piTestConnection(e) {
+    const mount = (e && e.target.closest) ? e.target.closest('.pi-settings-mount') : document;
+    document.querySelectorAll('.pi-btn-test').forEach(b => b.disabled = true);
+    piSettingsMsg('Menguji koneksi…', '', mount);
+
+    fetch('piController.php?action=test')
+        .then(r => r.json())
+        .then(result => {
+            piSettingsMsg(result.message || result.status, result.status === 'success' ? 'success' : 'error', mount);
+        })
+        .catch(() => piSettingsMsg('✗ Koneksi gagal (masalah jaringan/server).', 'error', mount))
+        .finally(() => document.querySelectorAll('.pi-btn-test').forEach(b => b.disabled = false));
+}
+
+// Suntik markup ke semua mount dan pasang listener (sekali per mount)
+function piMountSettingsPanels() {
+    document.querySelectorAll('.pi-settings-mount').forEach(mount => {
+        if (mount.dataset.piMounted === '1') return;
+        mount.dataset.piMounted = '1';
+        if (!mount.querySelector('.pi-base-url')) mount.insertAdjacentHTML('beforeend', piSettingsMarkup());
+        mount.querySelector('.pi-btn-save')?.addEventListener('click', piSaveSettings);
+        mount.querySelector('.pi-btn-test')?.addEventListener('click', piTestConnection);
+    });
+}
+
+// ==========================================
+// PRATINJAU NILAI PI PADA FORM TAG (Config)
+// ==========================================
+
+function atlasUpdateTagFormPreview() {
+    const wrap = document.getElementById('tagPiPreviewWrap');
+    if (!wrap) return;
+    const piTag = (document.getElementById('tagPiTag')?.value || '').trim();
+    if (!piTag) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    const cached = window._atlasPiCache[piTag];
+    const el = document.getElementById('tagPiPreviewValue');
+    if (el) el.textContent = cached ? atlasFormatPiValue(cached).text : '—';
+}
+
+// ==========================================
+// WIRING
+// ==========================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    piMountSettingsPanels();
+    piLoadSettings();
+
+    // Tombol "🔄 Cek Nilai" pada form tag
+    const btnRefreshPreview = document.getElementById('btnRefreshPiPreview');
+    if (btnRefreshPreview) {
+        btnRefreshPreview.addEventListener('click', () => {
+            const piTag = (document.getElementById('tagPiTag')?.value || '').trim();
+            if (!piTag) { alert('Isi PI Tag Path terlebih dahulu.'); return; }
+            const el = document.getElementById('tagPiPreviewValue');
+            if (el) el.textContent = 'memuat…';
+            atlasRefreshSingleValue(piTag, cached => {
+                atlasUpdateTagFormPreview();
+            });
+        });
+    }
+
+    const inputPiTag = document.getElementById('tagPiTag');
+    if (inputPiTag) inputPiTag.addEventListener('input', atlasUpdateTagFormPreview);
+});

@@ -102,6 +102,56 @@ function getDBConnection() {
             FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE
         )");
 
+        // Buat tabel tags (info tag / equipment tag di panorama) jika belum ada
+        $pdo->exec("CREATE TABLE IF NOT EXISTS tags (
+            id INTEGER NOT NULL,
+            scene_id INTEGER NOT NULL,
+            icon TEXT DEFAULT '📌',
+            label TEXT NOT NULL,
+            description TEXT,
+            link TEXT,
+            pitch REAL,
+            yaw REAL,
+            equipment_id TEXT,
+            manufacturer TEXT,
+            model TEXT,
+            spec TEXT,
+            location TEXT,
+            install_date TEXT,
+            datasheet_url TEXT,
+            pi_tag TEXT,
+            pi_unit TEXT,
+            pi_var_name TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(id AUTOINCREMENT),
+            FOREIGN KEY(scene_id) REFERENCES scenes(id)
+        )");
+
+        // Cache WebId PI Web API per path tag (hindari resolve berulang kali)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS pi_webids (
+            path TEXT NOT NULL PRIMARY KEY,
+            webid TEXT NOT NULL
+        )");
+
+        // Pengaturan aplikasi (mis. idle timeout)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
+            key TEXT NOT NULL PRIMARY KEY,
+            value TEXT NOT NULL
+        )");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('idle_minutes', '15')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_base_url', '')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_username', '')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_password', '')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_poll_interval', '60')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_insecure_tls', '0')");
+
+        // Migrasi: kolom token sesi untuk guard login bersamaan (satu sesi aktif per user)
+        $userCols = $pdo->query("PRAGMA table_info(users)")->fetchAll(PDO::FETCH_ASSOC);
+        if (!in_array('session_token', array_column($userCols, 'name'), true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN session_token TEXT");
+        }
+
         return $pdo;
     } catch (PDOException $e) {
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {

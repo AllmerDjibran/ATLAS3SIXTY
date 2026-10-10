@@ -80,4 +80,20 @@
             <button type="button" id="btnSaveHotspotPicker" style="background: #e94560; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold;">Simpan</button>
         </div>
     </div>
+
+    <!-- Window Detail Info Tag (dibuka saat hotspot tag diklik di viewer) -->
+    <div id="tagPopup" class="hidden">
+        <div id="tagPopupInner" class="tag-popup-card">
+            <div class="tag-popup-head">
+                <span id="tagPopupIcon" class="tag-popup-icon">📌</span>
+                <span id="tagPopupLabel" class="tag-popup-title"></span>
+                <button type="button" id="tagPopupClose" class="tag-popup-close" title="Tutup">✕</button>
+            </div>
+            <div class="tag-popup-body">
+                <div id="tagPopupDesc" class="tag-popup-desc"></div>
+                <!-- Section Equipment & PI disuntikkan oleh pi-historian.js -->
+                <a id="tagPopupLink" class="tag-popup-link hidden" href="#" target="_blank" rel="noopener">🔗 Buka detail lengkap</a>
+            </div>
+        </div>
+    </div>
 </div>

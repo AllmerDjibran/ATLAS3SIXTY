@@ -161,6 +161,11 @@ function loadViewerHotspots(sceneId) {
         loadViewerObservations(sceneId);
     }
 
+    // Hotspot info tag (tag-management.js) juga mengikuti scene viewer
+    if (typeof loadViewerTags === 'function') {
+        loadViewerTags(sceneId);
+    }
+
     fetch(`navLinkController.php?scene_id=${encodeURIComponent(sceneId)}`)
         .then(response => response.json())
         .then(result => {
@@ -191,6 +196,9 @@ function refreshNavLinks(sceneId) {
 }
 
 function clearViewerHotspots() {
+    // Popup tag (tag-management.js) tidak relevan lagi saat viewer berganti scene
+    if (typeof hideTagPopup === 'function') hideTagPopup();
+
     if (!Array.isArray(activeHotspotIds)) {
         activeHotspotIds = [];
     }
@@ -606,6 +614,7 @@ function enableHotspotPickingMode() {
         'hotspot', scene, startYaw, startPitch,
         'Geser (drag) panorama hingga titik tengah (crosshair) mengarah ke posisi hotspot yang diinginkan.'
     );
+    atlasConfigReturn.remember('navLinkFormWrap');
 }
 
 // Picker arah pandang kedatangan (di scene TUJUAN)
@@ -637,6 +646,7 @@ function enableArrivalPickingMode() {
         'arrival', targetScene, startYaw, startPitch,
         'Anda sedang melihat scene tujuan. Geser (drag) panorama hingga crosshair mengarah ke arah pandang kedatangan yang diinginkan.'
     );
+    atlasConfigReturn.remember('navLinkFormWrap');
 }
 
 // Keluar dari mode picker lalu kembali ke tab Config.
@@ -667,10 +677,7 @@ function exitHotspotPicker(keepFormOpen) {
 
     if (keepFormOpen) {
         formWrap.classList.remove('hidden');
-        // Pastikan form kelihatan setelah kembali ke Config
-        setTimeout(() => {
-            formWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }, 50);
+        // Scroll ke form ditangani atlasConfigReturn saat tabConfig diklik di atas
     } else {
         closeNavLinkForm();
     }

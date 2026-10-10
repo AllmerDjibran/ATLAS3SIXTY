@@ -31,13 +31,8 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <!-- Config -->
         <?php include('partials/configPage.php'); ?>
 
-        <!-- Tag Editor -->
-        <div id="panelTagEditor" class="<?php echo ((($userRole === 'admin') || ($userRole === 'contributor')) && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-            Tag Editor
-        </div>
-
-        <!-- Observations -->
-        <?php include('partials/observationsPage.php'); ?>
+        <!-- Data Manager (gabungan Nav Links + Tag Editor + Observations) -->
+        <?php include('partials/dataManagerPage.php'); ?>
 
         <!-- Reports -->
         <div id="panelReports" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
@@ -67,6 +62,10 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <script src="js/frontend/scene-management.js"></script>
         <script src="js/frontend/nav-link-management.js"></script>
         <script src="js/frontend/observation-management.js"></script>
+        <script src="js/frontend/pi-historian.js"></script>
+        <script src="js/frontend/tag-management.js"></script>
+        <script src="js/frontend/data-manager.js"></script>
         <script src="js/frontend/user-management.js"></script>
+        <script src="js/frontend/session-idle.js"></script>
     </body>
 </html>

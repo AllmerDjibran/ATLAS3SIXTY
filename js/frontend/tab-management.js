@@ -27,9 +27,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tabRegister) tabRegister.addEventListener('click', () => switchTab('register'));
 
     // ---- Tab Utama Aplikasi ----
+    // Nav Links / Tag Editor / Observations berbagi satu panel Data Manager;
+    // mode aktif ditentukan oleh tab yang diklik (lihat data-manager.js).
     const tabs = [
         document.getElementById('tabViewer'),
         document.getElementById('tabConfig'),
+        document.getElementById('tabNavLinks'),
         document.getElementById('tabTagEditor'),
         document.getElementById('tabObservations'),
         document.getElementById('tabReports'),
@@ -41,23 +44,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const panels = [
         document.getElementById('panelViewer'),
         document.getElementById('panelConfig'),
-        document.getElementById('panelTagEditor'),
-        document.getElementById('panelObservations'),
+        document.getElementById('panelDataManager'),
+        document.getElementById('panelDataManager'),
+        document.getElementById('panelDataManager'),
         document.getElementById('panelReports'),
         document.getElementById('panelProcedures'),
         document.getElementById('panelDashboard'),
         document.getElementById('panelUsers')
     ];
 
-    const targetMap = { 'Viewer': 0, 'Config': 1, 'Tag Editor': 2, 'Observations': 3, 'Reports': 4, 'Procedures': 5, 'Dashboard': 6, 'Users': 7 };
+    const targetMap = { 'Viewer': 0, 'Config': 1, 'NavLinks': 2, 'TagEditor': 3, 'Observations': 4, 'Reports': 5, 'Procedures': 6, 'Dashboard': 7, 'Users': 8 };
 
     function switchTab2(targetName) {
         const activeIdx = targetMap[targetName];
         tabs.forEach((tab, index) => {
             if (tab) tab.classList.toggle('tabActive', index === activeIdx);
         });
-        panels.forEach((panel, index) => {
-            if (panel) panel.classList.toggle('hidden', index !== activeIdx);
+        const activePanel = panels[activeIdx];
+        panels.forEach((panel) => {
+            // Dedup: panel yang sama (shared DM panel) hanya disembunyikan jika bukan panel aktif
+            if (panel) panel.classList.toggle('hidden', panel !== activePanel);
         });
     }
 
