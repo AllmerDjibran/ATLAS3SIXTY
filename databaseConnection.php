@@ -10,6 +10,8 @@ function getDBConnection() {
 
         $pdo = new PDO("sqlite:" . $dbFile);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        // Aktifkan enforcement FK (SQLite default-nya OFF per koneksi)
+        $pdo->exec('PRAGMA foreign_keys = ON');
 
         // Buat tabel users jika belum ada
         $pdo->exec("CREATE TABLE IF NOT EXISTS users (
@@ -40,7 +42,7 @@ function getDBConnection() {
             PRIMARY KEY(id AUTOINCREMENT)
         )");
 
-        // Buat tabel nav_links
+        // Buat tabel nav_links jika belum ada
         $pdo->exec("CREATE TABLE IF NOT EXISTS nav_links (
             id INTEGER NOT NULL,
             scene_id INTEGER NOT NULL,
@@ -54,6 +56,50 @@ function getDBConnection() {
             PRIMARY KEY(id AUTOINCREMENT),
             FOREIGN KEY(scene_id) REFERENCES scenes(id),
             FOREIGN KEY(target_scene_id) REFERENCES scenes(id)
+        )");
+
+        // Buat tabel observations jika belum ada
+        $pdo->exec("CREATE TABLE IF NOT EXISTS observations (
+            id INTEGER NOT NULL,
+            observation_id TEXT NOT NULL UNIQUE,
+            scene_id INTEGER NOT NULL,
+            type TEXT DEFAULT 'Other' CHECK(type IN ('Asset Integrity Issue', 'Scaffolding', 'Access Control', 'Safety Hazard', 'Environmental', 'Corrosion', 'Leak / Spill', 'Equipment Damage', 'Housekeeping', 'Work Permit', 'Other')),
+            status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'In Progress', 'Closed')),
+            status_change_date TEXT NOT NULL,
+            title TEXT NOT NULL,
+            person_in_charge TEXT,
+            due_date TEXT,
+            detailed_description TEXT,
+            pitch REAL NOT NULL,
+            yaw REAL NOT NULL,
+            created_by TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            title_or_description TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY(id AUTOINCREMENT),
+            FOREIGN KEY(scene_id) REFERENCES scenes(id)
+        )");
+
+        // Buat tabel observation_attachements jika belum ada
+        $pdo->exec("CREATE TABLE IF NOT EXISTS observation_attachments (
+            id INTEGER NOT NULL,
+            observation_id TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            file_size INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(id AUTOINCREMENT),
+            FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE
+        )");
+
+        // Riwayat perubahan status observation
+        $pdo->exec("CREATE TABLE IF NOT EXISTS observation_status_history (
+            id INTEGER NOT NULL,
+            observation_id TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('Open', 'In Progress', 'Closed')),
+            changed_by TEXT,
+            changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(id AUTOINCREMENT),
+            FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE
         )");
 
         return $pdo;

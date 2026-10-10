@@ -74,6 +74,22 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (typeof refreshActiveMiniMap === 'function') {
                             refreshActiveMiniMap();
                         }
+                        // Jika viewer sedang menampilkan scene yang barusan disimpan,
+                        // muat ulang agar perubahan (panorama/orientasi) langsung terlihat
+                        if (editingId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) === String(editingId)) {
+                            const refreshed = (typeof scenesData !== 'undefined' && scenesData.length ? scenesData : allScenes)
+                                .find(s => String(s.id) === String(editingId));
+                            if (refreshed && typeof loadPannellumViewer === 'function') {
+                                loadPannellumViewer(
+                                    refreshed.panorama,
+                                    refreshed.default_yaw,
+                                    refreshed.default_pitch,
+                                    refreshed.h_fov || 100,
+                                    refreshed.north_offset || 0,
+                                    refreshed.id
+                                );
+                            }
+                        }
                     }, 400);
                 }
             } catch (error) {
@@ -181,14 +197,8 @@ function renderSceneList(scenes) {
             document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
             item.classList.add('active');
 
-            loadPannellumViewer(
-                scene.panorama,
-                scene.default_yaw,
-                scene.default_pitch,
-                scene.h_fov,
-                scene.north_offset
-            );
-
+            // Viewer TIDAK ikut berpindah scene: pemilihan Config & Viewer independen.
+            // (Posisi picking selalu memindahkan viewer lewat showSceneInViewer saat dibutuhkan.)
             populateForm(scene);
         });
 
@@ -197,13 +207,6 @@ function renderSceneList(scenes) {
         const isMatchActive = activeSceneId ? String(scene.id) === String(activeSceneId) : (index === 0);
 
         if (isMatchActive) {
-            loadPannellumViewer(
-                scene.panorama,
-                scene.default_yaw,
-                scene.default_pitch,
-                scene.h_fov,
-                scene.north_offset
-            );
             populateForm(scene);
             item.classList.add('active');
             activeSceneId = scene.id;
@@ -287,9 +290,18 @@ function setupEditMode(sceneData) {
         closeNavLinkForm();
     }
     
-    // Panggil fungsi untuk memuat data nav link berdasarkan ID scene (opsional, jika fungsi loadNavLinks sudah ada)
-    if (typeof loadNavLinks === 'function') {
+    // Muat daftar nav link scene ini untuk tab Config SAJA.
+    // Hotspot di viewer mengikuti panorama yang benar-benar tampil (via loadPannellumViewer),
+    // bukan scene yang sedang dipilih di Config.
+    if (typeof loadConfigNavLinks === 'function') {
+        loadConfigNavLinks(sceneData.id);
+    } else if (typeof loadNavLinks === 'function') {
         loadNavLinks(sceneData.id);
+    }
+
+    // Panel Observation (observation-management.js) mengikuti scene yang sedang diedit
+    if (typeof setupConfigObservations === 'function') {
+        setupConfigObservations(sceneData.id, sceneChanged);
     }
 }
 
@@ -306,12 +318,16 @@ function setupNewSceneMode() {
         closeNavLinkForm();
     }
 
-    if (typeof clearViewerHotspots === 'function') {
-        clearViewerHotspots();
-    }
+    // Mode scene baru: hotspot di viewer TIDAK dihapus; viewer tetap menampilkan
+    // scene pilihannya sendiri (independen dari Config)
 
     const navLinksContainer = document.getElementById('navLinksContainer');
     if (navLinksContainer) {
         navLinksContainer.innerHTML = '<div class="no-links-text">Simpan scene terlebih dahulu untuk menambahkan nav link.</div>';
+    }
+
+    // Mode scene baru: panel observation juga disembunyikan & direset
+    if (typeof setupConfigObservations === 'function') {
+        setupConfigObservations(null, true);
     }
 }

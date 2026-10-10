@@ -37,9 +37,7 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         </div>
 
         <!-- Observations -->
-        <div id="panelObservations" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-            Observations
-        </div>
+        <?php include('partials/observationsPage.php'); ?>
 
         <!-- Reports -->
         <div id="panelReports" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
@@ -68,6 +66,7 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <script src="js/frontend/map-picker.js"></script>
         <script src="js/frontend/scene-management.js"></script>
         <script src="js/frontend/nav-link-management.js"></script>
+        <script src="js/frontend/observation-management.js"></script>
         <script src="js/frontend/user-management.js"></script>
     </body>
 </html>

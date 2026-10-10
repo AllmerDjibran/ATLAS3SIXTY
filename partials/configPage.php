@@ -190,6 +190,116 @@
             </div>
         </div>
 
+        <!-- ========================================================= -->
+        <!-- PANEL OBSERVATION (di dalam form, di bawah panel Nav Link)   -->
+        <!-- Mirip nav link: marker observation muncul di viewer untuk   -->
+        <!-- scene yang sedang diedit.                                   -->
+        <!-- ========================================================= -->
+        <div id="obsConfigSection" class="navlinks-section hidden">
+            <div class="navlinks-header">
+                <div>
+                    <h4>👁️ Observation</h4>
+                    <div class="hint">Tandai temuan/observation pada scene ini. Marker tampil di viewer seperti nav link.</div>
+                </div>
+                <button type="button" id="btnAddConfigObs" class="btn-sm">+ Tambah Observation</button>
+            </div>
+
+            <div id="cfgObsContainer" class="navlinks-list">
+                <div class="no-links-text">Belum ada observation pada scene ini.</div>
+            </div>
+
+            <!-- Form Tambah/Edit Observation -->
+            <div id="cfgObsFormWrap" class="navlink-form hidden">
+                <div class="navlink-form-head">
+                    <h5 id="cfgObsFormTitle">Tambah Observation</h5>
+                </div>
+
+                <div class="navlink-form-body">
+
+                    <!-- 1. Detail temuan -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">1</span> Detail Temuan</h6>
+                        <div class="nl-field">
+                            <label for="cfgObsTitle">Judul</label>
+                            <input type="text" id="cfgObsTitle" maxlength="200" placeholder="mis. Pagar pembatas rusak">
+                        </div>
+                        <div class="nl-field">
+                            <label for="cfgObsDesc">Deskripsi</label>
+                            <textarea id="cfgObsDesc" rows="3" placeholder="Jelaskan temuan..."></textarea>
+                        </div>
+                        <div class="nl-grid">
+                            <div class="nl-field">
+                                <label for="cfgObsType">Tipe</label>
+                                <select id="cfgObsType">
+                                    <option value="">— Tanpa tipe —</option>
+                                </select>
+                            </div>
+                            <div class="nl-field">
+                                <label for="cfgObsStatus">Status</label>
+                                <select id="cfgObsStatus">
+                                    <option value="Open">Open</option>
+                                    <option value="In Progress">In Progress</option>
+                                    <option value="Closed">Closed</option>
+                                </select>
+                            </div>
+                            <div class="nl-field">
+                                <label for="cfgObsPic">PIC</label>
+                                <input type="text" id="cfgObsPic" maxlength="100" placeholder="Penanggung jawab">
+                            </div>
+                            <div class="nl-field">
+                                <label for="cfgObsDue">Due Date</label>
+                                <input type="date" id="cfgObsDue">
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. Posisi marker di scene ini -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title"><span class="nl-step">2</span> Posisi Marker di Scene Ini</h6>
+                        <div class="nl-coords">
+                            <div class="nl-field">
+                                <label for="cfgObsPitch">Pitch</label>
+                                <input type="number" step="any" id="cfgObsPitch" placeholder="Pitch" readonly>
+                            </div>
+                            <div class="nl-field">
+                                <label for="cfgObsYaw">Yaw</label>
+                                <input type="number" step="any" id="cfgObsYaw" placeholder="Yaw" readonly>
+                            </div>
+                            <div class="nl-inline-actions">
+                                <button type="button" id="btnPickCfgObsPosition" class="btnOrientation" title="Tentukan posisi marker dari viewer">
+                                    🎯 Atur dari Viewer
+                                </button>
+                            </div>
+                        </div>
+                        <div class="hint">Arahkan crosshair di viewer ke titik temuan.</div>
+                    </section>
+
+                    <!-- 3. Foto -->
+                    <section class="nl-group">
+                        <h6 class="nl-group-title">
+                            <span class="nl-step">3</span> Foto
+                            <span class="fieldBadge">opsional</span>
+                        </h6>
+                        <div class="nl-field">
+                            <div id="cfgObsPhotoPreviewWrap" class="obs-photo-preview hidden">
+                                <img id="cfgObsPhotoPreview" src="" alt="Pratinjau foto">
+                            </div>
+                            <input type="file" id="cfgObsPhoto" accept="image/png, image/jpeg, image/webp">
+                            <label id="cfgObsRemovePhotoWrap" class="obs-check hidden">
+                                <input type="checkbox" id="cfgObsRemovePhoto" value="1"> Hapus foto saat ini
+                            </label>
+                            <div class="hint">JPG, PNG, atau WEBP. Maksimal 8 MB.</div>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="navlink-form-footer">
+                    <button type="button" id="btnSaveCfgObs" class="obs-save">Simpan Observation</button>
+                    <button type="button" id="btnCancelCfgObs" class="btn-sm">Batal</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Tombol Submit & Tombol Hapus -->
         <div class="formActions">
             <button type="submit">Simpan Scene</button>

@@ -121,9 +121,15 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         startCompassSync();
     }
 
-    // Muat hotspot nav link untuk scene ini (jika modul nav-link-management.js tersedia)
-    if (typeof loadViewerHotspots === 'function' && sceneId) {
-        loadViewerHotspots(sceneId);
+    // Dropdown viewer harus menampilkan scene yang benar-benar sedang tampil
+    if (sceneId) {
+        const selectElement = document.getElementById('sceneSelect');
+        if (selectElement) {
+            const targetIndex = scenesData.findIndex(s => String(s.id) === String(sceneId));
+            if (targetIndex !== -1) selectElement.value = targetIndex;
+        }
+        // Hotspot (nav link + observation) dimuat lewat event 'load' di atas,
+        // karena addHotSpot gagal jika dipanggil sebelum panorama siap.
     }
 }
 
@@ -220,6 +226,27 @@ document.addEventListener('DOMContentLoaded', () => {
             const tabViewer = document.getElementById('tabViewer');
             if (tabViewer) {
                 tabViewer.click();
+            }
+
+            // Viewer bisa saja sedang menampilkan scene lain (pemilihan Viewer & Config independen).
+            // Pastikan scene yang sedang diedit yang tampil, agar yaw/pitch tidak salah scene.
+            const editedId = document.getElementById('formEditId')?.value;
+            if (editedId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) !== String(editedId)) {
+                const editedScene = (typeof findSceneById === 'function') ? findSceneById(editedId) : null;
+                if (editedScene) {
+                    if (typeof showSceneInViewer === 'function') {
+                        showSceneInViewer(editedScene, editedScene.default_yaw, editedScene.default_pitch);
+                    } else {
+                        loadPannellumViewer(
+                            editedScene.panorama,
+                            editedScene.default_yaw,
+                            editedScene.default_pitch,
+                            editedScene.h_fov || 100,
+                            editedScene.north_offset || 0,
+                            editedScene.id
+                        );
+                    }
+                }
             }
 
             overlay.classList.remove('hidden');

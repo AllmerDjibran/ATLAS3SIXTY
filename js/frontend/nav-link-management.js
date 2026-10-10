@@ -11,6 +11,8 @@ let editingNavLinkId = null;   // null = mode tambah, terisi = mode edit
 let viewerSceneId = null;      // Scene yang hotspot-nya sedang dirender di viewer (bisa beda dari scene yang diedit di Config)
 let pickingHotspotMode = false;
 let pickingArrivalMode = false;
+let pickerResultHandler = null; // Picker kustom (mis. dari modul Observations): callback(pitch, yaw) saat Konfirmasi
+let pickerCancelHandler = null; // Picker kustom: callback saat Cancel
 
 let navLinksContainerEl = null;
 
@@ -58,6 +60,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const pitch = viewer.getPitch();
             const yaw = ((viewer.getYaw() % 360) + 360) % 360;
 
+            // Picker kustom (bukan nav link): serahkan hasilnya ke pemanggil
+            if (pickerResultHandler) {
+                const handler = pickerResultHandler;
+                closeCustomPickerOverlay();
+                handler(pitch, yaw);
+                return;
+            }
+
             // 2. Masukkan ke input yang sesuai dengan mode picker
             const pitchInput = document.getElementById(isArrival ? 'navLinkTargetPitch' : 'navLinkPitchInput');
             const yawInput = document.getElementById(isArrival ? 'navLinkTargetYaw' : 'navLinkYawInput');
@@ -74,6 +84,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnCancelHotspotPicker) {
         btnCancelHotspotPicker.addEventListener('click', (e) => {
             e.preventDefault();
+
+            // Picker kustom (bukan nav link): panggil callback cancel milik pemanggil
+            if (pickerResultHandler) {
+                const onCancel = pickerCancelHandler;
+                closeCustomPickerOverlay();
+                if (onCancel) onCancel();
+                return;
+            }
+
             exitHotspotPickingModeAndCloseForm();
         });
     }
@@ -136,6 +155,11 @@ function loadConfigNavLinks(sceneId) {
 function loadViewerHotspots(sceneId) {
     if (!sceneId) return;
     viewerSceneId = sceneId;
+
+    // Marker observation (observation-management.js) ikut dimuat untuk scene yang tampil di viewer
+    if (typeof loadViewerObservations === 'function') {
+        loadViewerObservations(sceneId);
+    }
 
     fetch(`navLinkController.php?scene_id=${encodeURIComponent(sceneId)}`)
         .then(response => response.json())
@@ -229,7 +253,7 @@ function renderNavLinkHotspot(hotSpotDiv, args) {
     `;
     hotSpotDiv.addEventListener('click', () => {
         // Saat mode picker aktif, klik pada hotspot tidak boleh memindahkan scene
-        if (pickingHotspotMode || pickingArrivalMode) return;
+        if (pickingHotspotMode || pickingArrivalMode || pickerResultHandler) return;
         navigateToSceneById(args.targetSceneId, args.targetYaw, args.targetPitch);
     });
 }
@@ -511,6 +535,13 @@ function openPickerOverlay(mode, scene, startYaw, startPitch, instruction) {
         return;
     }
 
+    // Picker nav link tidak boleh terbajak oleh handler picker kustom yang tertinggal
+    if (mode !== 'custom') {
+        pickerResultHandler = null;
+        pickerCancelHandler = null;
+    }
+    if (typeof hideObservationCard === 'function') hideObservationCard();
+
     // Pindah ke tab Viewer lebih dulu agar container panorama punya ukuran
     const tabViewer = document.getElementById('tabViewer');
     if (tabViewer) tabViewer.click();
@@ -527,6 +558,30 @@ function openPickerOverlay(mode, scene, startYaw, startPitch, instruction) {
     setTimeout(() => {
         if (viewer && typeof viewer.resize === 'function') viewer.resize();
     }, 100);
+}
+
+// Picker kustom untuk modul lain (mis. Observations): tampilkan crosshair pada `scene`.
+// onConfirm(pitch, yaw) dipanggil saat Konfirmasi, onCancel() saat Cancel.
+// Pemanggil bertanggung jawab pindah tab lagi setelahnya.
+function startCustomPicker(scene, startYaw, startPitch, instruction, onConfirm, onCancel) {
+    if (!document.getElementById('hotspotPickerOverlay')) {
+        alert('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
+        return;
+    }
+    openPickerOverlay('custom', scene, startYaw, startPitch, instruction);
+    pickerResultHandler = onConfirm;
+    pickerCancelHandler = onCancel || null;
+}
+
+// Tutup overlay picker kustom dan reset state-nya
+function closeCustomPickerOverlay() {
+    pickerResultHandler = null;
+    pickerCancelHandler = null;
+    pickingHotspotMode = false;
+    pickingArrivalMode = false;
+
+    const overlay = document.getElementById('hotspotPickerOverlay');
+    if (overlay) overlay.classList.add('hidden');
 }
 
 // Picker posisi hotspot (di scene yang sedang diedit)

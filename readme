@@ -36,6 +36,5 @@ version 3.3.0
 version 4.0.0
 - menambahkan fitur add nav links
 
-bug
-- UI nav link masih kurang nyaman untuk digunakan
-- UI form menambahkan nav link masih aneh
+version 4.1.0
+- membetulkan UI nav link dan form nav link
