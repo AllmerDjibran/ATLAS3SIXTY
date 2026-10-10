@@ -38,3 +38,13 @@ version 4.0.0
 
 version 4.1.0
 - membetulkan UI nav link dan form nav link
+
+version 5.0.0
+- menambahkan observations
+
+version 5.0.1
+- menata UI tag observation di viewer 360
+
+version 6.0.0
+- menambahkan tabel untuk management Tag, Nav links, dan observations 
+- menambahkan form untuk mengisi PI Historian (Belum di test)
