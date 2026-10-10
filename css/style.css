@@ -1427,21 +1427,23 @@ button { font-family: inherit; }
     transform: translateX(-50%);
 }
 
-/* Kartu detail di viewer */
+/* Kartu detail di viewer: modal terpusat dengan latar redup */
 .obs-detail-card {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    z-index: 400;
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    z-index: 500;
     display: flex;
     flex-direction: column;
-    width: min(340px, calc(100% - 32px));
-    max-height: calc(100% - 210px);
+    width: min(360px, calc(100% - 32px));
+    height: fit-content;
+    max-height: calc(100% - 40px);
     overflow: hidden;
     color: var(--ink);
     background: var(--surface);
     border-radius: var(--radius);
-    box-shadow: var(--shadow-lg);
+    /* shadow kedua = overlay gelap fullscreen saat kartu terbuka */
+    box-shadow: var(--shadow-lg), 0 0 0 100vmax rgba(10, 12, 20, .6);
 }
 .obs-detail-head {
     display: flex;
@@ -1475,21 +1477,67 @@ button { font-family: inherit; }
     background: var(--surface-alt);
     border-top: 1px solid var(--border);
 }
-.obs-status-btn.is-active {
-    color: #fff;
-    background: var(--brand);
-    border-color: var(--brand);
-}
-
-/* Riwayat status di window detail observation */
-.obs-history-title {
-    margin: 14px 0 6px;
+/* Riwayat status (dropdown) di window detail observation */
+.obs-history-details { margin-top: 14px; }
+.obs-history-details summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
     font-size: .72rem;
     font-weight: 600;
     letter-spacing: .03em;
     text-transform: uppercase;
     color: var(--ink-faint);
+    background: var(--surface-alt);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    list-style: none;
 }
+.obs-history-details summary::-webkit-details-marker { display: none; }
+.obs-history-details summary::after {
+    content: '▾';
+    margin-left: auto;
+    transition: transform .15s ease;
+}
+.obs-history-details[open] summary::after { transform: rotate(180deg); }
+.obs-history-count { font-weight: 400; text-transform: none; }
+.obs-history-details .obs-history { margin-top: 8px; }
+
+/* Editor ganti status di baris aksi kartu */
+.obs-status-editor {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+.obs-status-editor-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+}
+.obs-status-select {
+    flex: 1;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: .85rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+.obs-status-editor-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.obs-save-status {
+    color: #fff;
+    background: var(--brand);
+}
+
 .obs-history {
     margin: 0;
     padding: 0;

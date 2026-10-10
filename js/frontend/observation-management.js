@@ -673,7 +673,9 @@ function ensureObservationCard() {
 
         if (btn.dataset.act === 'close') hideObservationCard();
         if (btn.dataset.act === 'edit') editObservationFromViewer(obsCardCurrent);
-        if (btn.dataset.act === 'set-status') setObservationStatus(obsCardCurrent, btn.dataset.status);
+        if (btn.dataset.act === 'change-status') showObsStatusEditor();
+        if (btn.dataset.act === 'cancel-status') resetObsStatusEditor();
+        if (btn.dataset.act === 'save-status') saveObsStatusFromEditor();
     });
 
     return card;
@@ -703,14 +705,9 @@ async function openObservationCard(o) {
         ? `<a class="obs-detail-photo" href="${escapeHtml(detail.photo)}" target="_blank" rel="noopener" title="Buka foto"><img src="${escapeHtml(detail.photo)}" alt=""></a>`
         : '';
     const desc = detail.description ? `<p class="obs-detail-desc">${escapeHtml(detail.description)}</p>` : '';
-    const actions = obsCanEdit
-        ? `<div class="obs-detail-actions">
-               ${obsStatuses.map(s => `<button type="button" class="btn-sm obs-status-btn${detail.status === s ? ' is-active' : ''}" data-act="set-status" data-status="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}
-               <button type="button" class="btn-sm" data-act="edit">✏️ Edit</button>
-           </div>`
-        : '';
+    const actions = obsCanEdit ? obsDefaultActionsHtml() : '';
 
-    const historyHtml = history.length
+    const historyList = history.length
         ? `<ol class="obs-history">${history.map(h => `
                <li>
                    <span class="obs-badge obs-badge-${obsStatusClass(h.status)}">${escapeHtml(h.status)}</span>
@@ -718,6 +715,11 @@ async function openObservationCard(o) {
                </li>`).join('')}
            </ol>`
         : '<p class="obs-history-empty">Riwayat status belum tersedia.</p>';
+    const historyHtml = `
+        <details class="obs-history-details">
+            <summary>Status history <span class="obs-history-count">(${history.length})</span></summary>
+            ${historyList}
+        </details>`;
 
     card.innerHTML = `
         <div class="obs-detail-head">
@@ -738,12 +740,58 @@ async function openObservationCard(o) {
                 <div><dt>Created by</dt><dd>${escapeHtml(detail.created_by || '-')}</dd></div>
                 <div><dt>Created at</dt><dd>${escapeHtml(obsFormatDateTime(detail.created_at))}</dd></div>
             </dl>
-            <h6 class="obs-history-title">Status history</h6>
             ${historyHtml}
         </div>
         ${actions}
     `;
     card.classList.remove('hidden');
+}
+
+// ---------- Baris aksi kartu: mode default vs mode ganti status ----------
+
+function obsDefaultActionsHtml() {
+    return `<div class="obs-detail-actions">
+                <button type="button" class="btn-sm" data-act="change-status">🔄 Ganti Status</button>
+                <button type="button" class="btn-sm" data-act="edit">✏️ Edit</button>
+            </div>`;
+}
+
+function showObsStatusEditor() {
+    const bar = obsEl('observationDetailCard')?.querySelector('.obs-detail-actions');
+    if (!bar || !obsCardCurrent) return;
+
+    const current = obsCardCurrent.status || '';
+    bar.outerHTML = `
+        <div class="obs-detail-actions obs-status-editor">
+            <label class="obs-status-editor-label">Status baru:
+                <select id="obsStatusSelect" class="obs-status-select">
+                    ${obsStatuses.map(s => `<option value="${escapeHtml(s)}"${s === current ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                </select>
+            </label>
+            <div class="obs-status-editor-buttons">
+                <button type="button" class="btn-sm" data-act="cancel-status">Batal</button>
+                <button type="button" class="btn-sm obs-save-status" data-act="save-status">💾 Save</button>
+            </div>
+        </div>`;
+}
+
+function resetObsStatusEditor() {
+    const bar = obsEl('observationDetailCard')?.querySelector('.obs-detail-actions');
+    if (bar) bar.outerHTML = obsDefaultActionsHtml();
+}
+
+async function saveObsStatusFromEditor() {
+    const select = obsEl('obsStatusSelect');
+    if (!select || !obsCardCurrent) return;
+
+    const newStatus = select.value;
+    if (newStatus === obsCardCurrent.status) {
+        resetObsStatusEditor();
+        return;
+    }
+    if (!confirm(`Ubah status menjadi "${newStatus}" dan simpan ke database?`)) return;
+
+    await setObservationStatus(obsCardCurrent, newStatus);
 }
 
 function hideObservationCard() {
