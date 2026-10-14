@@ -1,0 +1,448 @@
+/* ==========================================================================
+   ATLAS 3SIXTY — procedures.css (Procedure Simulator, port AssetVerse ps-*)
+   ========================================================================== */
+
+/* ---------- Tombol umum modul ---------- */
+.btnPrimary {
+    padding: 9px 16px; font: inherit; font-size: .9rem; font-weight: 600;
+    color: #fff; background: var(--brand); border: 1px solid var(--brand);
+    border-radius: var(--radius-sm); cursor: pointer; transition: background .15s var(--ease);
+}
+.btnPrimary:hover:not(:disabled) { background: var(--brand-hover); }
+.btnPrimary:disabled { opacity: .55; cursor: not-allowed; }
+
+.btnSecondary {
+    padding: 9px 16px; font: inherit; font-size: .9rem; font-weight: 600;
+    color: var(--ink-soft); background: var(--surface); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); cursor: pointer; transition: background .15s, border-color .15s;
+}
+.btnSecondary:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--ink-faint); }
+
+.btnDanger {
+    padding: 9px 16px; font: inherit; font-size: .9rem; font-weight: 600;
+    color: var(--danger); background: var(--danger-tint); border: 1px solid var(--danger);
+    border-radius: var(--radius-sm); cursor: pointer; transition: background .15s, color .15s;
+}
+.btnDanger:hover:not(:disabled) { color: #fff; background: var(--danger); }
+
+/* ---------- Panel ---------- */
+#panelProcedures {
+    display: flex; flex-direction: column; gap: 16px;
+    padding: 4px 0 24px;
+}
+
+#psToolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+#psToolbarLeft  { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+#psToolbarRight { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+#psTitle { font-size: 1rem; font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
+
+#psTabs { display: flex; gap: 4px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; }
+.ps-tab-btn {
+    border: none; background: transparent; color: var(--ink-soft);
+    font-size: .84rem; font-weight: 600; padding: 5px 14px; border-radius: var(--radius-sm);
+    cursor: pointer; transition: background .15s, color .15s; white-space: nowrap;
+}
+.ps-tab-btn:hover { background: var(--brand-tint); color: var(--brand-deep); }
+.psTabActive      { background: var(--brand) !important; color: #fff !important; }
+
+.ps-tab-panel { color: var(--ink); }
+#psTabRun { display: flex; flex-direction: column; min-height: 0; }
+#psTabEvaluation, #psTabManage { min-height: 0; }
+.ps-toolbar-heading { font-size: .95rem; font-weight: 600; color: var(--brand-deep); }
+
+/* ---------- Empty state ---------- */
+.ps-empty {
+    padding: 48px 24px; text-align: center; color: var(--ink-faint); font-size: .9rem;
+    background: var(--surface); border-radius: var(--radius);
+    border: 1.5px dashed var(--border-strong);
+}
+.ps-empty-icon { font-size: 40px; opacity: .4; margin-bottom: 10px; }
+.ps-empty p strong { color: var(--brand-deep); }
+
+/* ---------- Kartu skenario (Run) ---------- */
+.ps-scenario-grid { display: flex; flex-direction: column; gap: 14px; }
+.ps-scenario-card {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--surface); border-radius: var(--radius);
+    border: 1px solid var(--border); box-shadow: var(--shadow-sm); padding: 18px 20px;
+}
+.ps-sc-icon { font-size: 32px; flex-shrink: 0; }
+.ps-sc-body { flex: 1; min-width: 0; }
+.ps-sc-body h3 { margin: 0 0 4px; font-size: 1rem; color: var(--brand-deep); }
+.ps-sc-desc { margin: 0 0 8px; font-size: .85rem; color: var(--ink-soft); }
+.ps-sc-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: .78rem; color: var(--ink-faint); }
+.ps-best-score { font-weight: 700; }
+.ps-best-score.pass { color: var(--success); }
+.ps-best-score.fail { color: var(--danger); }
+.ps-btn-start { flex-shrink: 0; white-space: nowrap; }
+
+/* ---------- Simulator ---------- */
+#psSimulator { display: flex; gap: 14px; height: min(72vh, 640px); overflow: hidden; }
+
+#psPanoWrap {
+    flex: 1; min-width: 0; position: relative;
+    background: var(--brand-deep); border-radius: var(--radius);
+    border: 1px solid var(--border); overflow: hidden;
+}
+#psPanoDiv { width: 100%; height: 100%; }
+.ps-sim-msg {
+    position: absolute; inset: 0; background: rgba(22, 48, 59, .88);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: .9rem; padding: 24px; text-align: center; z-index: 10;
+}
+
+#psChecklist {
+    width: 300px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+#psChecklistHeader { padding: 14px 16px 12px; background: var(--brand-deep); color: #fff; flex-shrink: 0; }
+#psChecklistHeader h3 { margin: 0 0 10px; font-size: .9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#psProgressWrap { display: flex; flex-direction: column; gap: 4px; }
+#psProgressTrack { height: 6px; background: rgba(255,255,255,.25); border-radius: 3px; overflow: hidden; }
+#psProgressBar   { height: 100%; background: var(--success); border-radius: 3px; transition: width .4s; width: 0; }
+#psProgressText  { font-size: .75rem; color: rgba(255,255,255,.8); }
+
+#psStepsList { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.ps-cl-step {
+    display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+    border-radius: var(--radius-sm); cursor: pointer; transition: background .12s;
+    border: 1.5px solid transparent;
+}
+.ps-cl-step:hover { background: var(--surface-alt); }
+.ps-cl-step.current { background: var(--brand-tint); border-color: var(--brand); }
+.ps-cl-step.done    { opacity: .65; background: var(--success-tint); border-color: var(--success); }
+.ps-cl-step.warning { background: var(--amber-tint); border-color: var(--amber); }
+.ps-cl-step.warning:hover { background: var(--amber-tint); }
+.ps-cl-step.warning .ps-cl-num { background: var(--amber); color: #fff; }
+.ps-cl-num {
+    width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; font-size: .7rem; font-weight: 700; flex-shrink: 0;
+    background: var(--border); color: var(--ink-soft);
+}
+.ps-cl-step.current .ps-cl-num { background: var(--brand); color: #fff; }
+.ps-cl-step.done    .ps-cl-num { background: var(--success); color: #fff; }
+.ps-cl-body  { flex: 1; min-width: 0; }
+.ps-cl-title { font-size: .85rem; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.ps-cl-hint  { font-size: .72rem; color: var(--amber); margin-top: 2px; }
+.ps-cl-hint-warn { color: var(--amber) !important; }
+.ps-cl-optional { font-size: .68rem; background: var(--border); color: var(--ink-soft); border-radius: 4px; padding: 1px 5px; flex-shrink: 0; align-self: flex-start; margin-top: 3px; }
+
+#psChecklistFooter { padding: 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-shrink: 0; }
+#psChecklistFooter .btnDanger, #psChecklistFooter .btnPrimary { flex: 1; }
+
+/* HUD mengambang (user biasa) di atas panorama */
+#psSimHud {
+    position: absolute; bottom: 20px; right: 20px; z-index: 20;
+    background: rgba(22, 48, 59, .88); backdrop-filter: blur(6px);
+    color: #fff; border-radius: var(--radius); padding: 14px 16px;
+    min-width: 200px; max-width: 260px; box-shadow: var(--shadow-lg);
+}
+#psSimHudTitle { font-size: .8rem; font-weight: 700; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#psSimHudProgress { height: 6px; background: rgba(255,255,255,.25); border-radius: 3px; overflow: hidden; margin-bottom: 4px; }
+#psSimHudBar { height: 100%; background: var(--success); border-radius: 3px; transition: width .4s; width: 0; }
+#psSimHudText { font-size: .7rem; color: rgba(255,255,255,.75); }
+.ps-hud-btns { display: flex; gap: 8px; margin-top: 10px; }
+.ps-hud-btns .btnDanger, .ps-hud-btns .btnPrimary { flex: 1; }
+.ps-hud-timer { font-size: .8rem; font-weight: 700; margin-top: 6px; letter-spacing: .5px; color: #fde68a; }
+.ps-hud-timer.warning { color: #fbbf24; }
+.ps-hud-timer.danger  { color: #f87171; animation: ps-blink .8s step-end infinite; }
+.ps-checklist-timer { font-size: .75rem; font-weight: 700; color: #fde68a; margin-top: 6px; letter-spacing: .5px; }
+.ps-checklist-timer.warning { color: #fbbf24; }
+.ps-checklist-timer.danger  { color: #f87171; animation: ps-blink .8s step-end infinite; }
+@keyframes ps-blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+@keyframes ps-shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+
+/* Banner peringatan checkpoint */
+.ps-time-warning {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(185, 121, 31, .95); color: #fff; border-radius: var(--radius-sm);
+    padding: 10px 20px; font-size: .88rem; font-weight: 700;
+    z-index: 25; white-space: nowrap; box-shadow: var(--shadow);
+    pointer-events: none; transition: opacity .4s;
+}
+
+/* Wait-delay */
+.ps-wait-overlay {
+    position: absolute; inset: 0; z-index: 30; pointer-events: none;
+    display: flex; align-items: flex-end; justify-content: flex-start; padding: 16px;
+}
+#psSimulator.ps-waiting #psChecklist {
+    pointer-events: none; opacity: .45; filter: blur(1px); transition: opacity .3s, filter .3s;
+}
+.ps-wait-box {
+    pointer-events: auto; background: rgba(22, 40, 48, .93);
+    border: 1px solid rgba(31, 111, 120, .5); border-radius: var(--radius);
+    padding: 18px 22px; text-align: center; width: 210px;
+    box-shadow: var(--shadow-lg); backdrop-filter: blur(6px);
+}
+.ps-wait-icon { font-size: 32px; margin-bottom: 6px; }
+.ps-wait-box h3 { margin: 0 0 5px; font-size: .85rem; color: #fde68a; font-weight: 700; }
+.ps-wait-box p  { font-size: .75rem; color: #cbd5e1; margin: 0 0 12px; line-height: 1.4; }
+.ps-wait-countdown { font-size: 42px; font-weight: 900; color: #fff; margin-bottom: 10px; font-variant-numeric: tabular-nums; line-height: 1; }
+.ps-wait-bar-wrap { height: 6px; background: rgba(255,255,255,.15); border-radius: 3px; overflow: hidden; }
+.ps-wait-bar { height: 100%; background: var(--brand); border-radius: 3px; transition: width 1s linear; width: 100%; }
+.ps-wait-hint { font-size: .7rem; color: #94a3b8; margin-top: 10px; line-height: 1.4; }
+
+/* Modal konfirmasi urutan langkah */
+.ps-step-warn-modal {
+    position: fixed; inset: 0; background: rgba(28, 43, 54, .55);
+    z-index: 1200; display: flex; align-items: center; justify-content: center;
+}
+.ps-step-warn-box {
+    background: var(--surface); border-radius: var(--radius-lg); padding: 32px 36px;
+    max-width: 440px; width: 92%; box-shadow: var(--shadow-lg); text-align: center;
+}
+.ps-step-warn-icon { font-size: 48px; margin-bottom: 10px; }
+.ps-step-warn-box h3 { margin: 0 0 8px; font-size: 1.2rem; color: var(--amber); }
+.ps-step-warn-note {
+    font-size: .82rem; color: var(--danger); background: var(--danger-tint);
+    border-radius: var(--radius-sm); padding: 10px 14px; margin: 0 0 20px;
+    text-align: left; line-height: 1.5;
+}
+.ps-step-warn-btns { display: flex; gap: 10px; justify-content: center; }
+
+/* Hotspot langkah di panorama */
+.ps-sim-hotspot {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(31, 111, 120, .88); border: 2px solid #fff;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 14px; transition: transform .15s, background .15s;
+    box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+.ps-sim-hotspot::after { content: '📌'; }
+.ps-sim-hotspot:hover  { transform: scale(1.15); background: var(--brand); }
+.ps-sim-hotspot.ps-hs-warn { background: rgba(185, 121, 31, .88); }
+.ps-sim-hotspot.ps-hs-done { background: rgba(47, 125, 91, .88); }
+.ps-sim-hotspot.ps-hs-done::after { content: '✓'; font-weight: 700; color: #fff; }
+
+/* ---------- Popup task ---------- */
+#psTaskPopup {
+    position: fixed; inset: 0; background: rgba(28, 43, 54, .5); z-index: 1200;
+    display: flex; align-items: center; justify-content: center;
+}
+#psTaskPopupInner {
+    background: var(--surface); border-radius: var(--radius); padding: 24px;
+    max-width: 420px; width: 90%; position: relative; box-shadow: var(--shadow-lg);
+    max-height: 90vh; overflow-y: auto;
+}
+#psTaskTitle { margin: 0 0 8px; font-size: 1rem; color: var(--brand-deep); padding-right: 30px; }
+.ps-task-instr { margin: 0 0 16px; font-size: .85rem; color: var(--ink-soft); line-height: 1.5; }
+.ps-task-actions { display: flex; flex-direction: column; gap: 8px; }
+.ps-task-btn {
+    padding: 11px 16px; border-radius: var(--radius-sm); font-size: .9rem; font-weight: 600;
+    cursor: pointer; border: 2px solid var(--border); background: var(--surface-alt); color: var(--ink);
+    text-align: left; transition: background .15s, border-color .15s; font-family: inherit;
+}
+.ps-task-btn:hover:not(:disabled) { background: var(--brand-tint); border-color: var(--brand); }
+.ps-task-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ps-task-done-msg    { font-size: .9rem; color: var(--success); font-weight: 600; padding: 12px 0; }
+.ps-task-blocked-msg { font-size: .9rem; color: var(--amber); font-weight: 600; padding: 12px 0; line-height: 1.5; }
+.ps-task-feedback { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); font-size: .85rem; font-weight: 600; }
+.ps-task-feedback.error   { background: var(--danger-tint); color: var(--danger); border: 1px solid var(--danger); }
+.ps-task-feedback.success { background: var(--success-tint); color: var(--success); border: 1px solid var(--success); }
+
+.ps-popup-close {
+    position: absolute; top: 12px; right: 12px; border: none; background: var(--surface-alt);
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: .8rem;
+    color: var(--ink-soft); display: flex; align-items: center; justify-content: center;
+}
+.ps-popup-close:hover { background: var(--border); }
+
+/* ---------- Layar hasil ---------- */
+#psResultOverlay {
+    position: fixed; inset: 0; background: rgba(28, 43, 54, .6); z-index: 1300;
+    display: flex; align-items: center; justify-content: center;
+}
+#psResultBox {
+    background: var(--surface); border-radius: var(--radius-lg); padding: 32px 28px;
+    max-width: 480px; width: 92%; box-shadow: var(--shadow-lg); text-align: center;
+    max-height: 92vh; overflow-y: auto;
+}
+#psResultBox h2 { margin: 0 0 12px; font-size: 1.35rem; color: var(--brand-deep); }
+.ps-result-score { font-size: 56px; font-weight: 900; margin: 8px 0 4px; }
+.ps-result-score.pass { color: var(--success); }
+.ps-result-score.fail { color: var(--danger); }
+.ps-result-summary { margin: 0 0 16px; font-size: .85rem; color: var(--ink-soft); }
+.ps-result-details { text-align: left; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.ps-result-step { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--radius-sm); font-size: .85rem; }
+.ps-result-step.done { background: var(--success-tint); }
+.ps-result-step.miss { background: var(--danger-tint); }
+.ps-res-icon { width: 22px; font-weight: 700; flex-shrink: 0; }
+.ps-result-step.done .ps-res-icon { color: var(--success); }
+.ps-result-step.miss .ps-res-icon { color: var(--danger); }
+.ps-res-name { flex: 1; }
+.ps-res-wrong { font-size: .72rem; color: var(--amber); white-space: nowrap; }
+#btnPsResultClose { margin-top: 16px; width: 100%; }
+
+/* ---------- Tab Evaluation ---------- */
+.ps-eval-toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; font-weight: 600; font-size: .9rem; }
+.ps-filter-select { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 5px 10px; font-size: .85rem; color: var(--ink); background: var(--surface); width: auto; }
+.ps-eval-table {
+    width: 100%; border-collapse: collapse; font-size: .9rem; background: var(--surface);
+    border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); border: 1px solid var(--border);
+}
+.ps-eval-table thead th {
+    background: var(--surface-alt); color: var(--brand-deep); font-weight: 600; font-size: .75rem;
+    text-transform: uppercase; letter-spacing: .5px; padding: 11px 14px;
+    border-bottom: 2px solid var(--border); text-align: left;
+}
+.ps-eval-table tbody tr { border-bottom: 1px solid var(--border); transition: background .12s; }
+.ps-eval-table tbody tr:hover { background: var(--brand-tint); }
+.ps-eval-table tbody td { padding: 10px 14px; vertical-align: middle; color: var(--ink); }
+.ps-score-pass { color: var(--success); font-weight: 700; }
+.ps-score-fail { color: var(--danger); font-weight: 700; }
+.ps-score-cell { font-size: .95rem; }
+.ps-chip { display: inline-block; padding: 2px 9px; border-radius: 12px; font-size: .7rem; font-weight: 700; }
+.ps-chip.pass { background: var(--success-tint); color: var(--success); }
+.ps-chip.fail { background: var(--danger-tint); color: var(--danger); }
+.ps-btn-del-run { margin-left: 6px; padding: 9px 12px; }
+
+/* Modal detail run */
+#psDetailModal { position: fixed; inset: 0; background: rgba(28, 43, 54, .5); z-index: 1200; display: flex; align-items: center; justify-content: center; }
+#psDetailBox {
+    background: var(--surface); border-radius: var(--radius); max-width: 640px; width: 94%;
+    max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg);
+}
+.ps-modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0; position: relative;
+}
+.ps-modal-header h3 { margin: 0; font-size: 1rem; color: var(--brand-deep); padding-right: 34px; }
+.ps-modal-header-actions { display: flex; gap: 8px; align-items: center; }
+.ps-modal-header-actions .btnSecondary { font-size: .78rem; padding: 7px 12px; }
+#psDetailBody { flex: 1; overflow-y: auto; padding: 20px; }
+.ps-detail-header { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; font-size: .9rem; color: var(--ink); padding: 12px 0 18px; }
+.ps-detail-header strong { color: var(--brand-deep); }
+.ps-detail-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.ps-detail-table th {
+    background: var(--surface-alt); padding: 8px 12px; text-align: left; font-size: .72rem;
+    text-transform: uppercase; color: var(--brand-deep); font-weight: 700; border-bottom: 1.5px solid var(--border);
+}
+.ps-detail-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--ink); }
+.ps-miss-row { background: var(--danger-tint); }
+
+/* ---------- Tab Manage (admin) ---------- */
+.ps-manage-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.ps-manage-card {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--surface); border-radius: var(--radius); padding: 16px 18px;
+    border: 1px solid var(--border); box-shadow: var(--shadow-sm); margin-bottom: 10px;
+}
+.ps-manage-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ps-manage-info strong { font-size: .95rem; color: var(--brand-deep); }
+.ps-manage-desc { font-size: .83rem; color: var(--ink-soft); }
+.ps-manage-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: .75rem; color: var(--ink-faint); margin-top: 4px; }
+.ps-manage-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* Editor skenario */
+.ps-ed-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; gap: 10px; flex-wrap: wrap; }
+.ps-ed-header h2 { margin: 0; font-size: 1.15rem; color: var(--brand-deep); }
+.ps-ed-header-btns { display: flex; gap: 8px; }
+.ps-ed-section {
+    margin-bottom: 18px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+}
+.ps-ed-section h3 { margin: 0 0 14px; }
+.ps-ed-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.ps-ed-section-head h3 { margin: 0; }
+.ps-form-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.ps-form-row .field { flex: 1; min-width: 180px; }
+.field { margin-bottom: 12px; }
+.field > label { display: block; font-size: .82rem; font-weight: 600; color: var(--ink-soft); margin-bottom: 5px; }
+.field .hint { margin-top: 5px; }
+.ps-flex2 { flex: 2 !important; }
+.ps-check-field { flex: none !important; align-self: flex-end; }
+.ps-check-field label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.ps-req { color: var(--danger); }
+
+.ps-enroll-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.ps-enroll-item {
+    display: flex; align-items: center; gap: 6px; font-size: .85rem; cursor: pointer;
+    padding: 6px 10px; border-radius: var(--radius-sm); background: var(--surface-alt); border: 1px solid var(--border);
+}
+.ps-enroll-item input { width: auto; cursor: pointer; }
+
+.ps-empty-steps {
+    padding: 16px; background: var(--surface-alt); border-radius: var(--radius-sm);
+    font-size: .85rem; color: var(--ink-faint); text-align: center; border: 1.5px dashed var(--border-strong);
+}
+.ps-empty-steps strong { color: var(--brand-deep); }
+
+.ps-ed-step { background: var(--surface-alt); border-radius: var(--radius-sm); border: 1px solid var(--border); margin-bottom: 8px; overflow: hidden; }
+.ps-ed-step-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.ps-ed-step-num {
+    width: 28px; height: 28px; border-radius: 50%; background: var(--brand-deep); color: #fff;
+    font-size: .8rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.ps-ed-step-info { flex: 1; min-width: 0; }
+.ps-ed-step-name { font-size: .9rem; font-weight: 600; color: var(--ink); display: block; }
+.ps-ed-step-meta { font-size: .75rem; color: var(--ink-faint); display: block; margin-top: 2px; }
+.ps-exec-badge { display: inline-block; font-size: .7rem; font-weight: 600; border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
+.ps-exec-badge.sequential { background: var(--brand-tint); color: var(--brand-deep); }
+.ps-exec-badge.parallel   { background: var(--amber-tint); color: var(--amber); }
+.ps-ed-step-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.ps-ed-step-btns .btnSecondary, .ps-ed-step-btns .btnDanger { padding: 6px 10px; font-size: .8rem; }
+.ps-btn-icon {
+    border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-sm);
+    width: 28px; height: 28px; cursor: pointer; font-size: .9rem; color: var(--ink-soft);
+}
+.ps-btn-icon:hover { background: var(--brand-tint); }
+
+/* Modal editor langkah */
+#psStepEdModal { position: fixed; inset: 0; background: rgba(28, 43, 54, .55); z-index: 1200; display: flex; align-items: flex-start; justify-content: center; padding-top: 40px; }
+#psStepEdBox {
+    background: var(--surface); border-radius: var(--radius); width: 620px; max-width: 96%;
+    max-height: 88vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.ps-step-ed-body { flex: 1; overflow-y: auto; padding: 20px; }
+.ps-step-ed-body textarea {
+    width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; font-size: .85rem;
+    color: var(--ink); background: var(--surface); resize: vertical;
+}
+.ps-step-ed-body textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(31,111,120,.18); }
+.ps-ed-hotspot-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; }
+.ps-ed-hotspot-row .field { flex: 1; }
+.ps-ed-hotspot-row .btnSecondary { align-self: flex-end; white-space: nowrap; }
+.ps-task-ed-head { margin-top: 18px; }
+.ps-task-ed-head-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.ps-task-ed-head-top > label { font-weight: 600; color: var(--brand-deep); }
+.ps-modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 20px; border-top: 1px solid var(--border); flex-shrink: 0; }
+
+/* Baris task di editor langkah */
+.ps-task-ed-row {
+    display: flex; gap: 8px; align-items: center; padding: 8px; margin-bottom: 6px;
+    background: var(--surface-alt); border-radius: var(--radius-sm); border: 1px solid var(--border);
+}
+.ps-task-ed-label, .ps-task-ed-feedback { flex: 2; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: inherit; font-size: .85rem; background: var(--surface); color: var(--ink); }
+.ps-task-correct-lbl { display: flex; align-items: center; gap: 5px; font-size: .78rem; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+.ps-task-correct-lbl input { width: auto; }
+.ps-task-ed-row .btnDanger { padding: 6px 10px; font-size: .8rem; }
+
+/* Modal pick hotspot */
+#psPickModal { position: fixed; inset: 0; background: rgba(28, 43, 54, .65); z-index: 1300; display: flex; align-items: center; justify-content: center; }
+#psPickBox {
+    background: var(--surface); border-radius: var(--radius); width: 800px; max-width: 96%;
+    max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.ps-pick-instr { padding: 12px 20px; font-size: .83rem; color: var(--ink-soft); margin: 0; border-bottom: 1px solid var(--border); }
+#psPickPanoWrap { flex: 1; position: relative; min-height: 400px; background: var(--brand-deep); }
+#psPickPanoDiv { width: 100%; height: 100%; min-height: 400px; }
+.ps-pick-crosshair {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 32px; color: rgba(184, 58, 58, .9); pointer-events: none; text-shadow: 0 0 8px rgba(0,0,0,.5);
+}
+
+/* Label pannellum (text tooltip hotspot) */
+.ps-sim-hotspot.pannellum_hotspot .pnlm-tooltip { font-size: .8rem; }
+
+@media (max-width: 900px) {
+    #psSimulator { flex-direction: column; height: auto; }
+    #psPanoWrap { height: 52vh; }
+    #psChecklist { width: 100%; max-height: 320px; }
+}

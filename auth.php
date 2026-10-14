@@ -25,8 +25,36 @@ function pv_jsonOut(array $payload): void {
     exit;
 }
 
+// ---------- Kehadiran user (untuk statistik "active users" di dashboard) ----------
+// Baris di-refresh setiap ada aktivitas; dianggap aktif bila last_seen masih
+// dalam jendela idle timeout. Kegagalan tabel ini tidak boleh mengganggu auth.
+
+function pv_touchPresence(PDO $pdo): void {
+    if (!isset($_SESSION['user'])) return;
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS user_presence (username TEXT PRIMARY KEY, last_seen TEXT NOT NULL)");
+        $stmt = $pdo->prepare("INSERT INTO user_presence (username, last_seen)
+                               VALUES (:u, datetime('now','localtime'))
+                               ON CONFLICT(username) DO UPDATE SET last_seen = datetime('now','localtime')");
+        $stmt->execute([':u' => $_SESSION['user']]);
+    } catch (Exception $e) {
+        // presence bersifat best-effort, abaikan error
+    }
+}
+
+function pv_clearPresence(PDO $pdo): void {
+    if (!isset($_SESSION['user'])) return;
+    try {
+        $stmt = $pdo->prepare("DELETE FROM user_presence WHERE username = ?");
+        $stmt->execute([$_SESSION['user']]);
+    } catch (Exception $e) {
+        // sama, best-effort
+    }
+}
+
 /** Matikan sesi saat ini dan beri tahu alasannya ke halaman login */
 function pv_endSession(string $reason): void {
+    pv_clearPresence(getDBConnection());
     // Untuk 'concurrent', token di DB milik sesi yang baru — jangan dihapus
     if (isset($_SESSION['user']) && $reason !== 'concurrent') {
         $stmt = getDBConnection()->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
@@ -88,6 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action_type === 'session_activity') {
         if (isset($_SESSION['user'])) {
             $_SESSION['last_activity'] = time();
+            pv_touchPresence($pdo);
             pv_jsonOut(['ok' => true]);
         }
         pv_jsonOut(['ok' => false, 'reason' => 'nouser']);
@@ -187,6 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Proses Logout
 if (isset($_GET['logout'])) {
     if (isset($_SESSION['user'])) {
+        pv_clearPresence($pdo);
         $stmt = $pdo->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
         $stmt->execute([$_SESSION['user']]);
     }
@@ -211,5 +241,6 @@ if (isset($_SESSION['user'])) {
     }
     // Setiap navigasi halaman dihitung sebagai aktivitas
     $_SESSION['last_activity'] = time();
+    pv_touchPresence($pdo);
 }
 ?>

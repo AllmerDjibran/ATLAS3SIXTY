@@ -35,19 +35,13 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <?php include('partials/dataManagerPage.php'); ?>
 
         <!-- Reports -->
-        <div id="panelReports" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-            Reports
-        </div>
+        <?php include('partials/reportPage.php'); ?>
 
         <!-- Procedures -->
-        <div id="panelProcedures" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-            Procedures
-        </div>
+        <?php include('partials/procedurePage.php'); ?>
 
         <!-- Dashboard -->
-        <div id="panelDashboard" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>">
-            Dashboard
-        </div>
+        <?php include('partials/dashboardPage.php'); ?>
 
         <!-- User Management. bisa diakses oleh admin saja -->
         <?php include('partials/userManagementPage.php'); ?>
@@ -65,6 +59,9 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <script src="js/frontend/pi-historian.js"></script>
         <script src="js/frontend/tag-management.js"></script>
         <script src="js/frontend/data-manager.js"></script>
+        <script src="js/frontend/procedure-sim.js"></script>
+        <script src="js/frontend/reporting.js"></script>
+        <script src="js/frontend/dashboard.js"></script>
         <script src="js/frontend/user-management.js"></script>
         <script src="js/frontend/session-idle.js"></script>
     </body>

@@ -1,0 +1,199 @@
+<?php
+// ==========================================
+// DASHBOARD CONTROLLER (statistik agregat semua modul)
+// GET -> JSON: KPI (scenes/tags/obs/active users/docs), ring status & role,
+//      tags per scene, feed aktivitas
+// Akses: semua user approved; blok user hanya untuk admin
+// ==========================================
+require_once __DIR__ . '/databaseConnection.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+function dashRespond($payload, $code = 200) {
+    http_response_code($code);
+    echo json_encode($payload);
+    exit;
+}
+
+if (!isset($_SESSION['user']) || ($_SESSION['status'] ?? 'guest') !== 'approved') {
+    dashRespond(['status' => 'error', 'message' => 'Unauthorized.'], 403);
+}
+
+$isAdmin = ($_SESSION['role'] ?? '') === 'admin';
+
+try {
+    $pdo = getDBConnection();
+
+    $scalar = function ($sql, $args = []) use ($pdo) {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($args);
+        return (int) $stmt->fetchColumn();
+    };
+    // Daftar {name, value} dari query GROUP BY
+    $pairs = function ($sql, $args = []) use ($pdo) {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($args);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[] = ['name' => (string) $row['name'], 'value' => (int) $row['value']];
+        }
+        return $out;
+    };
+
+    $sceneName = "COALESCE(NULLIF(TRIM(s.title), ''), s.scene_id)";
+
+    // Tabel opsional: baru ada setelah fiturnya dipakai/diport
+    $tableExists = function ($name) use ($pdo) {
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?");
+        $stmt->execute([$name]);
+        return $stmt->fetchColumn() > 0;
+    };
+
+    // Jendela "aktif" = idle timeout (settings.idle_minutes, default 15)
+    $stmt = $pdo->query("SELECT value FROM settings WHERE key = 'idle_minutes'");
+    $idleMinutes = max(1, (int) ($stmt->fetchColumn() ?: 15));
+    $activeUsers = null;
+    if ($tableExists('user_presence')) {
+        $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence
+                                WHERE datetime(last_seen) >= datetime('now','localtime', ?)",
+                               ["-{$idleMinutes} minutes"]);
+    }
+    // Saved Documents = file di data/reports (dibuat modul Reports), kedalaman 2
+    $savedDocuments = 0;
+    $savedDocsFolders = [];
+    $rpBase = realpath(__DIR__ . '/data/reports');
+    if ($rpBase !== false) {
+        $skip = ['.', '..'];
+        $folderCounts = [];
+        foreach (array_diff(scandir($rpBase), $skip) as $entry) {
+            $p = $rpBase . DIRECTORY_SEPARATOR . $entry;
+            if (is_file($p)) {
+                $savedDocuments++;
+                $folderCounts['(root)'] = ($folderCounts['(root)'] ?? 0) + 1;
+            } elseif (is_dir($p)) {
+                $n = count(array_filter(array_diff(scandir($p), $skip),
+                    fn($f) => is_file($p . DIRECTORY_SEPARATOR . $f)));
+                if ($n > 0) {
+                    $savedDocuments += $n;
+                    $folderCounts[$entry] = $n;
+                }
+            }
+        }
+        arsort($folderCounts);
+        $savedDocsFolders = array_map(fn($k, $v) => ['name' => $k, 'value' => $v], array_keys($folderCounts), array_values($folderCounts));
+    }
+
+    // Statistik modul Procedures & Reports (tabel dibuat saat controller pertama dipakai)
+    $scenarios = $tableExists('procedures') ? $scalar("SELECT COUNT(*) FROM procedures") : null;
+    $simRuns = null;
+    $avgSimScore = null;
+    $passedRuns = null;
+    $simRunsPerScenario = [];
+    if ($tableExists('procedure_runs')) {
+        $simRuns = $scalar("SELECT COUNT(*) FROM procedure_runs");
+        $passedRuns = $scalar("SELECT COUNT(*) FROM procedure_runs WHERE passed = 1");
+        $stmt = $pdo->query("SELECT AVG(score) FROM procedure_runs");
+        $avg = $stmt->fetchColumn();
+        $avgSimScore = $avg === null ? null : round((float) $avg);
+        if ($tableExists('procedures')) {
+            $simRunsPerScenario = $pairs("SELECT COALESCE(NULLIF(TRIM(p.title), ''), p.id) AS name, COUNT(r.id) AS value
+                                         FROM procedures p LEFT JOIN procedure_runs r ON r.scenario_id = p.id
+                                         GROUP BY p.id HAVING value > 0 ORDER BY value DESC, name ASC");
+        }
+    }
+    $rpTemplates = $tableExists('rp_templates') ? $scalar("SELECT COUNT(*) FROM rp_templates") : null;
+    $rpSnippets = $tableExists('rp_snippets') ? $scalar("SELECT COUNT(*) FROM rp_snippets") : null;
+
+    $kpis = [
+        'scenes'         => $scalar("SELECT COUNT(*) FROM scenes"),
+        'scenesWithGps'  => $scalar("SELECT COUNT(*) FROM scenes WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+                                     AND NOT (latitude = 0 AND longitude = 0)"),
+        'areas'          => $scalar("SELECT COUNT(DISTINCT TRIM(area)) FROM scenes WHERE area IS NOT NULL AND TRIM(area) <> ''"),
+        'tags'           => $scalar("SELECT COUNT(*) FROM tags"),
+        'tagScenes'      => $scalar("SELECT COUNT(DISTINCT scene_id) FROM tags"),
+        'observations'   => $scalar("SELECT COUNT(*) FROM observations"),
+        'openObs'        => $scalar("SELECT COUNT(*) FROM observations WHERE status = 'Open'"),
+        'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND date(due_date) < date('now','localtime')"),
+        'activeUsers'    => $activeUsers,
+        'idleMinutes'    => $idleMinutes,
+        'savedDocuments' => $savedDocuments,
+        'scenarios'      => $scenarios,
+        'simRuns'        => $simRuns,
+        'avgSimScore'    => $avgSimScore,
+        'passedRuns'     => $passedRuns,
+        'rpTemplates'    => $rpTemplates,
+        'rpSnippets'     => $rpSnippets,
+        'users'          => $isAdmin ? $scalar("SELECT COUNT(*) FROM users") : null,
+        'pendingUsers'   => $isAdmin ? $scalar("SELECT COUNT(*) FROM users WHERE status = 'pending'") : null,
+    ];
+
+    $obsStatuses = ['Open', 'In Progress', 'Closed'];
+    $obsByStatusRaw = $pairs("SELECT status AS name, COUNT(*) AS value FROM observations GROUP BY status");
+    $obsByStatus = array_map(function ($st) use ($obsByStatusRaw) {
+        $hit = array_values(array_filter($obsByStatusRaw, fn ($r) => $r['name'] === $st));
+        return ['name' => $st, 'value' => $hit ? $hit[0]['value'] : 0];
+    }, $obsStatuses);
+
+    $stats = [
+        'kpis'          => $kpis,
+        'obsByStatus'   => $obsByStatus,
+        'simRunsPerScenario' => $simRunsPerScenario,
+        'savedDocsFolders' => $savedDocsFolders,
+        'tagsPerScene'  => $pairs("SELECT $sceneName AS name, COUNT(*) AS value
+                                   FROM tags t JOIN scenes s ON s.id = t.scene_id
+                                   GROUP BY t.scene_id ORDER BY value DESC, name ASC LIMIT 8"),
+        'usersByRole'   => $isAdmin ? $pairs("SELECT CASE
+                                            WHEN status = 'pending' THEN 'Pending'
+                                            WHEN role = 'admin' THEN 'Admin'
+                                            WHEN role = 'contributor' THEN 'Contributor'
+                                            ELSE 'Visitor' END AS name, COUNT(*) AS value
+                                   FROM users GROUP BY name ORDER BY value DESC") : [],
+        'activity'      => [],
+    ];
+
+    // ---- Feed aktivitas: gabung 3 sumber terbaru, urut desc, ambil 10 ----
+    $activityRows = [];
+    $stmt = $pdo->prepare("SELECT h.changed_at AS time,
+                                  'status' AS kind,
+                                  o.title || ' → ' || h.status AS text
+                           FROM observation_status_history h
+                           JOIN observations o ON o.observation_id = h.observation_id
+                           ORDER BY h.id DESC LIMIT 10");
+    $stmt->execute();
+    $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, 'Observation baru: ' || title AS text
+                           FROM observations ORDER BY id DESC LIMIT 10");
+    $stmt->execute();
+    $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'tag' AS kind, 'Tag baru: ' || label AS text
+                           FROM tags ORDER BY id DESC LIMIT 10");
+    $stmt->execute();
+    $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+    if ($tableExists('rp_report_log')) {
+        $stmt = $pdo->prepare("SELECT timestamp AS time, 'rp' AS kind,
+                                      CASE action WHEN 'email' THEN 'Email report: ' WHEN 'print' THEN 'Cetak report: '
+                                      ELSE 'Simpan report: ' END || report_title AS text
+                               FROM rp_report_log ORDER BY id DESC LIMIT 10");
+        $stmt->execute();
+        $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    usort($activityRows, fn ($a, $b) => (strtotime($b['time']) ?: 0) <=> (strtotime($a['time']) ?: 0));
+    $stats['activity'] = array_slice($activityRows, 0, 10);
+
+    dashRespond([
+        'status'       => 'success',
+        'canViewUsers' => $isAdmin,
+        'generatedAt'  => date('Y-m-d H:i:s'),
+        'stats'        => $stats,
+    ]);
+} catch (Exception $e) {
+    dashRespond(['status' => 'error', 'message' => 'Gagal menyusun statistik: ' . $e->getMessage()], 500);
+}

@@ -134,6 +134,60 @@ function getDBConnection() {
             webid TEXT NOT NULL
         )");
 
+        // Procedure simulator: skenario (steps/grading/timing/enrolled disimpan sebagai JSON)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS procedures (
+            id TEXT NOT NULL PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT,
+            steps TEXT NOT NULL,
+            grading TEXT,
+            timing TEXT,
+            enrolled TEXT,
+            created_by TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Procedure simulator: hasil run (stepResults disimpan sebagai JSON)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS procedure_runs (
+            id TEXT NOT NULL PRIMARY KEY,
+            scenario_id TEXT,
+            username TEXT,
+            start_time TEXT,
+            end_time TEXT,
+            step_results TEXT,
+            score INTEGER,
+            passed INTEGER,
+            timed_out INTEGER,
+            out_of_order INTEGER,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Reports: snippet / template / group disimpan per-baris sebagai JSON utuh
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rp_snippets (
+            id TEXT NOT NULL PRIMARY KEY,
+            data TEXT NOT NULL,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rp_templates (
+            id TEXT NOT NULL PRIMARY KEY,
+            data TEXT NOT NULL,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rp_groups (
+            id TEXT NOT NULL PRIMARY KEY,
+            data TEXT NOT NULL,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rp_report_log (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            action TEXT,
+            report_title TEXT,
+            recipients TEXT,
+            file_name TEXT,
+            user TEXT,
+            timestamp TEXT
+        )");
+
         // Pengaturan aplikasi (mis. idle timeout)
         $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
             key TEXT NOT NULL PRIMARY KEY,
