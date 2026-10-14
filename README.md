@@ -49,3 +49,8 @@ version 6.0.0
 - menambahkan tabel untuk management Tag, Nav links, dan observations 
 - menambahkan form untuk mengisi PI Historian (Belum di test)
 - menambahkan Auto Log-out untuk user yang idle
+
+version 7.0.0
+- menambahkan halaman Dashboard
+- menambahkan halaman Observations
+- menambahkan halaman Procedures
