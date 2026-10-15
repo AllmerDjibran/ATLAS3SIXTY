@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['reg_message'] = "<div class='alert error'>Semua kolom wajib diisi!</div>";
         }
         
-        header("Location: /");
+        header("Location: index.php");
         exit;
 
     // 2. PROSES LOGIN
@@ -199,7 +199,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 // Hapus pesan error login sebelumnya jika ada
                 unset($_SESSION['login_error']);
-                header("Location: /"); // atau ke halaman dashboard
+                header("Location: index.php?tab=dashboard");
+                exit;
             } else {
                 $_SESSION['login_error'] = "Username atau password salah!";
             }
@@ -208,7 +209,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // Redirect kembali ke halaman login/index untuk menampilkan pesan error lewat session
-        header("Location: /");
+        header("Location: index.php");
         exit();
     }
 }
@@ -222,7 +223,7 @@ if (isset($_GET['logout'])) {
     }
     $_SESSION = [];
     session_destroy();
-    header("Location: /");
+    header("Location: index.php");
     exit();
 }
 
@@ -236,7 +237,7 @@ if (isset($_SESSION['user'])) {
     $pv_state = pv_sessionState($pdo);
     if (!$pv_state['valid']) {
         pv_endSession($pv_state['reason'] ?? 'idle');
-        header('Location: /index.php?logout_reason=' . urlencode($pv_state['reason'] ?? 'idle'));
+        header('Location: index.php?logout_reason=' . urlencode($pv_state['reason'] ?? 'idle'));
         exit;
     }
     // Setiap navigasi halaman dihitung sebagai aktivitas

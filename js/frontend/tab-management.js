@@ -71,4 +71,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const btn = document.getElementById(`tab${key.replace(/\s+/g, '')}`);
         if (btn) btn.addEventListener('click', () => switchTab2(key));
     });
+
+    // Landing setelah login: index.php?tab=dashboard mengaktifkan tab Dashboard
+    const urlTab = (new URLSearchParams(location.search).get('tab') || '');
+    const landingKey = urlTab.charAt(0).toUpperCase() + urlTab.slice(1);
+    if (targetMap[landingKey] !== undefined) {
+        const btn = document.getElementById('tab' + landingKey);
+        // Ditunda agar listener lazy-load modul lain (dashboard.js) sudah terpasang
+        if (btn && !btn.classList.contains('hidden')) setTimeout(() => btn.click(), 0);
+    }
 });
