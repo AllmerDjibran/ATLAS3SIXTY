@@ -1,6 +1,24 @@
 <?php
 // Panggil koneksi database terpusat
 require_once __DIR__ . '/databaseConnection.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Menyimpan scene (termasuk upload panorama) hanya untuk admin/contributor.
+if (($_SESSION['status'] ?? 'guest') !== 'approved'
+    || !isset($_SESSION['user'])
+    || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(403);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Akses ditolak. Hanya admin dan contributor yang dapat menyimpan scene.'
+    ]);
+    exit;
+}
+
 $pdo = getDBConnection();
 
 try {
@@ -115,7 +133,7 @@ try {
                 ':id'           => $editId
             ]);
 
-            $message = 'Scene berhasil diperbarui!';
+            $message = 'Scene berhasil diperbarui.';
         } else {
             // Query INSERT untuk mode Tambah Baru
             $sql = "INSERT INTO scenes (scene_id, title, area, latitude, longitude, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
@@ -136,7 +154,7 @@ try {
                 ':capture_date' => (!empty($captureDate) ? $captureDate : null)
             ]);
 
-            $message = 'Scene berhasil disimpan!';
+            $message = 'Scene berhasil ditambahkan.';
         }
 
         // Berikan respon sukses berformat JSON

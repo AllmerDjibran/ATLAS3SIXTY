@@ -82,7 +82,7 @@ try {
             $payload = json_decode(file_get_contents('php://input'), true);
             $updates = $payload['updates'] ?? [];
             if (!is_array($updates) || !count($updates)) {
-                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan yang dikirim.']);
+                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.']);
             }
 
             $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
@@ -129,7 +129,7 @@ try {
                 $fresh = $stmt->fetchAll(PDO::FETCH_ASSOC);
             }
 
-            tagRespond(['status' => 'success', 'message' => "Tag Editor: $saved tag tersimpan.", 'saved' => $saved, 'data' => $fresh]);
+            tagRespond(['status' => 'success', 'message' => "Tag berhasil diperbarui ($saved baris).", 'saved' => $saved, 'data' => $fresh]);
         }
 
         // --- Create / Update tunggal ---
@@ -187,7 +187,7 @@ try {
                     tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).']);
                 }
             }
-            tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui!']);
+            tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui.']);
         } else {
             $cols = array_merge(['scene_id', 'label', 'pitch', 'yaw'], array_keys($fields));
             $placeholders = array_map(fn($c) => ":$c", $cols);
@@ -196,7 +196,7 @@ try {
 
             $stmt = $pdo->prepare('INSERT INTO tags (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')');
             $stmt->execute($params);
-            tagRespond(['status' => 'success', 'message' => 'Tag baru berhasil ditambahkan!', 'id' => $pdo->lastInsertId()]);
+            tagRespond(['status' => 'success', 'message' => 'Tag berhasil ditambahkan.', 'id' => $pdo->lastInsertId()]);
         }
     }
 
@@ -216,7 +216,7 @@ try {
         if ($stmt->rowCount() === 0) {
             tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).']);
         }
-        tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus!']);
+        tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus.']);
     }
 
     tagRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.']);

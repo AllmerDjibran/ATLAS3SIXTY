@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pickerMarker) {
             pickerMarker.setLatLng(e.latlng);
         } else {
-            pickerMarker = L.marker(e.latlng, { draggable: true }).addTo(pickerMap);
+            pickerMarker = L.marker(e.latlng, { draggable: true, icon: atlasMarkerIcon }).addTo(pickerMap);
             pickerMarker.on('dragend', function(event) {
                 const pos = event.target.getLatLng();
                 latInput.value = pos.lat.toFixed(6);
@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (pickerMarker) {
                 pickerMarker.setLatLng(newLatLng);
             } else {
-                pickerMarker = L.marker(newLatLng, { draggable: true }).addTo(pickerMap);
+                pickerMarker = L.marker(newLatLng, { draggable: true, icon: atlasMarkerIcon }).addTo(pickerMap);
                 pickerMarker.on('dragend', function(event) {
                     const pos = event.target.getLatLng();
                     latInput.value = pos.lat.toFixed(6);
@@ -81,7 +81,7 @@ function setMapLocation(lat, lng) {
             if (pickerMarker) {
                 pickerMarker.setLatLng(targetLatLng);
             } else {
-                pickerMarker = L.marker(targetLatLng, { draggable: true }).addTo(pickerMap);
+                pickerMarker = L.marker(targetLatLng, { draggable: true, icon: atlasMarkerIcon }).addTo(pickerMap);
                 pickerMarker.on('dragend', function(event) {
                     const pos = event.target.getLatLng();
                     const latInput = document.getElementById('latInput');

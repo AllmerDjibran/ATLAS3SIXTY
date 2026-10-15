@@ -52,8 +52,29 @@ function pv_clearPresence(PDO $pdo): void {
     }
 }
 
+/** Path cookie mengikuti folder aplikasi, agar cocok saat di-host di subfolder */
+function pv_cookiePath(): string {
+    $dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    return rtrim($dir, '/') ?: '/';
+}
+
+/**
+ * Alasan sesi berakhir dikirim lewat cookie sekali-pakai, bukan parameter URL,
+ * supaya alamat halaman selalu bersih (index.php tanpa ?...).
+ */
+function pv_flashLogoutReason(string $reason): void {
+    $value = in_array($reason, ['idle', 'concurrent'], true) ? $reason : '';
+    setcookie('pv_logout_reason', $value, [
+        'expires'  => $value === '' ? time() - 3600 : time() + 30,
+        'path'     => pv_cookiePath(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
 /** Matikan sesi saat ini dan beri tahu alasannya ke halaman login */
 function pv_endSession(string $reason): void {
+    pv_flashLogoutReason($reason);
     pv_clearPresence(getDBConnection());
     // Untuk 'concurrent', token di DB milik sesi yang baru — jangan dihapus
     if (isset($_SESSION['user']) && $reason !== 'concurrent') {
@@ -135,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('idle_minutes', :v)
                                ON CONFLICT(key) DO UPDATE SET value = :v");
         $stmt->execute([':v' => (string) $val]);
-        pv_jsonOut(['status' => 'success', 'message' => "Idle timeout diset {$val} menit.", 'idleMinutes' => $val]);
+        pv_jsonOut(['status' => 'success', 'message' => "Pengaturan idle berhasil diperbarui ({$val} menit).", 'idleMinutes' => $val]);
     }
 
     // 1. PROSES REGISTER
@@ -199,7 +220,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 // Hapus pesan error login sebelumnya jika ada
                 unset($_SESSION['login_error']);
-                header("Location: index.php?tab=dashboard");
+                header("Location: index.php");
                 exit;
             } else {
                 $_SESSION['login_error'] = "Username atau password salah!";
@@ -216,13 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Proses Logout
 if (isset($_GET['logout'])) {
-    if (isset($_SESSION['user'])) {
-        pv_clearPresence($pdo);
-        $stmt = $pdo->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
-        $stmt->execute([$_SESSION['user']]);
-    }
-    $_SESSION = [];
-    session_destroy();
+    pv_endSession('manual');
     header("Location: index.php");
     exit();
 }
@@ -237,7 +252,7 @@ if (isset($_SESSION['user'])) {
     $pv_state = pv_sessionState($pdo);
     if (!$pv_state['valid']) {
         pv_endSession($pv_state['reason'] ?? 'idle');
-        header('Location: index.php?logout_reason=' . urlencode($pv_state['reason'] ?? 'idle'));
+        header('Location: index.php');
         exit;
     }
     // Setiap navigasi halaman dihitung sebagai aktivitas

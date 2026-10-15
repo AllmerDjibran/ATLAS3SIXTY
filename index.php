@@ -5,6 +5,11 @@ include('auth.php');
 $isLoggedIn = checkUserLogin();
 $userRole = $_SESSION['role'] ?? 'guest';
 $userStatus = $_SESSION['status'] ?? 'guest';
+
+// Habiskan cookie alasan logout (sekali pakai) — nilainya masih bisa dibaca partial ini
+if (!empty($_COOKIE['pv_logout_reason'])) {
+    setcookie('pv_logout_reason', '', ['expires' => time() - 3600, 'path' => pv_cookiePath()]);
+}
 ?>
 
 <!DOCTYPE html>
@@ -46,10 +51,21 @@ $userStatus = $_SESSION['status'] ?? 'guest';
         <!-- User Management. bisa diakses oleh admin saja -->
         <?php include('partials/userManagementPage.php'); ?>
 
+        <!-- Lightbox media observation (overlay global: dipakai Viewer & Data Manager) -->
+        <div id="obsLightbox" class="hidden">
+            <button type="button" id="obsLightboxClose" title="Tutup">✕</button>
+            <img id="obsLightboxImg" class="hidden" alt="">
+            <video id="obsLightboxVideo" class="hidden" controls></video>
+        </div>
+
+        <!-- Layer responsive: harus paling akhir karena procedures.css & reports.css di-link di dalam partial -->
+        <link rel="stylesheet" href="css/responsive.css">
+
         <!-- script.js untuk frontend & AJAX search -->
         <script src="js/frontend/utils.js"></script>
         <script src="js/frontend/pannellum-viewer.js"></script>
         <script src="js/frontend/viewer-minimap.js"></script>
+        <script src="js/frontend/viewer-tag-search.js"></script>
         <script src="js/frontend/tab-management.js"></script>
         <script src="js/frontend/image-preview.js"></script>
         <script src="js/frontend/map-picker.js"></script>

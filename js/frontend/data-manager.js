@@ -69,7 +69,7 @@ const DM_OBS_COLS = [
     { key: 'title',  label: 'Judul',     type: 'text' },
     { key: 'pic',    label: 'PIC',       type: 'text' },
     { key: 'due_date', label: 'Due',     type: 'text' },
-    { key: 'photo',  label: 'Foto',      type: 'photo' },
+    { key: 'photo',  label: 'Foto/Video', type: 'photo' },
     { key: 'pitch',  label: 'Pitch °',   type: 'number' },
     { key: 'yaw',    label: 'Yaw °',     type: 'number' },
     { key: '_actions', label: 'Aksi',    type: 'actions' },
@@ -102,19 +102,6 @@ function dmDirty() { return DM_MODES[dmMode].dirty; }
 
 function dmMerged(item) {
     return Object.assign({}, item, dmDirty()[item.id] || {});
-}
-
-function dmToast(msg) {
-    let el = dmEl('dmToast');
-    if (!el) {
-        el = document.createElement('div');
-        el.id = 'dmToast';
-        el.className = 'te-toast';
-        document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.add('te-toast-show');
-    setTimeout(() => el.classList.remove('te-toast-show'), 3000);
 }
 
 function dmScenesSource() {
@@ -239,12 +226,28 @@ function dmCellOptions(kind) {
     return [];
 }
 
+// Tampilan sel untuk user yang boleh melihat tapi tidak boleh mengubah (visitor)
+function dmReadonlyText(col, data) {
+    const raw = data[col.key] ?? '';
+    if (raw === '' || raw === null) return '—';
+    if (col.type === 'select') {
+        const hit = dmCellOptions(col.opts).find(([value]) => String(value) === String(raw));
+        if (hit) return hit[1];
+    }
+    return String(raw);
+}
+
 function dmCell(col, item, data, tr) {
     const td = document.createElement('td');
+    if (col.label) td.dataset.label = col.label;   // label kolom untuk tampilan kartu di layar sempit
 
     if (col.type === 'scene') {
         td.className = 'te-cell-readonly';
         td.textContent = item.scene_title || item.scene_code || ('Scene #' + item.scene_id);
+
+    } else if (!dmCanEdit && col.type !== 'actions' && col.type !== 'photo') {
+        td.className = 'te-cell-readonly';
+        td.textContent = dmReadonlyText(col, data);
 
     } else if (col.type === 'actions') {
         td.className = 'te-cell-actions';
@@ -274,14 +277,14 @@ function dmCell(col, item, data, tr) {
 
     } else if (col.type === 'photo') {
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'te-btn-pin';
-        if (item.photo) {
-            btn.textContent = '📷';
-            btn.title = 'Buka foto';
-            btn.addEventListener('click', () => window.open(item.photo, '_blank', 'noopener'));
+        btn.type = 'button'; btn.className = 'te-btn-pin dm-media-btn';
+        if (Number(item.media_count) > 0 || item.media) {
+            btn.textContent = 'Media';
+            btn.title = 'Lihat foto & video';
+            btn.addEventListener('click', () => dmOpenMediaGallery(item));
         } else {
-            btn.textContent = '—';
-            btn.title = 'Tidak ada foto (atur lewat Edit)';
+            btn.textContent = '-';
+            btn.title = dmCanEdit ? 'Tidak ada media (atur lewat Edit)' : 'Tidak ada media';
             btn.disabled = true;
         }
         td.appendChild(btn);
@@ -326,6 +329,7 @@ function dmCell(col, item, data, tr) {
 }
 
 function dmStage(item, field, value, tr) {
+    if (!dmCanEdit) return;
     const dirty = dmDirty();
     if (!dirty[item.id]) dirty[item.id] = {};
     dirty[item.id][field] = value;
@@ -356,7 +360,7 @@ function dmView(item) {
     }
     const scene = dmSceneOf(item);
     if (!scene || typeof showSceneInViewer !== 'function') {
-        dmToast('Scene item ini tidak ditemukan.');
+        atlasToast.error('Scene item ini tidak ditemukan.');
         return;
     }
     dmEl('tabViewer')?.click();
@@ -378,7 +382,7 @@ function dmOpenEdit(item) {
 
 function dmRowPin(item) {
     const scene = dmSceneOf(item);
-    if (!scene) { dmToast('Data scene tidak ditemukan.'); return; }
+    if (!scene) { atlasToast.error('Data scene tidak ditemukan.'); return; }
     dmStartPick(
         scene,
         parseFloat(item.yaw) || scene.default_yaw,
@@ -395,7 +399,7 @@ function dmRowPin(item) {
 // Pindah ke viewer + crosshair picker; kembali ke Data Manager setelah konfirmasi/batal
 function dmStartPick(scene, startYaw, startPitch, instruction, onConfirm) {
     if (typeof startCustomPicker !== 'function') {
-        dmToast('Modul viewer belum siap.');
+        atlasToast.warning('Modul viewer belum siap. Buka tab Viewer terlebih dahulu.');
         return;
     }
     const back = () => {
@@ -408,9 +412,10 @@ function dmStartPick(scene, startYaw, startPitch, instruction, onConfirm) {
     }, back);
 }
 
-function dmDelete(item) {
+async function dmDelete(item) {
     const name = item.label || item.title || '(tanpa nama)';
-    if (!confirm('Hapus "' + name + '"?')) return;
+    const jenis = dmMode === 'nav' ? 'Nav link' : (dmMode === 'tag' ? 'Tag' : 'Observation');
+    if (!await atlasConfirm({ title: 'Konfirmasi hapus', message: jenis + ' "' + name + '" akan dihapus permanen.' })) return;
 
     let req;
     if (dmMode === 'obs') {
@@ -435,9 +440,9 @@ function dmDelete(item) {
                 dmRenderTable();
                 dmAfterMutation(item);
             }
-            dmToast(result.message || 'Gagal menghapus.');
+            atlasToast.respond(result, 'Gagal menghapus.');
         })
-        .catch(() => dmToast('✗ Gagal menghapus (masalah koneksi).'));
+        .catch(() => atlasToast.connectionError('menghapus data'));
 }
 
 // Segarkan viewer / daftar Config bila scene terdampak sedang tampil
@@ -462,7 +467,7 @@ async function dmSaveAll() {
     const dirty = dmDirty();
     const updates = Object.entries(dirty).map(([id, patch]) => Object.assign({ id: parseInt(id, 10) }, patch));
     if (!updates.length) {
-        dmToast('Tidak ada perubahan untuk disimpan.');
+        atlasToast.noChange();
         return;
     }
 
@@ -478,7 +483,7 @@ async function dmSaveAll() {
         });
         const result = await response.json();
         if (result.status !== 'success') {
-            dmToast('✗ ' + (result.message || 'Gagal menyimpan.'));
+            atlasToast.error(result.message || 'Gagal menyimpan.');
             return;
         }
 
@@ -496,18 +501,24 @@ async function dmSaveAll() {
 
         DM_MODES[dmMode].dirty = {};
         dmRenderTable();
-        dmToast('✓ ' + (result.message || 'Perubahan tersimpan.'));
+        atlasToast.success(result.message || 'Perubahan tersimpan.');
     } catch (err) {
         console.error('Gagal simpan massal:', err);
-        dmToast('✗ Gagal menyimpan (masalah koneksi).');
+        atlasToast.connectionError('menyimpan perubahan');
     }
 }
 
-function dmDiscard() {
-    if (!Object.keys(dmDirty()).length) return;
-    if (!confirm('Buang semua perubahan yang belum disimpan?')) return;
+async function dmDiscard() {
+    if (!Object.keys(dmDirty()).length) { atlasToast.noChange(); return; }
+    if (!await atlasConfirm({
+        title: 'Buang perubahan',
+        message: 'Buang semua perubahan yang belum disimpan?',
+        confirmText: 'Buang perubahan',
+        danger: false
+    })) return;
     DM_MODES[dmMode].dirty = {};
     dmRenderTable();
+    atlasToast.info('Perubahan yang belum disimpan dibuang.');
 }
 
 function dmExportCsv() {
@@ -556,7 +567,7 @@ function dmExportCsv() {
 // MODAL
 // ==========================================
 
-const dmModal = { form: null, key: null };   // key = id item yang diedit (null = tambah baru)
+const dmModal = { form: null, key: null, baseline: null, mediaSignature: '' };   // key = id item yang diedit (null = tambah baru)
 
 function dmShowModal(formEl) {
     document.querySelectorAll('.dm-modal').forEach(m => m.classList.add('hidden'));
@@ -565,19 +576,48 @@ function dmShowModal(formEl) {
     dmModal.form = formEl;
 }
 
+// Daftar id field yang benar-benar dibaca tiap modal Save. Beberapa field tag
+// memakai id yang sama dengan form tag Config (sengaja, agar pi-historian.js
+// tetap bekerja), jadi snapshot diambil lewat dmEl() — bukan lewat subtree
+// modal — supaya pembanding "ada perubahan" memakai elemen yang sama.
+const DM_FORM_FIELDS = {
+    nav: ['dmNavScene', 'dmNavTarget', 'dmNavLabel', 'dmNavSymbol', 'dmNavPitch', 'dmNavYaw', 'dmNavArrPitch', 'dmNavArrYaw'],
+    tag: ['dmTagScene', 'tagIcon', 'tagLabelInput', 'tagDescInput', 'tagLinkInput', 'tagPitchInput', 'tagYawInput',
+        'tagEquipId', 'tagManufacturer', 'tagModel', 'tagSpec', 'tagLocation', 'tagDatasheetUrl',
+        'tagPiTag', 'tagPiVarName', 'tagPiUnit'],
+    obs: ['dmObsScene', 'dmObsType', 'dmObsStatus', 'dmObsTitle', 'dmObsDesc', 'dmObsPic', 'dmObsDue', 'dmObsPitch', 'dmObsYaw']
+};
+
+function dmFieldSnapshot() {
+    const state = {};
+    (DM_FORM_FIELDS[dmMode] || []).forEach(id => {
+        const el = dmEl(id);
+        if (el) state[id] = el.value;
+    });
+    return state;
+}
+
+// Ambil snapshot nilai form SETELAH form terisi penuh. Dipakai aturan
+// "Tidak ada perubahan untuk disimpan" saat tombol Save ditekan.
+function dmCaptureBaseline() {
+    dmModal.baseline = dmFieldSnapshot();
+    dmModal.mediaSignature = dmMode === 'obs' ? dmObsMedia().signature() : '';
+}
+
+function dmNothingChanged() {
+    if (!dmModal.key) return false;
+    const base = dmModal.baseline || {};
+    const now = dmFieldSnapshot();
+    if (Object.keys(now).some(key => now[key] !== base[key])) return false;
+    if (dmMode === 'obs' && dmObsMedia().signature() !== dmModal.mediaSignature) return false;
+    return true;
+}
+
 function dmCloseModal() {
     dmEl('dmModalBackdrop')?.classList.add('hidden');
     document.querySelectorAll('.dm-modal').forEach(m => m.classList.add('hidden'));
     dmModal.form = null;
     dmModal.key = null;
-}
-
-function dmMsg(text, kind) {
-    const el = dmModal.form?.querySelector('[data-dmmsg]');
-    if (!el) return;
-    if (!text) { el.classList.add('hidden'); return; }
-    el.textContent = text;
-    el.className = 'formNote ' + (kind || '');
 }
 
 // ==========================================
@@ -588,8 +628,7 @@ function dmOpenNavForm(link) {
     if (!dmCanEdit) return;
     dmModal.key = link ? link.id : null;
     dmShowModal(dmEl('dmNavForm'));
-    dmMsg('');
-
+    
     dmEl('dmNavSymbol').innerHTML = DM_NAV_SYMBOLS.map(([v, l]) =>
         `<option value="${v}">${l}</option>`).join('');
 
@@ -609,6 +648,7 @@ function dmOpenNavForm(link) {
     dmEl('dmNavArrPitch').value = link ? (link.target_pitch ?? '') : '';
     dmEl('dmNavArrYaw').value = link ? (link.target_yaw ?? '') : '';
     dmEl('dmNavFormTitle').textContent = link ? 'Edit Nav Link' : 'Tambah Nav Link';
+    dmCaptureBaseline();
 
     if (!link && cur) {
         // Alur AssetVerse: langsung buka penempatan panah untuk link baru
@@ -624,7 +664,7 @@ function dmPopulateNavTargets() {
 
 function dmNavPin() {
     const scene = dmFindScene(dmEl('dmNavScene').value);
-    if (!scene) { dmMsg('Scene sumber tidak ditemukan.', 'error'); return; }
+    if (!scene) { atlasToast.error('Scene sumber tidak ditemukan.'); return; }
     const p = dmEl('dmNavPitch').value, y = dmEl('dmNavYaw').value;
     dmStartPick(scene,
         y !== '' ? y : scene.default_yaw,
@@ -638,9 +678,9 @@ function dmNavPin() {
 
 function dmNavPinArrival() {
     const targetId = dmEl('dmNavTarget').value;
-    if (!targetId) { dmMsg('Pilih Scene Tujuan terlebih dahulu.', 'error'); return; }
+    if (!targetId) { atlasToast.warning('Pilih Scene Tujuan terlebih dahulu.'); return; }
     const scene = dmFindScene(targetId);
-    if (!scene) { dmMsg('Data scene tujuan tidak ditemukan.', 'error'); return; }
+    if (!scene) { atlasToast.error('Data scene tujuan tidak ditemukan.'); return; }
     const p = dmEl('dmNavArrPitch').value, y = dmEl('dmNavArrYaw').value;
     dmStartPick(scene,
         y !== '' ? y : scene.default_yaw,
@@ -658,9 +698,11 @@ async function dmSaveNav() {
     const pitch = dmEl('dmNavPitch').value;
     const yaw = dmEl('dmNavYaw').value;
 
-    if (!sceneId) { dmMsg('Scene sumber belum dipilih.', 'error'); return; }
-    if (!targetId) { dmMsg('Pilih scene tujuan terlebih dahulu.', 'error'); return; }
-    if (pitch === '' || yaw === '') { dmMsg('Posisi panah belum ditentukan — klik 📍 Pin Posisi di Panorama.', 'error'); return; }
+    if (!sceneId) { atlasToast.warning('Scene sumber belum dipilih.'); return; }
+    if (!targetId) { atlasToast.warning('Pilih scene tujuan terlebih dahulu.'); return; }
+    if (pitch === '' || yaw === '') { atlasToast.warning('Posisi panah belum ditentukan — klik 📍 Pin Posisi di Panorama.'); return; }
+
+    if (dmNothingChanged()) { atlasToast.noChange(); return; }
 
     const fd = new FormData();
     if (dmModal.key) fd.append('nav_link_id', dmModal.key);
@@ -676,14 +718,14 @@ async function dmSaveNav() {
 
     try {
         const result = await (await fetch('navLinkController.php', { method: 'POST', body: fd })).json();
-        if (result.status !== 'success') { dmMsg(result.message || 'Gagal menyimpan.', 'error'); return; }
+        if (result.status !== 'success') { atlasToast.error(result.message || 'Gagal menyimpan.'); return; }
         dmCloseModal();
         await dmLoad('nav');
         dmAfterMutation({ scene_id: sceneId });
-        dmToast('✓ ' + result.message);
+        atlasToast.success(result.message);
     } catch (err) {
         console.error('Gagal menyimpan nav link:', err);
-        dmMsg('Masalah koneksi saat menyimpan nav link.', 'error');
+        atlasToast.connectionError('menyimpan nav link');
     }
 }
 
@@ -695,8 +737,7 @@ function dmOpenTagForm(tag) {
     if (!dmCanEdit) return;
     dmModal.key = tag ? tag.id : null;
     dmShowModal(dmEl('dmTagForm'));
-    dmMsg('');
-
+    
     const scenes = dmScenesSource();
     dmFillSelect(dmEl('dmTagScene'), '<option value="">Pilih scene...</option>', scenes, s => s.id, dmSceneOptionLabel);
     dmEl('dmTagScene').value = tag ? tag.scene_id : (dmScene || scenes[0]?.id || '');
@@ -724,13 +765,14 @@ function dmOpenTagForm(tag) {
     dmEl('dmTagFormTitle').textContent = tag ? 'Edit Tag' : 'Tambah Tag';
 
     if (typeof atlasUpdateTagFormPreview === 'function') atlasUpdateTagFormPreview();
+    dmCaptureBaseline();
 
     if (!tag) dmTagPin();
 }
 
 function dmTagPin() {
     const scene = dmFindScene(dmEl('dmTagScene').value);
-    if (!scene) { dmMsg('Scene tidak ditemukan.', 'error'); return; }
+    if (!scene) { atlasToast.error('Scene tidak ditemukan.'); return; }
     const p = dmEl('tagPitchInput').value, y = dmEl('tagYawInput').value;
     dmStartPick(scene,
         y !== '' ? y : scene.default_yaw,
@@ -748,9 +790,11 @@ async function dmSaveTag() {
     const pitch = dmEl('tagPitchInput').value;
     const yaw = dmEl('tagYawInput').value;
 
-    if (!sceneId) { dmMsg('Pilih scene terlebih dahulu.', 'error'); return; }
-    if (!label) { dmMsg('Label tag wajib diisi.', 'error'); return; }
-    if (pitch === '' || yaw === '') { dmMsg('Posisi tag belum ditentukan — klik 🎯 Atur dari Viewer.', 'error'); return; }
+    if (!sceneId) { atlasToast.warning('Pilih scene terlebih dahulu.'); return; }
+    if (!label) { atlasToast.warning('Label tag wajib diisi.'); return; }
+    if (pitch === '' || yaw === '') { atlasToast.warning('Posisi tag belum ditentukan — klik 🎯 Atur dari Viewer.'); return; }
+
+    if (dmNothingChanged()) { atlasToast.noChange(); return; }
 
     const fd = new FormData();
     if (dmModal.key) fd.append('tag_id', dmModal.key);
@@ -773,14 +817,14 @@ async function dmSaveTag() {
 
     try {
         const result = await (await fetch(TAG_API, { method: 'POST', body: fd })).json();
-        if (result.status !== 'success') { dmMsg(result.message || 'Gagal menyimpan.', 'error'); return; }
+        if (result.status !== 'success') { atlasToast.error(result.message || 'Gagal menyimpan.'); return; }
         dmCloseModal();
         await dmLoad('tag');
         dmAfterMutation({ scene_id: sceneId });
-        dmToast('✓ ' + result.message);
+        atlasToast.success(result.message);
     } catch (err) {
         console.error('Gagal menyimpan tag:', err);
-        dmMsg('Masalah koneksi saat menyimpan tag.', 'error');
+        atlasToast.connectionError('menyimpan tag');
     }
 }
 
@@ -788,34 +832,17 @@ async function dmSaveTag() {
 // MODAL OBSERVATION
 // ==========================================
 
-let dmObsPhotoUrl = null;
-
-function dmResetObsPhoto(existingPath) {
-    if (dmObsPhotoUrl) { URL.revokeObjectURL(dmObsPhotoUrl); dmObsPhotoUrl = null; }
-    const input = dmEl('dmObsPhoto');
-    if (input) input.value = '';
-    const img = dmEl('dmObsPhotoPreview');
-    const wrap = dmEl('dmObsPhotoPreviewWrap');
-    const removeWrap = dmEl('dmObsRemovePhotoWrap');
-    const removeCb = dmEl('dmObsRemovePhoto');
-    if (removeCb) removeCb.checked = false;
-    if (existingPath) {
-        if (img) img.src = existingPath;
-        if (wrap) wrap.classList.remove('hidden');
-        if (removeWrap) removeWrap.classList.remove('hidden');
-    } else {
-        if (img) img.src = '';
-        if (wrap) wrap.classList.add('hidden');
-        if (removeWrap) removeWrap.classList.add('hidden');
-    }
+let dmObsMediaWidget = null;
+function dmObsMedia() {
+    if (!dmObsMediaWidget) dmObsMediaWidget = obsCreateMediaWidget('dmObs');
+    return dmObsMediaWidget;
 }
 
-function dmOpenObsForm(o) {
+async function dmOpenObsForm(o) {
     if (!dmCanEdit) return;
     dmModal.key = o ? o.id : null;
     dmShowModal(dmEl('dmObsForm'));
-    dmMsg('');
-
+    
     dmFillSelect(dmEl('dmObsScene'), '<option value="">Pilih scene...</option>',
         dmScenesSource(), s => s.id, dmSceneOptionLabel);
     dmEl('dmObsScene').value = o ? o.scene_id : (dmScene || '');
@@ -839,14 +866,20 @@ function dmOpenObsForm(o) {
         : '';
     dmEl('dmObsFormTitle').textContent = o ? 'Edit Observation' : 'Observation Baru';
 
-    dmResetObsPhoto(o ? o.photo : null);
+    dmObsMedia().reset([]);
+    if (o) {
+        o.media = await dmFetchObsMedia(o);
+        if (dmModal.key !== o.id) return; // modal sudah berubah
+        dmObsMedia().reset(o.media);
+    }
+    dmCaptureBaseline();
 
     if (!o) dmObsPin();
 }
 
 function dmObsPin() {
     const scene = dmFindScene(dmEl('dmObsScene').value);
-    if (!scene) { dmMsg('Pilih scene terlebih dahulu.', 'error'); return; }
+    if (!scene) { atlasToast.warning('Pilih scene terlebih dahulu.'); return; }
     const p = dmEl('dmObsPitch').value, y = dmEl('dmObsYaw').value;
     dmStartPick(scene,
         y !== '' ? y : scene.default_yaw,
@@ -864,9 +897,11 @@ async function dmSaveObs() {
     const pitch = dmEl('dmObsPitch').value;
     const yaw = dmEl('dmObsYaw').value;
 
-    if (!sceneId) { dmMsg('Pilih scene terlebih dahulu.', 'error'); return; }
-    if (!title) { dmMsg('Judul wajib diisi.', 'error'); return; }
-    if (pitch === '' || yaw === '') { dmMsg('Tentukan posisi marker dengan tombol 🎯 Atur dari Viewer.', 'error'); return; }
+    if (!sceneId) { atlasToast.warning('Pilih scene terlebih dahulu.'); return; }
+    if (!title) { atlasToast.warning('Judul wajib diisi.'); return; }
+    if (pitch === '' || yaw === '') { atlasToast.warning('Tentukan posisi marker dengan tombol 🎯 Atur dari Viewer.'); return; }
+
+    if (dmNothingChanged()) { atlasToast.noChange(); return; }
 
     const fd = new FormData();
     fd.set('action', 'save');
@@ -880,11 +915,9 @@ async function dmSaveObs() {
     fd.set('due_date', dmEl('dmObsDue').value);
     fd.set('pitch', pitch);
     fd.set('yaw', yaw);
-    const photoInput = dmEl('dmObsPhoto');
-    if (photoInput && photoInput.files && photoInput.files[0]) fd.set('photo', photoInput.files[0]);
-    if (dmEl('dmObsRemovePhoto')?.checked) fd.set('remove_photo', '1');
 
     try {
+        await dmObsMedia().uploadAndApply(fd);
         const response = await fetch(OBS_API, { method: 'POST', body: fd });
         let result;
         try {
@@ -892,15 +925,67 @@ async function dmSaveObs() {
         } catch (e) {
             throw new Error('Respons server tidak valid.');
         }
-        if (result.status !== 'success') { dmMsg(result.message || 'Gagal menyimpan.', 'error'); return; }
+        if (result.status !== 'success') { atlasToast.error(result.message || 'Gagal menyimpan.'); return; }
         dmCloseModal();
         await dmLoad('obs');
         dmAfterMutation({ scene_id: sceneId });
-        dmToast('✓ ' + result.message);
+        atlasToast.success(result.message);
     } catch (err) {
         console.error('Gagal menyimpan observation:', err);
-        dmMsg(err.message || 'Masalah koneksi saat menyimpan.', 'error');
+        atlasToast.error(err.message || 'Gagal menyimpan.');
     }
+}
+
+// ==========================================
+// GALERI MEDIA OBSERVATION (pratinjau ala Google Drive)
+// ==========================================
+
+// Daftar media hanya ada di endpoint detail; hasil di-cache di item tabel
+// agar klik berikutnya instan (cache hilang saat tabel dimuat ulang).
+async function dmFetchObsMedia(item) {
+    if (Array.isArray(item.media)) return item.media;
+    try {
+        const res = await fetch(`${OBS_API}?id=${encodeURIComponent(item.id)}`);
+        const json = await res.json();
+        return json.status === 'success' && json.data ? (json.data.media || []) : [];
+    } catch (err) {
+        return [];
+    }
+}
+
+async function dmOpenMediaGallery(item) {
+    if (!item) return;
+    dmShowModal(dmEl('dmMediaGalleryModal'));
+    dmEl('dmMediaGalleryTitle').textContent = 'Media — ' + (item.title || 'Observation');
+    const grid = dmEl('dmMediaGalleryGrid');
+    const empty = dmEl('dmMediaGalleryEmpty');
+    grid.innerHTML = '';
+    grid.classList.add('hidden');
+    empty.classList.remove('hidden');
+    empty.textContent = 'Memuat media…';
+
+    const media = await dmFetchObsMedia(item);
+    item.media = media;
+    if (dmModal.form !== dmEl('dmMediaGalleryModal')) return; // modal sudah ditutup/berganti
+
+    if (!media.length) {
+        empty.textContent = 'Observation ini belum punya media.';
+        return;
+    }
+    empty.classList.add('hidden');
+    grid.classList.remove('hidden');
+    media.forEach(m => {
+        const tile = document.createElement('div');
+        tile.className = 'dm-media-tile';
+        const thumb = m.type === 'video'
+            ? `<div class="dm-media-thumb dm-media-thumb-video"><span class="dm-media-play">▶</span></div>`
+            : `<img class="dm-media-thumb" src="${escapeHtml(m.path)}" alt="" loading="lazy">`;
+        tile.innerHTML = thumb +
+            `<div class="dm-media-caption"><span class="dm-media-cap-icon">${m.type === 'video' ? '🎬' : '🖼️'}</span>` +
+            `<span class="dm-media-cap-name">${escapeHtml(m.name || m.path)}</span></div>`;
+        tile.addEventListener('click', () => openObsLightbox(m));
+        grid.appendChild(tile);
+    });
 }
 
 // ==========================================
@@ -966,7 +1051,7 @@ async function dmLoad(mode) {
         }
     } catch (err) {
         console.error('Gagal memuat data manager:', err);
-        dmToast('✗ Gagal memuat data: ' + err.message);
+        atlasToast.error('Gagal memuat data: ' + err.message);
     }
 }
 
@@ -1062,16 +1147,6 @@ document.addEventListener('DOMContentLoaded', () => {
     dmEl('dmNavScene')?.addEventListener('change', () => { dmPopulateNavTargets(); });
     dmEl('dmTagBtnPin')?.addEventListener('click', dmTagPin);
     dmEl('dmObsBtnPin')?.addEventListener('click', dmObsPin);
-    dmEl('dmObsPhoto')?.addEventListener('change', () => {
-        const file = dmEl('dmObsPhoto').files && dmEl('dmObsPhoto').files[0];
-        if (!file) return;
-        if (dmObsPhotoUrl) URL.revokeObjectURL(dmObsPhotoUrl);
-        dmObsPhotoUrl = URL.createObjectURL(file);
-        dmEl('dmObsPhotoPreview').src = dmObsPhotoUrl;
-        dmEl('dmObsPhotoPreviewWrap').classList.remove('hidden');
-        dmEl('dmObsRemovePhotoWrap').classList.add('hidden');
-        dmEl('dmObsRemovePhoto').checked = false;
-    });
 
     // Pengaturan PI Historian dalam modal (mode Tag)
     dmEl('dmBtnPiSettings')?.addEventListener('click', () => {

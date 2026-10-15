@@ -260,17 +260,24 @@ function piSettingsMarkup() {
         <div class="pi-settings-actions">
             <button type="button" class="obs-save pi-btn-save">💾 Simpan</button>
             <button type="button" class="btn-sm pi-btn-test">🔌 Uji Koneksi</button>
-            <span class="formNote hidden pi-msg"></span>
         </div>`;
 }
 
-function piSettingsMsg(text, kind, scope) {
-    const msg = (scope || document).querySelector('.pi-msg');
-    if (!msg) return;
-    if (!text) { msg.classList.add('hidden'); return; }
-    msg.textContent = text;
-    msg.className = 'formNote ' + (kind || '');
-    msg.classList.remove('hidden');
+// Nilai settings yang sedang tersimpan (baseline aturan "tidak ada perubahan").
+let piBaseline = null;
+
+// Baca nilai form pengaturan dari satu mount (semua mount sinkron setelah render)
+function piReadSettingsValues(mount) {
+    if (!mount) return null;
+    const get = (sel) => mount.querySelector(sel);
+    return {
+        baseUrl: get('.pi-base-url')?.value.trim() || '',
+        username: get('.pi-username')?.value.trim() || '',
+        // selama tidak diketik ulang, isinya tetap placeholder -> dianggap tidak berubah
+        password: get('.pi-password')?.value || '',
+        pollInterval: get('.pi-poll-interval')?.value || '60',
+        insecureTls: !!get('.pi-insecure-tls')?.checked
+    };
 }
 
 function piRenderSettings(data) {
@@ -287,6 +294,8 @@ function piRenderSettings(data) {
         mount.querySelector('.pi-poll-interval').value = data.pollInterval || 60;
         mount.querySelector('.pi-insecure-tls').checked = !!data.insecureTls;
     });
+    // Semua mount berisi nilai yang sama; ambil baseline dari mount pertama.
+    piBaseline = piReadSettingsValues(document.querySelector('.pi-settings-mount'));
 }
 
 async function piLoadSettings() {
@@ -302,38 +311,43 @@ async function piLoadSettings() {
 function piSaveSettings(e) {
     const mount = (e && e.target.closest) ? e.target.closest('.pi-settings-mount') : document.querySelector('.pi-settings-mount');
     if (!mount || !mount.querySelector('.pi-base-url')) return;
+
+    // Aturan "tidak ada perubahan": bandingkan dengan nilai hasil load terakhir
+    const current = piReadSettingsValues(mount);
+    if (piBaseline && current && JSON.stringify(current) === JSON.stringify(piBaseline)) {
+        atlasToast.noChange();
+        return;
+    }
+
     const formData = new FormData();
     formData.append('action', 'settings');
-    formData.append('base_url', mount.querySelector('.pi-base-url').value.trim());
-    formData.append('username', mount.querySelector('.pi-username').value.trim());
-    formData.append('password', mount.querySelector('.pi-password').value);
-    formData.append('poll_interval', mount.querySelector('.pi-poll-interval').value || 60);
-    if (mount.querySelector('.pi-insecure-tls').checked) formData.append('insecure_tls', '1');
+    formData.append('base_url', current.baseUrl);
+    formData.append('username', current.username);
+    formData.append('password', current.password);
+    formData.append('poll_interval', current.pollInterval);
+    if (current.insecureTls) formData.append('insecure_tls', '1');
 
     fetch('piController.php', { method: 'POST', body: formData })
         .then(r => r.json())
         .then(result => {
-            piSettingsMsg(result.message, result.status === 'success' ? 'success' : 'error', mount);
+            atlasToast.respond(result, 'Gagal menyimpan pengaturan PI.');
             if (result.status === 'success') {
                 window._atlasPiCache = {};
-                piLoadSettings(); // menyinkronkan semua mount
+                piLoadSettings(); // menyinkronkan semua mount + refresh baseline
             }
-            setTimeout(() => piSettingsMsg('', '', mount), 4000);
         })
-        .catch(() => piSettingsMsg('Gagal menyimpan pengaturan (masalah koneksi).', 'error', mount));
+        .catch(() => atlasToast.connectionError('menyimpan pengaturan PI'));
 }
 
-function piTestConnection(e) {
-    const mount = (e && e.target.closest) ? e.target.closest('.pi-settings-mount') : document;
+function piTestConnection() {
     document.querySelectorAll('.pi-btn-test').forEach(b => b.disabled = true);
-    piSettingsMsg('Menguji koneksi…', '', mount);
 
     fetch('piController.php?action=test')
         .then(r => r.json())
         .then(result => {
-            piSettingsMsg(result.message || result.status, result.status === 'success' ? 'success' : 'error', mount);
+            atlasToast.respond(result, 'Uji koneksi selesai.');
         })
-        .catch(() => piSettingsMsg('✗ Koneksi gagal (masalah jaringan/server).', 'error', mount))
+        .catch(() => atlasToast.error('Koneksi gagal (masalah jaringan/server).'))
         .finally(() => document.querySelectorAll('.pi-btn-test').forEach(b => b.disabled = false));
 }
 
@@ -376,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnRefreshPreview) {
         btnRefreshPreview.addEventListener('click', () => {
             const piTag = (document.getElementById('tagPiTag')?.value || '').trim();
-            if (!piTag) { alert('Isi PI Tag Path terlebih dahulu.'); return; }
+            if (!piTag) { atlasToast.warning('Isi PI Tag Path terlebih dahulu.'); return; }
             const el = document.getElementById('tagPiPreviewValue');
             if (el) el.textContent = 'memuat…';
             atlasRefreshSingleValue(piTag, cached => {

@@ -63,16 +63,25 @@ function rpList(PDO $pdo, $table) {
     return $out;
 }
 
+function rpEntityLabel($table) {
+    return ['rp_snippets' => 'Snippet', 'rp_templates' => 'Template', 'rp_groups' => 'Grup laporan'][$table] ?? 'Data laporan';
+}
+
 function rpUpsert(PDO $pdo, $table) {
     $payload = rpJsonBody()['payload'] ?? null;
     if (!is_array($payload) || !isset($payload['id']) || trim((string) $payload['id']) === '') {
         rpRespond(['status' => 'error', 'message' => 'Payload tanpa id.'], 400);
     }
     $id = (string) $payload['id'];
+    $check = $pdo->prepare("SELECT COUNT(*) FROM $table WHERE id = ?");
+    $check->execute([$id]);
+    $label = rpEntityLabel($table);
+    $message = $check->fetchColumn() ? "$label berhasil diperbarui." : "$label berhasil ditambahkan.";
+
     $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP");
     $stmt->execute([$id, json_encode($payload)]);
-    rpRespond(['status' => 'success', 'data' => ['id' => $id]]);
+    rpRespond(['status' => 'success', 'message' => $message, 'data' => ['id' => $id]]);
 }
 
 function rpDelete(PDO $pdo, $table) {
@@ -83,7 +92,10 @@ function rpDelete(PDO $pdo, $table) {
     }
     $stmt = $pdo->prepare("DELETE FROM $table WHERE id = ?");
     $stmt->execute([$id]);
-    rpRespond(['status' => 'success', 'data' => ['id' => $id]]);
+    if ($stmt->rowCount() === 0) {
+        rpRespond(['status' => 'error', 'message' => rpEntityLabel($table) . ' tidak ditemukan (mungkin sudah dihapus).'], 404);
+    }
+    rpRespond(['status' => 'success', 'message' => rpEntityLabel($table) . ' berhasil dihapus.', 'data' => ['id' => $id]]);
 }
 
 function rpSetting(PDO $pdo, $key, $default = '') {
@@ -212,7 +224,7 @@ function rpSendEmail(PDO $pdo) {
     if (!$sent) {
         rpRespond(['status' => 'error', 'message' => 'mail() gagal — cek konfigurasi SMTP server PHP']);
     }
-    rpRespond(['status' => 'success', 'data' => ['sent' => count($to)]]);
+    rpRespond(['status' => 'success', 'message' => 'Email berhasil dikirim ke ' . count($to) . ' penerima.', 'data' => ['sent' => count($to)]]);
 }
 
 function rpSaveEmailConfig(PDO $pdo) {
@@ -227,7 +239,7 @@ function rpSaveEmailConfig(PDO $pdo) {
     if ($pass !== '') {
         rpSetSetting($pdo, 'rp_smtp_password', $pass);
     }
-    rpRespond(['status' => 'success']);
+    rpRespond(['status' => 'success', 'message' => 'Konfigurasi email berhasil diperbarui.']);
 }
 
 function rpUploadDoc(PDO $pdo) {
@@ -262,7 +274,7 @@ function rpUploadDoc(PDO $pdo) {
     if (!move_uploaded_file($file['tmp_name'], $dir . DIRECTORY_SEPARATOR . $stored)) {
         rpRespond(['status' => 'error', 'message' => 'Gagal menyimpan file.'], 500);
     }
-    rpRespond(['status' => 'success', 'data' => ['name' => $stored, 'folder' => $folder]]);
+    rpRespond(['status' => 'success', 'message' => 'Dokumen "' . $name . '" berhasil diunggah.', 'data' => ['name' => $stored, 'folder' => $folder]]);
 }
 
 $pdo = getDBConnection();
@@ -344,7 +356,7 @@ try {
                 }
                 $entry = $body['entry'] ?? [];
                 rpInsertLog($pdo, $entry['action'] ?? '', $entry['reportTitle'] ?? '', $entry['recipients'] ?? '', $entry['fileName'] ?? '');
-                rpRespond(['status' => 'success']);
+                rpRespond(['status' => 'success', 'message' => 'Log laporan tersimpan.']);
             case 'delete_doc':
                 if (!rpIsAdmin()) {
                     rpRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat menghapus dokumen.'], 403);
@@ -353,7 +365,7 @@ try {
                 if (!$real || !unlink($real)) {
                     rpRespond(['status' => 'error', 'message' => 'Dokumen tidak ditemukan.'], 404);
                 }
-                rpRespond(['status' => 'success']);
+                rpRespond(['status' => 'success', 'message' => 'Dokumen berhasil dihapus.']);
             case 'save_email_config':
                 if (!rpIsAdmin()) {
                     rpRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat menyimpan konfigurasi email.'], 403);

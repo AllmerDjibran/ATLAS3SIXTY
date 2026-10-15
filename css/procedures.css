@@ -36,14 +36,19 @@
     padding: 10px 16px; background: var(--surface);
     border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
 }
-#psToolbarLeft  { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+#psToolbarLeft  { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; flex: 1; min-width: 0; }
 #psToolbarRight { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 #psTitle { font-size: 1rem; font-weight: 700; color: var(--brand-deep); white-space: nowrap; }
 
-#psTabs { display: flex; gap: 4px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; }
+#psTabs {
+    display: flex; gap: 4px; max-width: 100%; overflow-x: auto;
+    background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px;
+    scrollbar-width: none;
+}
+#psTabs::-webkit-scrollbar { display: none; }
 .ps-tab-btn {
     border: none; background: transparent; color: var(--ink-soft);
-    font-size: .84rem; font-weight: 600; padding: 5px 14px; border-radius: var(--radius-sm);
+    font-size: .84rem; font-weight: 600; padding: 7px 14px; border-radius: var(--radius-sm);
     cursor: pointer; transition: background .15s, color .15s; white-space: nowrap;
 }
 .ps-tab-btn:hover { background: var(--brand-tint); color: var(--brand-deep); }

@@ -80,63 +80,56 @@ if (count($users) > 0) {
         $currentRole = $user['role'] ?? 'user';
         
         $htmlRows .= "<tr data-userid='{$userId}'>";
-        $htmlRows .= "<td>" . $no++ . "</td>";
-        
+        $htmlRows .= "<td data-label='No' class='acct-no'>" . $no++ . "</td>";
+
         // Kolom Username
-        $htmlRows .= "<td>";
-        $htmlRows .= "<input type='text' id='input-username-{$userId}' value='{$usernameVal}' style='width: 110px; padding: 2px;' required>";
+        $htmlRows .= "<td data-label='Username'>";
+        $htmlRows .= "<input type='text' class='acct-input' id='input-username-{$userId}' value='{$usernameVal}' required>";
         $htmlRows .= "</td>";
 
         // Kolom Status (Dropdown)
-        $htmlRows .= "<td>";
-        $htmlRows .= "<select id='input-status-{$userId}' style='padding: 3px;'>";
+        $htmlRows .= "<td data-label='Status'>";
+        $htmlRows .= "<select class='acct-select' id='input-status-{$userId}'>";
         $htmlRows .= "<option value='pending' " . ($currentStatus == 'pending' ? 'selected' : '') . ">Pending</option>";
         $htmlRows .= "<option value='approved' " . ($currentStatus == 'approved' ? 'selected' : '') . ">Approved</option>";
         $htmlRows .= "<option value='rejected' " . ($currentStatus == 'rejected' ? 'selected' : '') . ">Rejected</option>";
         $htmlRows .= "</select>";
         $htmlRows .= "</td>";
-        
+
         // Kolom Role (Dropdown)
-        $htmlRows .= "<td>";
-        $htmlRows .= "<select id='input-role-{$userId}' style='padding: 3px;'>";
+        $htmlRows .= "<td data-label='Role'>";
+        $htmlRows .= "<select class='acct-select' id='input-role-{$userId}'>";
         $htmlRows .= "<option value='admin' " . ($currentRole == 'admin' ? 'selected' : '') . ">Admin</option>";
         $htmlRows .= "<option value='contributor' " . ($currentRole == 'contributor' ? 'selected' : '') . ">Contributor</option>";
         $htmlRows .= "<option value='visitor' " . ($currentRole == 'visitor' ? 'selected' : '') . ">Visitor</option>";
         $htmlRows .= "</select>";
         $htmlRows .= "</td>";
 
-        $htmlRows .= "<td>" . htmlspecialchars($user['created_at'] ?? '') . "</td>";
-        $htmlRows .= "<td>" . htmlspecialchars($user['updated_at'] ?? '') . "</td>";
+        $htmlRows .= "<td data-label='Dibuat' class='acct-date'>" . htmlspecialchars($user['created_at'] ?? '') . "</td>";
+        $htmlRows .= "<td data-label='Diubah' class='acct-date'>" . htmlspecialchars($user['updated_at'] ?? '') . "</td>";
 
         // Kolom Aksi (Tombol Simpan, Reset Pass, Hapus menggunakan class pemicu JS)
-        $htmlRows .= "<td>";
-        
-        // Tombol Simpan Update
-        $htmlRows .= "<button type='button' class='btnUpdateUser' data-id='{$userId}' style='background:#007bff; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Simpan</button>";
-
-        // Tombol Reset Password
-        $htmlRows .= "<button type='button' class='btnResetPass' data-id='{$userId}' data-username='{$usernameVal}' style='background:#ffc107; color:black; border:none; padding:4px 8px; border-radius:3px; cursor:pointer; margin-right:4px;'>Reset Pass</button>";
-
-        // Tombol Hapus Akun
-        $htmlRows .= "<button type='button' class='btnDeleteUser' data-id='{$userId}' style='background:#dc3545; color:white; border:none; padding:4px 8px; border-radius:3px; cursor:pointer;'>Hapus</button>";
-
+        $htmlRows .= "<td data-label='Aksi' class='acct-actions'>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-save btnUpdateUser' data-id='{$userId}'>Simpan</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-reset btnResetPass' data-id='{$userId}' data-username='{$usernameVal}'>Reset Pass</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-del btnDeleteUser' data-id='{$userId}'>Hapus</button>";
         $htmlRows .= "</td>";
         $htmlRows .= "</tr>";
     }
 } else {
-    $htmlRows = "<tr><td colspan='7' style='text-align: center;'>Tidak ada data ditemukan.</td></tr>";
+    $htmlRows = "<tr><td colspan='7' class='acct-empty'>Tidak ada data ditemukan.</td></tr>";
 }
 
 // 4. Render Navigasi Paginasi
 if ($totalPages > 1) {
-    $htmlPagination .= "<p>Halaman {$page} dari {$totalPages}</p><div>";
+    $htmlPagination .= "<p class='page-info'>Halaman {$page} dari {$totalPages}</p><div class='page-btns'>";
     if ($page > 1) {
         $prev = $page - 1;
         $htmlPagination .= "<a href='#' onclick='fetchData($prev, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;'>« Sebelumnya</a> ";
     }
     for ($i = 1; $i <= $totalPages; $i++) {
-        $activeStyle = ($i == $page) ? 'font-weight: bold; text-decoration: underline;' : '';
-        $htmlPagination .= "<a href='#' onclick='fetchData($i, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;' style='margin: 0 5px; $activeStyle'>$i</a>";
+        $activeClass = ($i == $page) ? ' class="active"' : '';
+        $htmlPagination .= "<a href='#' onclick='fetchData($i, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;'{$activeClass}>$i</a>";
     }
     if ($page < $totalPages) {
         $next = $page + 1;
@@ -144,7 +137,7 @@ if ($totalPages > 1) {
     }
     $htmlPagination .= "</div>";
 } else {
-    $htmlPagination .= "<p>Halaman 1 dari 1</p>";
+    $htmlPagination .= "<p class='page-info'>Halaman 1 dari 1</p>";
 }
 
 // Bersihkan semua output buffer sebelumnya agar bersih dari spasi/error/tag HTML liar

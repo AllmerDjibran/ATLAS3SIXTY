@@ -24,6 +24,7 @@ function getAtlasTag(key) {
 let currentSceneTags = [];     // Tag milik scene yang sedang diedit di Config
 let activeTagHotspotIds = [];  // ID hotspot tag yang aktif di viewer
 let editingTagId = null;       // null = mode tambah
+let tagFormBaseline = null;    // snapshot nilai form saat mode edit (aturan "tidak ada perubahan")
 
 function tagsEl(id) { return document.getElementById(id); }
 
@@ -330,7 +331,7 @@ function openTagForm(existingTag) {
     populateTagIconOptions();
     const configSceneId = getConfigSceneId();
     if (!configSceneId) {
-        alert('Simpan scene ini terlebih dahulu sebelum menambahkan tag.');
+        atlasToast.warning('Simpan scene ini terlebih dahulu sebelum menambahkan tag.');
         return;
     }
 
@@ -353,8 +354,11 @@ function openTagForm(existingTag) {
         tagsEl('tagPiTag').value = existingTag.pi_tag || '';
         tagsEl('tagPiVarName').value = existingTag.pi_var_name || '';
         tagsEl('tagPiUnit').value = existingTag.pi_unit || '';
+        // Snapshot SETELAH form terisi penuh; dibandingkan saat Save (atlasIsDirty).
+        tagFormBaseline = atlasSnapshot(formWrap);
     } else {
         editingTagId = null;
+        tagFormBaseline = null;
         tagsEl('tagFormTitle').textContent = 'Tambah Tag';
         tagsEl('tagIcon').value = '📌';
         ['tagLabelInput', 'tagDescInput', 'tagLinkInput', 'tagPitchInput', 'tagYawInput',
@@ -378,6 +382,7 @@ function closeTagForm() {
 
     const wasEditing = editingTagId !== null;
     editingTagId = null;
+    tagFormBaseline = null;
     if (wasEditing) renderTagsList();
 }
 
@@ -385,7 +390,7 @@ function closeTagForm() {
 function pickTagPosition() {
     const scene = getEditedScene();
     if (!scene) {
-        alert('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
+        atlasToast.error('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
         return;
     }
 
@@ -421,15 +426,21 @@ async function saveTag() {
     const yaw = tagsEl('tagYawInput').value;
 
     if (!sceneId) {
-        alert('Scene ini belum tersimpan.');
+        atlasToast.warning('Scene ini belum tersimpan.');
         return;
     }
     if (!label) {
-        alert('Label tag wajib diisi.');
+        atlasToast.warning('Label tag wajib diisi.');
         return;
     }
     if (pitch === '' || yaw === '') {
-        alert('Posisi tag belum ditentukan. Klik "🎯 Atur dari Viewer" lalu arahkan crosshair ke posisi tag.');
+        atlasToast.warning('Posisi tag belum ditentukan. Klik "🎯 Atur dari Viewer" lalu arahkan crosshair ke posisi tag.');
+        return;
+    }
+
+    // Mode edit: tolak save tanpa perubahan (tanpa fetch). Mode tambah baru tidak kena guard ini.
+    if (editingTagId && !atlasIsDirty(tagsEl('tagFormWrap'), tagFormBaseline)) {
+        atlasToast.noChange();
         return;
     }
 
@@ -456,7 +467,7 @@ async function saveTag() {
     try {
         const response = await fetch(TAG_API, { method: 'POST', body: formData });
         const result = await response.json();
-        alert(result.message);
+        atlasToast.respond(result, 'Gagal menyimpan tag.');
 
         if (result.status === 'success') {
             closeTagForm();
@@ -464,12 +475,12 @@ async function saveTag() {
         }
     } catch (error) {
         console.error('Gagal menyimpan tag:', error);
-        alert('Terjadi kesalahan koneksi saat menyimpan tag.');
+        atlasToast.connectionError('menyimpan tag');
     }
 }
 
-function deleteTag(id) {
-    if (!confirm('Hapus tag ini?')) return;
+async function deleteTag(id) {
+    if (!await atlasConfirm({ message: 'Hapus tag ini?' })) return;
 
     fetch(TAG_API, {
         method: 'DELETE',
@@ -478,7 +489,7 @@ function deleteTag(id) {
     })
         .then(response => response.json())
         .then(result => {
-            alert(result.message);
+            atlasToast.respond(result, 'Gagal menghapus tag.');
             if (result.status === 'success') {
                 if (String(editingTagId) === String(id)) closeTagForm();
                 refreshTags(getConfigSceneId());
@@ -486,7 +497,7 @@ function deleteTag(id) {
         })
         .catch(error => {
             console.error('Gagal menghapus tag:', error);
-            alert('Terjadi kesalahan koneksi saat menghapus tag.');
+            atlasToast.connectionError('menghapus tag');
         });
 }
 

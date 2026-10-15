@@ -227,7 +227,7 @@ function teUpdateUnsavedBanner() {
 async function teSaveAll() {
     const updates = Object.entries(teDirty).map(([id, patch]) => ({ id: parseInt(id, 10), ...patch }));
     if (!updates.length) {
-        teToast('Tidak ada perubahan untuk disimpan.');
+        atlasToast.noChange();
         return;
     }
 
@@ -240,7 +240,7 @@ async function teSaveAll() {
         const result = await response.json();
 
         if (result.status !== 'success') {
-            teToast('✗ ' + (result.message || 'Gagal menyimpan.'));
+            atlasToast.error(result.message || 'Gagal menyimpan.');
             return;
         }
 
@@ -257,15 +257,15 @@ async function teSaveAll() {
 
         teDirty = {};
         teRenderTable();
-        teToast('✓ ' + (result.message || 'Tag tersimpan.'));
+        atlasToast.success(result.message || 'Tag tersimpan.');
     } catch (err) {
         console.error('Gagal simpan massal tag:', err);
-        teToast('✗ Gagal menyimpan (masalah koneksi).');
+        atlasToast.connectionError('menyimpan tag');
     }
 }
 
-function teDeleteTag(tag) {
-    if (!confirm('Hapus tag "' + (tag.label || '') + '"?')) return;
+async function teDeleteTag(tag) {
+    if (!await atlasConfirm({ message: 'Hapus tag "' + (tag.label || '') + '"?' })) return;
 
     fetch(TAG_API, {
         method: 'DELETE',
@@ -274,25 +274,32 @@ function teDeleteTag(tag) {
     })
         .then(r => r.json())
         .then(result => {
+            atlasToast.respond(result, 'Gagal menghapus tag.');
             if (result.status === 'success') {
                 teTags = teTags.filter(t => String(t.id) !== String(tag.id));
                 delete teDirty[tag.id];
                 teRenderTable();
                 if (typeof refreshTags === 'function') refreshTags(tag.scene_id);
             }
-            teToast(result.message);
         })
-        .catch(() => teToast('✗ Gagal menghapus tag (masalah koneksi).'));
+        .catch(() => atlasToast.connectionError('menghapus tag'));
 }
 
 // Re-pin: buka crosshair picker pada scene milik tag, hasil masuk ke dirty cells
-function teRepinTag(tag) {
-    if (Object.keys(teDirty).length &&
-        !confirm('Ada perubahan belum disimpan. Lanjut re-pin (perubahan tetap tersimpan di tabel)?')) return;
+async function teRepinTag(tag) {
+    if (Object.keys(teDirty).length) {
+        const lanjut = await atlasConfirm({
+            message: 'Ada perubahan belum disimpan. Lanjut re-pin (perubahan tetap tersimpan di tabel)?',
+            title: 'Konfirmasi',
+            confirmText: 'Ya, lanjutkan',
+            danger: false
+        });
+        if (!lanjut) return;
+    }
 
     const scene = (typeof findSceneById === 'function') ? findSceneById(tag.scene_id) : null;
     if (!scene) {
-        alert('Data scene tag ini tidak ditemukan.');
+        atlasToast.error('Data scene tag ini tidak ditemukan.');
         return;
     }
 
@@ -347,23 +354,6 @@ function teExportCsv() {
     a.download = `atlas_tags_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-}
-
-// ==========================================
-// TOAST
-// ==========================================
-
-function teToast(msg) {
-    let el = teEl('teToast');
-    if (!el) {
-        el = document.createElement('div');
-        el.id = 'teToast';
-        el.className = 'te-toast';
-        document.body.appendChild(el);
-    }
-    el.textContent = msg;
-    el.classList.add('te-toast-show');
-    setTimeout(() => el.classList.remove('te-toast-show'), 3000);
 }
 
 // ==========================================

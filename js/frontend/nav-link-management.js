@@ -8,6 +8,7 @@
 let currentNavLinks = [];      // Nav link milik scene yang sedang tampil di viewer
 let activeHotspotIds = [];     // ID hotspot yang sedang aktif di pannellum viewer
 let editingNavLinkId = null;   // null = mode tambah, terisi = mode edit
+let navLinkFormBaseline = null; // snapshot nilai form saat mode edit (aturan "tidak ada perubahan")
 let viewerSceneId = null;      // Scene yang hotspot-nya sedang dirender di viewer (bisa beda dari scene yang diedit di Config)
 let pickingHotspotMode = false;
 let pickingArrivalMode = false;
@@ -27,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnAddNavLink.addEventListener('click', () => {
             const currentSceneId = document.getElementById('formEditId')?.value;
             if (!currentSceneId) {
-                alert('Simpan scene ini terlebih dahulu sebelum menambahkan nav link.');
+                atlasToast.warning('Simpan scene ini terlebih dahulu sebelum menambahkan nav link.');
                 return;
             }
             openNavLinkForm(null);
@@ -49,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnSaveHotspotPicker.addEventListener('click', (e) => {
             e.preventDefault();
             if (!viewer || typeof viewer.getPitch !== 'function') {
-                alert('Viewer belum siap.');
+                atlasToast.warning('Viewer belum siap.');
                 return;
             }
 
@@ -362,8 +363,8 @@ function startEditNavLink(id) {
     if (link) openNavLinkForm(link);
 }
 
-function deleteNavLink(id) {
-    if (!confirm('Hapus nav link ini?')) return;
+async function deleteNavLink(id) {
+    if (!await atlasConfirm({ message: 'Hapus nav link ini?' })) return;
 
     fetch('navLinkController.php', {
         method: 'DELETE',
@@ -372,14 +373,14 @@ function deleteNavLink(id) {
     })
         .then(response => response.json())
         .then(result => {
-            alert(result.message);
+            atlasToast.respond(result, 'Gagal menghapus nav link.');
             if (result.status === 'success') {
                 refreshNavLinks(getConfigSceneId());
             }
         })
         .catch(error => {
             console.error('Gagal menghapus nav link:', error);
-            alert('Terjadi kesalahan koneksi saat menghapus nav link.');
+            atlasToast.connectionError('menghapus nav link');
         });
 }
 
@@ -404,8 +405,11 @@ function openNavLinkForm(existingLink) {
         document.getElementById('navLinkYawInput').value = existingLink.yaw ?? 0;
         document.getElementById('navLinkTargetPitch').value = existingLink.target_pitch ?? '';
         document.getElementById('navLinkTargetYaw').value = existingLink.target_yaw ?? '';
+        // Snapshot SETELAH form terisi penuh; dibandingkan saat Save (atlasIsDirty).
+        navLinkFormBaseline = atlasSnapshot(formWrap);
     } else {
         editingNavLinkId = null;
+        navLinkFormBaseline = null;
         document.getElementById('navLinkFormTitle').textContent = 'Tambah Nav Link';
         document.getElementById('navLinkTargetScene').value = '';
         document.getElementById('navLinkLabel').value = '';
@@ -427,6 +431,7 @@ function closeNavLinkForm() {
 
     const wasEditing = editingNavLinkId !== null;
     editingNavLinkId = null;
+    navLinkFormBaseline = null;
     if (wasEditing) renderNavLinksList(); // hapus penanda baris yang sedang diedit
 }
 
@@ -457,11 +462,18 @@ async function saveNavLink() {
     const targetSceneId = document.getElementById('navLinkTargetScene').value;
 
     if (!currentSceneId) {
-        alert('Scene ini belum tersimpan.');
+        atlasToast.warning('Scene ini belum tersimpan.');
         return;
     }
     if (!targetSceneId) {
-        alert('Pilih scene tujuan terlebih dahulu.');
+        atlasToast.warning('Pilih scene tujuan terlebih dahulu.');
+        return;
+    }
+
+    // Mode edit: tolak save tanpa perubahan (tanpa fetch). Mode tambah baru tidak kena guard ini.
+    const formWrap = document.getElementById('navLinkFormWrap');
+    if (editingNavLinkId && formWrap && !atlasIsDirty(formWrap, navLinkFormBaseline)) {
+        atlasToast.noChange();
         return;
     }
 
@@ -482,7 +494,7 @@ async function saveNavLink() {
     try {
         const response = await fetch('navLinkController.php', { method: 'POST', body: formData });
         const result = await response.json();
-        alert(result.message);
+        atlasToast.respond(result, 'Gagal menyimpan nav link.');
 
         if (result.status === 'success') {
             closeNavLinkForm();
@@ -490,7 +502,7 @@ async function saveNavLink() {
         }
     } catch (error) {
         console.error('Gagal menyimpan nav link:', error);
-        alert('Terjadi kesalahan koneksi saat menyimpan nav link.');
+        atlasToast.connectionError('menyimpan nav link');
     }
 }
 
@@ -535,11 +547,11 @@ function showSceneInViewer(scene, yaw, pitch) {
 function openPickerOverlay(mode, scene, startYaw, startPitch, instruction) {
     const overlay = document.getElementById('hotspotPickerOverlay');
     if (!overlay) {
-        alert('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
+        atlasToast.error('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
         return;
     }
     if (typeof loadPannellumViewer !== 'function') {
-        alert('Viewer belum tersedia.');
+        atlasToast.error('Viewer belum tersedia.');
         return;
     }
 
@@ -573,7 +585,7 @@ function openPickerOverlay(mode, scene, startYaw, startPitch, instruction) {
 // Pemanggil bertanggung jawab pindah tab lagi setelahnya.
 function startCustomPicker(scene, startYaw, startPitch, instruction, onConfirm, onCancel) {
     if (!document.getElementById('hotspotPickerOverlay')) {
-        alert('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
+        atlasToast.error('Elemen overlay "hotspotPickerOverlay" belum ditambahkan ke HTML!');
         return;
     }
     openPickerOverlay('custom', scene, startYaw, startPitch, instruction);
@@ -596,7 +608,7 @@ function closeCustomPickerOverlay() {
 function enableHotspotPickingMode() {
     const scene = getEditedScene();
     if (!scene) {
-        alert('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
+        atlasToast.error('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
         return;
     }
 
@@ -623,14 +635,14 @@ function enableArrivalPickingMode() {
     const targetId = targetSelect ? targetSelect.value : '';
 
     if (!targetId) {
-        alert('Silakan pilih Scene Tujuan terlebih dahulu sebelum mengatur arah pandang kedatangan.');
+        atlasToast.warning('Silakan pilih Scene Tujuan terlebih dahulu sebelum mengatur arah pandang kedatangan.');
         if (targetSelect) targetSelect.focus();
         return;
     }
 
     const targetScene = findSceneById(targetId);
     if (!targetScene) {
-        alert('Data scene tujuan tidak ditemukan.');
+        atlasToast.error('Data scene tujuan tidak ditemukan.');
         return;
     }
 
@@ -757,6 +769,6 @@ if (btnResetArrivalPosition) {
         e.preventDefault();
         document.getElementById('navLinkTargetPitch').value = '';
         document.getElementById('navLinkTargetYaw').value = '';
-        alert('Yaw & Pitch kedatangan dikosongkan (menggunakan default scene tujuan).');
+        atlasToast.info('Yaw & Pitch kedatangan dikosongkan (menggunakan default scene tujuan).');
     });
 }

@@ -2,7 +2,7 @@
 // PROCEDURE SIMULATOR — port AssetVerse procedure-sim.js
 // Skenario + simulasi panorama (viewer sendiri), checklist, skoring,
 // evaluasi + PDF, dan admin builder.
-// Depends on: utils.js (escapeHtml), pannellum-viewer.js (scenesData), lib/pannellum.js
+// Depends on: utils.js (escapeHtml, atlasToast, atlasConfirm), pannellum-viewer.js (scenesData), lib/pannellum.js
 // Backend: proceduresController.php
 // ==========================================
 'use strict';
@@ -19,6 +19,8 @@ let _psCurrentSceneId = null;
 let _psEditingSc = null;
 let _psEditingStep = null;
 let _psEditStepIdx = -1;
+let _psEditingExisting = false;   // editor dibuka dari daftar (skenario lama)
+let _psScenarioBaseline = null;   // JSON payload saat editor dibuka
 let _psTimerInterval = null;
 let _psWaitInterval = null;
 let _psCheckpointFired = false;
@@ -58,6 +60,19 @@ async function _psFetch(url, options) {
   return result.data;
 }
 
+// Aksi tulis: kembalikan seluruh body respons (status + message backend)
+// supaya pemakainya bisa meneruskan result.message ke atlasToast.
+async function _psWrite(body) {
+  const res = await fetch(PS_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  let result = null;
+  try { result = await res.json(); } catch (e) { /* respons non-JSON */ }
+  return result || { status: 'error', message: 'Respons server tidak valid (HTTP ' + res.status + ').' };
+}
+
 async function _psLoadScenarios() {
   try {
     const rows = await _psFetch(PS_API + '?what=scenarios&_=' + Date.now());
@@ -65,27 +80,21 @@ async function _psLoadScenarios() {
     (rows || []).forEach(sc => { _psScenarios[sc.id] = sc; });
   } catch (e) {
     console.warn('[PS] load scenarios failed:', e);
-    alert('Failed to load scenarios: ' + e.message);
+    atlasToast.error('Gagal memuat daftar skenario: ' + e.message);
     _psScenarios = {};
   }
 }
 
 async function _psSaveScenario(sc) {
-  await _psFetch(PS_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'save_scenario', scenario: sc })
-  });
-  _psScenarios[sc.id] = sc;
+  const result = await _psWrite({ action: 'save_scenario', scenario: sc });
+  if (result.status === 'success') _psScenarios[sc.id] = sc;
+  return result;
 }
 
 async function _psDeleteScenario(id) {
-  await _psFetch(PS_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'delete_scenario', id })
-  });
-  delete _psScenarios[id];
+  const result = await _psWrite({ action: 'delete_scenario', id });
+  if (result.status === 'success') delete _psScenarios[id];
+  return result;
 }
 
 async function _psLoadRuns() {
@@ -95,7 +104,7 @@ async function _psLoadRuns() {
     _psRuns = rows || [];
   } catch (e) {
     console.warn('[PS] load runs failed:', e);
-    alert('Failed to load simulation runs: ' + e.message);
+    atlasToast.error('Gagal memuat hasil simulasi: ' + e.message);
     _psRuns = [];
   }
 }
@@ -113,33 +122,31 @@ async function _psSaveRun(run) {
     outOfOrder: run.outOfOrderCount || 0
   };
   try {
-    await _psFetch(PS_API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'save_run', run: payload })
-    });
-    _psRuns.unshift(Object.assign({}, payload, {
-      username: _psMe() || 'unknown',
-      outOfOrderCount: payload.outOfOrder
-    }));
+    const result = await _psWrite({ action: 'save_run', run: payload });
+    if (result.status === 'success') {
+      _psRuns.unshift(Object.assign({}, payload, {
+        username: _psMe() || 'unknown',
+        outOfOrderCount: payload.outOfOrder
+      }));
+    }
+    atlasToast.respond(result, 'Hasil simulasi gagal disimpan.');
   } catch (e) {
-    alert('Failed to save run result: ' + e.message);
+    atlasToast.connectionError('menyimpan hasil simulasi');
   }
 }
 
 async function _psDeleteRun(runId) {
   if (!_psIsAdmin()) return;
-  if (!confirm('Delete this run record? This cannot be undone.')) return;
+  if (!(await atlasConfirm({ message: 'Hasil simulasi ini akan dihapus. Lanjutkan?' }))) return;
   try {
-    await _psFetch(PS_API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete_run', id: runId })
-    });
-    _psRuns = _psRuns.filter(r => r.id !== runId);
-    renderPsEvaluation();
+    const result = await _psWrite({ action: 'delete_run', id: runId });
+    if (result.status === 'success') {
+      _psRuns = _psRuns.filter(r => r.id !== runId);
+      renderPsEvaluation();
+    }
+    atlasToast.respond(result, 'Hasil simulasi gagal dihapus.');
   } catch (e) {
-    alert('Delete failed: ' + e.message);
+    atlasToast.connectionError('menghapus hasil simulasi');
   }
 }
 
@@ -149,7 +156,7 @@ async function _psLoadUsers() {
     _psUsers = await _psFetch(PS_API + '?what=users&_=' + Date.now());
   } catch (e) {
     console.warn('[PS] load users failed:', e);
-    alert('Failed to load user list: ' + e.message);
+    atlasToast.error('Gagal memuat daftar user: ' + e.message);
     _psUsers = [];
   }
 }
@@ -287,8 +294,8 @@ function renderPsScenarioList() {
 // ── Simulation engine ────────────────────────────────────────
 function psStartSimulation(scenarioId) {
   const sc = _psScenarios[scenarioId];
-  if (!sc) { alert('Scenario not found.'); return; }
-  if (!sc.steps || !sc.steps.length) { alert('This scenario has no steps configured yet.'); return; }
+  if (!sc) { atlasToast.error('Skenario tidak ditemukan.'); return; }
+  if (!sc.steps || !sc.steps.length) { atlasToast.warning('Skenario ini belum memiliki langkah yang dikonfigurasi.'); return; }
 
   _psActiveRun = {
     id:            _psId(),
@@ -986,12 +993,16 @@ function renderPsManage() {
     btn.addEventListener('click', () => openScenarioEditor(btn.dataset.id)));
   cards.querySelectorAll('.ps-btn-del').forEach(btn =>
     btn.addEventListener('click', async () => {
-      if (!confirm(`Delete scenario "${_psScenarios[btn.dataset.id]?.title}"? This cannot be undone.`)) return;
+      const title = _psScenarios[btn.dataset.id]?.title || '';
+      if (!(await atlasConfirm({ message: `Skenario "${title}" akan dihapus. Tindakan ini tidak bisa dibatalkan.` }))) return;
       try {
-        await _psDeleteScenario(btn.dataset.id);
-        renderPsManage();
-        renderPsScenarioList();
-      } catch (e) { alert('Delete failed: ' + e.message); }
+        const result = await _psDeleteScenario(btn.dataset.id);
+        if (result.status === 'success') {
+          renderPsManage();
+          renderPsScenarioList();
+        }
+        atlasToast.respond(result, 'Skenario gagal dihapus.');
+      } catch (e) { atlasToast.connectionError('menghapus skenario'); }
     }));
 }
 
@@ -1030,7 +1041,21 @@ function openScenarioEditor(id) {
   _psEl('psManageList').classList.add('hidden');
   _psEl('psScenarioEditor').classList.remove('hidden');
 
-  if (!_psUsers.length) _psLoadUsers().then(_psRenderEnrollPanel);
+  // Snapshot kondisi awal editor → dipakai deteksi no-change (hanya skenario lama)
+  _psEditingExisting = !!existing;
+  _psCaptureScenarioBaseline();
+
+  if (!_psUsers.length) {
+    _psLoadUsers().then(() => {
+      _psRenderEnrollPanel();
+      _psCaptureScenarioBaseline();   // daftar enroll baru terisi setelah user dimuat
+    });
+  }
+}
+
+// Snapshot payload skenario apa adanya saat editor dibuka.
+function _psCaptureScenarioBaseline() {
+  _psScenarioBaseline = _psEditingExisting ? JSON.stringify(_psCollectScenarioForm()) : null;
 }
 
 function _psRenderEnrollPanel() {
@@ -1219,7 +1244,7 @@ function psSaveStepEditor() {
     if (label) step.tasks.push({ id: _psId(), label, correct: !!correct, feedback: feedback || '' });
   });
 
-  if (!step.title) { alert('Step title is required.'); return; }
+  if (!step.title) { atlasToast.warning('Judul langkah wajib diisi.'); return; }
 
   _psEditingSc.steps[_psEditStepIdx] = step;
   _psEl('psStepEdModal').classList.add('hidden');
@@ -1231,7 +1256,7 @@ function psOpenPickModal() {
   const sceneId = _psEl('psStepEdScene').value;
   const scene   = _psFindScene(sceneId);
   if (!scene) {
-    alert('Please select a panorama scene for this step first.');
+    atlasToast.warning('Pilih scene panorama untuk langkah ini terlebih dahulu.');
     return;
   }
 
@@ -1269,42 +1294,66 @@ function psHandlePickCapture() {
 }
 
 // ── Save scenario form ────────────────────────────────────────
-async function pseSaveScenario() {
-  if (!_psIsAdmin()) return;
+// Kumpulkan isi form editor + daftar langkah menjadi payload skenario.
+// Fungsi yang sama dipakai untuk snapshot awal (deteksi no-change) dan untuk
+// POST, jadi perbandingan JSON persis terhadap payload yang akan dikirim.
+function _psCollectScenarioForm() {
   const sc = _psEditingSc;
-  sc.title       = _psEl('psEdTitle').value.trim();
-  sc.description = _psEl('psEdDesc').value.trim();
-  sc.grading     = {
-    passingScore:    parseInt(_psEl('psEdPassScore').value)   || 80,
-    wrongPenalty:    parseInt(_psEl('psEdPenalty').value)     || 0,
-    sequencePenalty: parseInt(_psEl('psEdSeqPenalty').value)  || 0,
-    timePenalty:     parseInt(_psEl('psEdTimePenalty').value) || 0
-  };
   const limitVal = parseInt(_psEl('psEdTimeLimit').value);
   const checkVal = parseInt(_psEl('psEdCheckpoint').value);
-  sc.timing = {
-    limitMinutes:      isNaN(limitVal) || !limitVal ? null : limitVal,
-    checkpointMinutes: isNaN(checkVal) || !checkVal ? null : checkVal
+  return {
+    id:          sc.id,
+    title:       _psEl('psEdTitle').value.trim(),
+    description: _psEl('psEdDesc').value.trim(),
+    steps:       sc.steps || [],
+    grading: {
+      passingScore:    parseInt(_psEl('psEdPassScore').value)   || 80,
+      wrongPenalty:    parseInt(_psEl('psEdPenalty').value)     || 0,
+      sequencePenalty: parseInt(_psEl('psEdSeqPenalty').value)  || 0,
+      timePenalty:     parseInt(_psEl('psEdTimePenalty').value) || 0
+    },
+    timing: {
+      limitMinutes:      isNaN(limitVal) || !limitVal ? null : limitVal,
+      checkpointMinutes: isNaN(checkVal) || !checkVal ? null : checkVal
+    },
+    enrolled: Array.from(
+      document.querySelectorAll('#psEnrollList input:checked')).map(elm => elm.value)
   };
-  sc.enrolled = Array.from(
-    document.querySelectorAll('#psEnrollList input:checked')).map(elm => elm.value);
+}
 
-  if (!sc.title) { alert('Scenario title is required.'); return; }
+async function pseSaveScenario() {
+  if (!_psIsAdmin() || !_psEditingSc) return;
+  const payload = _psCollectScenarioForm();
+
+  if (!payload.title) { atlasToast.warning('Judul skenario wajib diisi.'); return; }
+  if (_psEditingExisting && JSON.stringify(payload) === _psScenarioBaseline) {
+    atlasToast.noChange();
+    return;
+  }
+
+  const sc = _psEditingSc;
+  sc.title       = payload.title;
+  sc.description = payload.description;
+  sc.grading     = payload.grading;
+  sc.timing      = payload.timing;
+  sc.enrolled    = payload.enrolled;
 
   const btn = _psEl('btnPsEdSave');
   btn.disabled    = true;
-  btn.textContent = 'Saving…';
+  btn.textContent = 'Menyimpan…';
   try {
-    await _psSaveScenario({
-      id: sc.id, title: sc.title, description: sc.description,
-      steps: sc.steps, grading: sc.grading, timing: sc.timing, enrolled: sc.enrolled
-    });
-    _psEl('psScenarioEditor').classList.add('hidden');
-    _psEl('psManageList').classList.remove('hidden');
-    renderPsManage();
-    renderPsScenarioList();
+    const result = await _psSaveScenario(payload);
+    if (result.status === 'success') {
+      _psEl('psScenarioEditor').classList.add('hidden');
+      _psEl('psManageList').classList.remove('hidden');
+      renderPsManage();
+      renderPsScenarioList();
+      _psEditingExisting = false;
+      _psScenarioBaseline = null;
+    }
+    atlasToast.respond(result, 'Skenario gagal disimpan.');
   } catch (e) {
-    alert('Save failed: ' + e.message);
+    atlasToast.connectionError('menyimpan skenario');
   } finally {
     btn.disabled    = false;
     btn.textContent = '💾 Save Scenario';
@@ -1322,7 +1371,7 @@ async function _psDownloadRunPdf() {
 
   if (!window.jspdf) {
     try { await _psLoadScript('lib/jspdf.umd.min.js'); }
-    catch (e) { alert('Gagal memuat pustaka PDF: ' + e.message); return; }
+    catch (e) { atlasToast.error('Gagal memuat pustaka PDF: ' + e.message); return; }
   }
 
   const { jsPDF } = window.jspdf;

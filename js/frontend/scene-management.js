@@ -9,6 +9,115 @@ let lastEditedSceneId = null; // Scene terakhir yang dimuat ke form (untuk mende
 // Deklarasikan variabel global untuk elemen nav link
 let navLinksSection, formEditId;
 
+// File panorama scene yang sedang dibuka, dipakai agar namanya tampil di "choose file"
+// dan bisa dibaca EXIF-nya tanpa user harus mengupload ulang.
+let panoEchoPath = null;
+const panoEchoCache = new Map();
+
+// ==========================================
+// BASELINE FORM SCENE (aturan "Tidak ada perubahan untuk disimpan", mode edit)
+// Snapshot diambil SETELAH form terisi penuh (populateForm / reset scene baru).
+// ==========================================
+let panoFormBaseline = null;
+
+function panoCaptureBaseline() {
+    const panoForm = document.getElementById('panoForm');
+    panoFormBaseline = panoForm ? atlasSnapshot(panoForm) : null;
+}
+
+// True bila user memilih file panorama BARU (bukan "gaung" file scene yang tersimpan).
+// atlasSnapshot tidak melihat isi input file, jadi perubahan file dicek terpisah.
+function panoNewFileSelected() {
+    const inp = document.getElementById('panoramaUpload');
+    return !!(inp && inp.files.length && !(window.panoramaIsEchoed && window.panoramaIsEchoed()));
+}
+
+function echoScenePanorama(panoPath) {
+    panoEchoPath = panoPath || null;
+    if (typeof window.setScenePanoramaFile !== 'function') return;
+    if (!panoPath) {
+        window.clearPanoramaSelection();
+        return;
+    }
+    const cached = panoEchoCache.get(panoPath);
+    if (cached) {
+        window.setScenePanoramaFile(cached);
+        return;
+    }
+    fetch(panoPath)
+        .then(res => res.ok ? res.blob() : Promise.reject(new Error('status ' + res.status)))
+        .then(blob => {
+            const file = new File([blob], panoPath.split('/').pop(), { type: blob.type || 'image/jpeg' });
+            if (panoEchoCache.size > 6) panoEchoCache.clear();
+            panoEchoCache.set(panoPath, file);
+            // user mungkin sudah pindah scene selama file diunduh
+            if (panoEchoPath === panoPath) window.setScenePanoramaFile(file);
+        })
+        .catch(err => console.warn('Gagal memuat file panorama scene:', err));
+}
+
+// Simpan isi form scene. Dipakai tombol "Simpan Scene" dan penerapan data EXIF.
+async function submitPanoForm() {
+    const panoForm = document.getElementById('panoForm');
+    if (!panoForm) return null;
+
+    const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
+    const editingId = hiddenIdInput ? hiddenIdInput.value : null;
+
+    // Mode edit + nilai form sama dengan baseline + tidak ada file baru -> tidak ada yang disimpan.
+    if (editingId && panoFormBaseline && !atlasIsDirty(panoForm, panoFormBaseline) && !panoNewFileSelected()) {
+        atlasToast.noChange();
+        return { status: 'no_change', message: 'Tidak ada perubahan untuk disimpan' };
+    }
+
+    const formData = new FormData(panoForm);
+
+    // File di input bisa jadi hanya "gaung" file scene yang tersimpan.
+    // Bila user tidak memilih file baru, jangan dikirim ulang agar file tidak duplikat.
+    if (window.panoramaIsEchoed && window.panoramaIsEchoed()) formData.delete('panoramaUpload');
+
+    try {
+        const response = await fetch("configFormController.php", { method: "POST", body: formData });
+        const result = await response.json();
+        atlasToast.respond(result, 'Scene tersimpan.');
+
+        if (result.status === "success") {
+            loadScenes(editingId);
+
+            if (typeof fetchScenesFromDB === 'function') {
+                fetchScenesFromDB(false);
+            }
+
+            setTimeout(() => {
+                if (typeof refreshActiveMiniMap === 'function') {
+                    refreshActiveMiniMap();
+                }
+                // Jika viewer sedang menampilkan scene yang barusan disimpan,
+                // muat ulang agar perubahan (panorama/orientasi) langsung terlihat
+                if (editingId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) === String(editingId)) {
+                    const refreshed = (typeof scenesData !== 'undefined' && scenesData.length ? scenesData : allScenes)
+                        .find(s => String(s.id) === String(editingId));
+                    if (refreshed && typeof loadPannellumViewer === 'function') {
+                        loadPannellumViewer(
+                            refreshed.panorama,
+                            refreshed.default_yaw,
+                            refreshed.default_pitch,
+                            refreshed.h_fov || 100,
+                            refreshed.north_offset || 0,
+                            refreshed.id
+                        );
+                    }
+                }
+            }, 400);
+        }
+        return result;
+    } catch (error) {
+        console.error("Error:", error);
+        atlasToast.connectionError('menyimpan data scene');
+        return null;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     // Inisialisasi variabel elemen di dalam DOMContentLoaded agar elemen pasti sudah ada
     navLinksSection = document.getElementById('navLinksSection');
@@ -42,60 +151,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 imagePreviewPlaceholder.style.display = "block";
             }
 
+            if (typeof window.clearPanoramaSelection === 'function') window.clearPanoramaSelection();
+
             if (btnDeleteScene) btnDeleteScene.classList.add("hidden");
             document.querySelectorAll(".scene-item").forEach(el => el.classList.remove("active"));
 
             // PANGGIL FUNGSI MODE NEW SCENE DI SINI
             setupNewSceneMode();
+            panoCaptureBaseline();
         });
     }
 
     if (panoForm) {
         panoForm.addEventListener("submit", async function(e) {
             e.preventDefault();
-            const formData = new FormData(panoForm);
-            
-            const hiddenIdInput = document.getElementById('formEditId') || panoForm.querySelector("input[name='id']");
-            const editingId = hiddenIdInput ? hiddenIdInput.value : null;
-
-            try {
-                const response = await fetch("configFormController.php", { method: "POST", body: formData });
-                const result = await response.json();
-                alert(result.message);
-                
-                if (result.status === "success") {
-                    loadScenes(editingId); 
-                    
-                    if (typeof fetchScenesFromDB === 'function') {
-                        fetchScenesFromDB(false);
-                    }
-
-                    setTimeout(() => {
-                        if (typeof refreshActiveMiniMap === 'function') {
-                            refreshActiveMiniMap();
-                        }
-                        // Jika viewer sedang menampilkan scene yang barusan disimpan,
-                        // muat ulang agar perubahan (panorama/orientasi) langsung terlihat
-                        if (editingId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) === String(editingId)) {
-                            const refreshed = (typeof scenesData !== 'undefined' && scenesData.length ? scenesData : allScenes)
-                                .find(s => String(s.id) === String(editingId));
-                            if (refreshed && typeof loadPannellumViewer === 'function') {
-                                loadPannellumViewer(
-                                    refreshed.panorama,
-                                    refreshed.default_yaw,
-                                    refreshed.default_pitch,
-                                    refreshed.h_fov || 100,
-                                    refreshed.north_offset || 0,
-                                    refreshed.id
-                                );
-                            }
-                        }
-                    }, 400);
-                }
-            } catch (error) {
-                console.error("Error:", error);
-                alert("Terjadi kesalahan koneksi saat menyimpan data.");
-            }
+            await submitPanoForm();
         });
     }
 
@@ -105,11 +175,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const sceneIdVal = document.getElementById("sceneId").value;
 
             if (!hiddenIdInput || !hiddenIdInput.value) {
-                alert("Tidak ada scene yang dipilih untuk dihapus.");
+                atlasToast.warning('Tidak ada scene yang dipilih untuk dihapus.');
                 return;
             }
 
-            if (!confirm(`Apakah Anda benar-benar ingin menghapus panorama "${sceneIdVal}"?`)) return;
+            const lanjut = await atlasConfirm({
+                message: 'Hapus panorama "' + sceneIdVal + '"? Tindakan ini tidak dapat dibatalkan.'
+            });
+            if (!lanjut) return;
 
             try {
                 const formData = new FormData();
@@ -117,14 +190,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const response = await fetch("deleteScene.php", { method: "POST", body: formData });
                 const result = await response.json();
 
-                alert(result.message);
+                atlasToast.respond(result, 'Scene gagal dihapus.');
                 if (result.status === "success") {
                     if (btnNewScene) btnNewScene.click();
                     loadScenes();
                 }
             } catch (error) {
                 console.error("Error:", error);
-                alert("Terjadi kesalahan koneksi saat menghapus data.");
+                atlasToast.connectionError('menghapus data scene');
             }
         });
     }
@@ -267,8 +340,14 @@ function populateForm(scene) {
         placeholder.classList.add('hidden');
     }
 
+    // Tampilkan file panorama scene ini di "choose file" + siapkan untuk baca EXIF
+    echoScenePanorama(scene.panorama);
+
     // PANGGIL FUNGSI MODE EDIT DI SINI KETIKA FORM DIISI OLEH SCENE YANG DIPILIH
     setupEditMode(scene);
+
+    // Form sudah terisi penuh -> jadikan kondisi ini baseline deteksi "tidak ada perubahan"
+    panoCaptureBaseline();
 }
 
 // ==========================================

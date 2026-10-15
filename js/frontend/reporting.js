@@ -3,7 +3,7 @@
 // Snippet/template/group disimpan per-item via reportController.php; widget dirender
 // dari data live (scenesData + observations + tags); PDF via html2canvas + jsPDF;
 // dokumen library tersimpan di server data/reports.
-// Depends on: utils.js (escapeHtml), pannellum-viewer.js (scenesData)
+// Depends on: utils.js (escapeHtml, atlasToast, atlasConfirm, atlasSnapshot), pannellum-viewer.js (scenesData)
 // ==========================================
 
 const RP_API = 'reportController.php';
@@ -20,9 +20,24 @@ let rpSnippets = [], rpTemplates = [], rpGroups = [];
 let rpScenes = [], rpObs = [], rpObsTypes = [], rpTags = [];
 let rpEditingGroupId = null;
 let rpActivating = false;
+let rpGroupBaseline = null;
 
 function rpEl(id) { return document.getElementById(id); }
 function rpEsc(v) { return escapeHtml(String(v == null ? '' : v)); }
+
+// Snapshot seluruh kontrol form — termasuk pemilih warna (button) dan checklist
+// scene yang tidak punya name/id sehingga tidak ikut atlasSnapshot bawaan.
+function rpFormSnapshot(root) {
+    const snap = atlasSnapshot(root);
+    snap.__color = root.querySelector('.rp-color-btn.rp-color-selected')?.dataset.color || '';
+    root.querySelectorAll('.rp-scene-checklist input').forEach((el, i) => {
+        snap['chk_' + (el.value || i)] = el.checked ? '1' : '0';
+    });
+    return snap;
+}
+function rpFormDirty(root, baseline) {
+    return JSON.stringify(rpFormSnapshot(root)) !== JSON.stringify(baseline || {});
+}
 
 // Status ATLAS: 'Open' | 'In Progress' | 'Closed' — seed lama memakai 'open'/'inprogress'
 function rpStatusKey(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
@@ -46,12 +61,13 @@ async function rpGet(what) {
     if (j.status !== 'success') throw new Error(j.message || ('HTTP ' + res.status));
     return j.data;
 }
+// Aksi tulis:embalikan seluruh body respons (status + message dari backend)
+// supaya pemakainya bisa meneruskan result.message ke atlasToast.
 async function rpPost(body) {
     const res = await fetch(RP_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     let j = null;
     try { j = await res.json(); } catch (e) { /* respons non-JSON */ }
-    if (!j || j.status !== 'success') throw new Error((j && j.message) || ('Permintaan gagal (HTTP ' + res.status + ')'));
-    return j;
+    return j || { status: 'error', message: 'Permintaan gagal (HTTP ' + res.status + ').' };
 }
 function rpPersist(kind, obj) { return rpPost({ action: 'upsert_' + kind, payload: obj }); }
 function rpRemove(kind, id) { return rpPost({ action: 'delete_' + kind, payload: { id } }); }
@@ -240,9 +256,12 @@ function rpRenderSnippets() {
         if (rpIsAdminUser) {
             card.querySelector('.rp-snip-edit').addEventListener('click', () => rpOpenSnippetModal(snip));
             card.querySelector('.rp-snip-del').addEventListener('click', async () => {
-                if (!confirm(`Delete snippet "${snip.title}"?`)) return;
-                try { await rpRemove('snippet', snip.id); rpDrop(rpSnippets, snip.id); rpRenderSnippets(); }
-                catch (e) { alert('Gagal menghapus snippet: ' + e.message); }
+                if (!(await atlasConfirm({ message: `Snippet "${snip.title}" akan dihapus. Lanjutkan?` }))) return;
+                try {
+                    const result = await rpRemove('snippet', snip.id);
+                    if (result.status === 'success') { rpDrop(rpSnippets, snip.id); rpRenderSnippets(); }
+                    atlasToast.respond(result, 'Snippet gagal dihapus.');
+                } catch (e) { atlasToast.connectionError('menghapus snippet'); }
             });
         }
         grid.appendChild(card);
@@ -331,11 +350,16 @@ function rpOpenSnippetModal(existing = null) {
     overlay.querySelector('#rpSnipCancel').addEventListener('click', close);
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
+    // id stabil selama modal terbuka + snapshot kondisi awal form (deteksi no-change)
+    const snipId = existing?.id || ('snip_' + Date.now());
+    const baseline = rpFormSnapshot(overlay);
+
     overlay.querySelector('#rpSnipSave').addEventListener('click', async () => {
         const title = overlay.querySelector('#rpSnipTitle').value.trim();
-        if (!title) { alert('Please enter a title.'); return; }
+        if (!title) { atlasToast.warning('Judul wajib diisi.'); return; }
+        if (existing && !rpFormDirty(overlay, baseline)) { atlasToast.noChange(); return; }
         const snip = {
-            id: existing?.id || ('snip_' + Date.now()),
+            id: snipId,
             title,
             widgetType: overlay.querySelector('#rpSnipType').value,
             filterScene: overlay.querySelector('#rpSnipScene').value,
@@ -345,11 +369,10 @@ function rpOpenSnippetModal(existing = null) {
             color: rpPickColor(overlay, RP_PRESET_COLORS[0])
         };
         try {
-            await rpPersist('snippet', snip);
-            rpPut(rpSnippets, snip);
-            close();
-            rpRenderSnippets();
-        } catch (e) { alert('Gagal menyimpan snippet: ' + e.message); }
+            const result = await rpPersist('snippet', snip);
+            if (result.status === 'success') { rpPut(rpSnippets, snip); close(); rpRenderSnippets(); }
+            atlasToast.respond(result, 'Snippet gagal disimpan.');
+        } catch (e) { atlasToast.connectionError('menyimpan snippet'); }
     });
 }
 
@@ -385,9 +408,12 @@ function rpRenderTemplates() {
         if (rpIsAdminUser) {
             card.querySelector('.rp-tpl-edit').addEventListener('click', () => rpOpenTemplateModal(tpl));
             card.querySelector('.rp-tpl-del').addEventListener('click', async () => {
-                if (!confirm(`Delete template "${tpl.name}"?`)) return;
-                try { await rpRemove('template', tpl.id); rpDrop(rpTemplates, tpl.id); rpRenderTemplates(); }
-                catch (e) { alert('Gagal menghapus template: ' + e.message); }
+                if (!(await atlasConfirm({ message: `Template "${tpl.name}" akan dihapus. Lanjutkan?` }))) return;
+                try {
+                    const result = await rpRemove('template', tpl.id);
+                    if (result.status === 'success') { rpDrop(rpTemplates, tpl.id); rpRenderTemplates(); }
+                    atlasToast.respond(result, 'Template gagal dihapus.');
+                } catch (e) { atlasToast.connectionError('menghapus template'); }
             });
         }
         card.querySelector('.rp-tpl-generate').addEventListener('click', () => rpOpenTemplateReportModal(tpl));
@@ -439,22 +465,26 @@ function rpOpenTemplateModal(existing = null) {
     overlay.querySelector('#rpTplCancel').addEventListener('click', close);
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
+    // id stabil selama modal terbuka + snapshot kondisi awal form (deteksi no-change)
+    const tplId = existing?.id || ('tpl_' + Date.now());
+    const baseline = rpFormSnapshot(overlay);
+
     overlay.querySelector('#rpTplSave').addEventListener('click', async () => {
         const name = overlay.querySelector('#rpTplName').value.trim();
-        if (!name) { alert('Please enter a template name.'); return; }
+        if (!name) { atlasToast.warning('Nama template wajib diisi.'); return; }
+        if (existing && !rpFormDirty(overlay, baseline)) { atlasToast.noChange(); return; }
         const tpl = {
-            id: existing?.id || ('tpl_' + Date.now()),
+            id: tplId,
             name,
             description: overlay.querySelector('#rpTplDesc').value.trim(),
             color: rpPickColor(overlay, RP_PRESET_COLORS[1]),
             snippetIds: Array.from(overlay.querySelectorAll('#rpTplSnipList input:checked')).map(i => i.value)
         };
         try {
-            await rpPersist('template', tpl);
-            rpPut(rpTemplates, tpl);
-            close();
-            rpRenderTemplates();
-        } catch (e) { alert('Gagal menyimpan template: ' + e.message); }
+            const result = await rpPersist('template', tpl);
+            if (result.status === 'success') { rpPut(rpTemplates, tpl); close(); rpRenderTemplates(); }
+            atlasToast.respond(result, 'Template gagal disimpan.');
+        } catch (e) { atlasToast.connectionError('menyimpan template'); }
     });
 }
 
@@ -503,9 +533,12 @@ function rpRenderGroups() {
         if (rpIsAdminUser) {
             card.querySelector('.rp-grp-edit').addEventListener('click', () => rpOpenGroupForm(grp));
             card.querySelector('.rp-grp-del').addEventListener('click', async () => {
-                if (!confirm(`Delete group "${grp.name}"?`)) return;
-                try { await rpRemove('group', grp.id); rpDrop(rpGroups, grp.id); rpRenderGroups(); }
-                catch (e) { alert('Gagal menghapus group: ' + e.message); }
+                if (!(await atlasConfirm({ message: `Grup laporan "${grp.name}" akan dihapus. Lanjutkan?` }))) return;
+                try {
+                    const result = await rpRemove('group', grp.id);
+                    if (result.status === 'success') { rpDrop(rpGroups, grp.id); rpRenderGroups(); }
+                    atlasToast.respond(result, 'Grup laporan gagal dihapus.');
+                } catch (e) { atlasToast.connectionError('menghapus grup laporan'); }
             });
         }
         grid.appendChild(card);
@@ -533,6 +566,8 @@ function rpOpenGroupForm(existing = null) {
         : '<span class="rp-none">No scenes available.</span>';
 
     form.classList.remove('hidden');
+    // Snapshot kondisi awal form (edit group) → dipakai deteksi no-change saat Save
+    rpGroupBaseline = rpFormSnapshot(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -598,11 +633,12 @@ async function rpLoadDocs() {
             </div>`;
         if (rpIsAdminUser) {
             card.querySelector('.rp-doc-del').addEventListener('click', async () => {
-                if (!confirm(`Delete "${f.name}"?`)) return;
+                if (!(await atlasConfirm({ message: `Dokumen "${f.name}" akan dihapus. Lanjutkan?` }))) return;
                 try {
-                    await rpPost({ action: 'delete_doc', name: f.name, folder: f.folder || '' });
-                    rpLoadDocs();
-                } catch (e) { alert('Gagal menghapus: ' + e.message); }
+                    const result = await rpPost({ action: 'delete_doc', name: f.name, folder: f.folder || '' });
+                    if (result.status === 'success') rpLoadDocs();
+                    atlasToast.respond(result, 'Dokumen gagal dihapus.');
+                } catch (e) { atlasToast.connectionError('menghapus dokumen'); }
             });
         }
         return card;
@@ -665,10 +701,11 @@ async function rpUploadDocs(files, folder = '') {
         fd.append('file', file);
         try {
             const res = await fetch(RP_API, { method: 'POST', body: fd });
-            const j = await res.json();
-            if (j.status !== 'success') throw new Error(j.message || 'Upload failed');
+            let j = null;
+            try { j = await res.json(); } catch (e) { /* respons non-JSON */ }
+            atlasToast.respond(j, `Dokumen "${file.name}" gagal diunggah.`);
         } catch (e) {
-            alert(`Failed to upload "${file.name}": ${e.message}`);
+            atlasToast.connectionError('mengunggah dokumen');
         }
     }
     rpLoadDocs();
@@ -915,7 +952,7 @@ function rpFilterSnips(snips, grpId) {
 }
 
 function rpPrintHTML(html) {
-    if (!html) { alert('Generate preview first.'); return; }
+    if (!html) { atlasToast.warning('Generate preview terlebih dahulu.'); return; }
     const win = window.open('', '_blank');
     win.document.write(html);
     win.document.close();
@@ -924,20 +961,24 @@ function rpPrintHTML(html) {
 }
 
 async function rpSendEmail(currentHTML, title, emails, statusEl, afterSent) {
-    statusEl.textContent = 'Sending…';
+    if (statusEl) statusEl.textContent = 'Mengirim email…';
     try {
-        await rpPost({ action: 'send_email', to: emails, subject: title, html: currentHTML });
-        statusEl.textContent = `✅ Sent to ${emails.length} recipient(s).`;
-        rpLogAction('email', title, emails, '');
-        if (afterSent) afterSent();
+        const result = await rpPost({ action: 'send_email', to: emails, subject: title, html: currentHTML });
+        if (statusEl) statusEl.textContent = '';
+        atlasToast.respond(result, 'Email gagal dikirim.');
+        if (result.status === 'success') {
+            rpLogAction('email', title, emails, '');
+            if (afterSent) afterSent();
+        }
     } catch (e) {
-        statusEl.textContent = '❌ Send failed: ' + e.message;
+        if (statusEl) statusEl.textContent = '';
+        atlasToast.connectionError('mengirim email');
     }
 }
 
 function rpWireEmailRow(emailBtnId, rowId, btnsId, toId, doSendId, cancelId, getHtml, getTitle, statusId) {
     rpEl(emailBtnId).addEventListener('click', () => {
-        if (!getHtml()) { alert('Generate preview first.'); return; }
+        if (!getHtml()) { atlasToast.warning('Generate preview terlebih dahulu.'); return; }
         const row = rpEl(rowId);
         row.style.display = row.style.display === 'none' ? 'flex' : 'none';
         const btns = rpEl(btnsId);
@@ -958,7 +999,7 @@ function rpWireEmailRow(emailBtnId, rowId, btnsId, toId, doSendId, cancelId, get
     rpEl(cancelId).addEventListener('click', () => { rpEl(rowId).style.display = 'none'; });
     rpEl(doSendId).addEventListener('click', () => {
         const to = rpEl(toId).value.trim().split(',').map(e => e.trim()).filter(Boolean);
-        if (!to.length) { alert('Enter at least one recipient email.'); return; }
+        if (!to.length) { atlasToast.warning('Isi minimal satu alamat email penerima.'); return; }
         rpSendEmail(getHtml(), getTitle() || 'Report', to, rpEl(statusId), () => { rpEl(rowId).style.display = 'none'; });
     });
 }
@@ -981,11 +1022,13 @@ async function rpLoadPdfLibs() {
 }
 
 async function rpGenerateAndSavePDF(reportTitle, groupId, username, statusEl, templateId = null) {
-    statusEl.textContent = 'Generating PDF… (this may take a moment)';
+    statusEl.textContent = 'Membuat PDF…';
     try {
         await rpLoadPdfLibs();
     } catch (e) {
-        statusEl.textContent = '❌ ' + e.message;
+        statusEl.textContent = '';
+        atlasToast.error('Gagal memuat pustaka PDF: ' + e.message);
+        e.toastShown = true;
         throw e;
     }
 
@@ -1083,15 +1126,23 @@ async function rpGenerateAndSavePDF(reportTitle, groupId, username, statusEl, te
         fd.append('action', 'upload_doc');
         fd.append('folder', folderName);
         fd.append('file', pdf.output('blob'), filename);
-        const res = await fetch(RP_API, { method: 'POST', body: fd });
-        const j = await res.json();
-        if (j.status !== 'success') throw new Error(j.message || 'Upload failed');
+        let j = null;
+        try {
+            const res = await fetch(RP_API, { method: 'POST', body: fd });
+            try { j = await res.json(); } catch (err) { /* respons non-JSON */ }
+        } catch (err) { /* koneksi — j tetap null */ }
+        statusEl.textContent = '';
+        atlasToast.respond(j, 'PDF gagal disimpan ke Document Library.');
+        if (!j || j.status !== 'success') {
+            const err = new Error((j && j.message) || 'Dokumen gagal diunggah.');
+            err.toastShown = true;
+            throw err;
+        }
 
-        const savedName = j.data.name;
-        statusEl.textContent = `✅ Saved "${savedName}" to Document Library${folderName ? ' › ' + folderName : ''}.`;
-        return savedName;
+        return j.data.name;
     } catch (e) {
-        statusEl.textContent = '❌ PDF failed: ' + e.message;
+        statusEl.textContent = '';
+        if (!e.toastShown) atlasToast.error('PDF gagal dibuat: ' + e.message);
         throw e;
     } finally {
         wrap.remove();
@@ -1177,7 +1228,7 @@ function rpOpenPreviewModal() {
         try {
             const fname = await rpGenerateAndSavePDF(title, grpId, rpUser, rpEl('rpPrevStatus'), tplId);
             rpLogAction('save', title, [], fname);
-        } catch (e) { /* status sudah ditampilkan */ }
+        } catch (e) { /* toast sudah menampilkan penyebabnya */ }
     });
 
     rpWireEmailRow('rpPrevSendEmail', 'rpPrevEmailRow', 'rpPrevGroupBtns', 'rpPrevEmailTo',
@@ -1259,7 +1310,7 @@ function rpOpenTemplateReportModal(tpl) {
         try {
             const fname = await rpGenerateAndSavePDF(title, grpId, rpUser, rpEl('rpTplRepStatus'), tpl.id);
             rpLogAction('save', title, [], fname);
-        } catch (e) { /* status sudah ditampilkan */ }
+        } catch (e) { /* toast sudah menampilkan penyebabnya */ }
     });
 
     rpWireEmailRow('rpTplRepEmail', 'rpTplRepEmailRow', 'rpTplRepGroupBtns', 'rpTplRepEmailTo',
@@ -1269,7 +1320,7 @@ function rpOpenTemplateReportModal(tpl) {
 
 // ---------- Email config modal ----------
 async function rpOpenEmailConfigModal() {
-    if (!rpIsAdminUser) { alert('Admin only.'); return; }
+    if (!rpIsAdminUser) { atlasToast.warning('Hanya admin yang dapat membuka pengaturan email.'); return; }
     let cfg = {};
     try { cfg = await rpGet('email_config'); } catch (e) { /* pakai default */ }
 
@@ -1324,15 +1375,19 @@ async function rpOpenEmailConfigModal() {
 
     rpEl('cfgSave').addEventListener('click', async () => {
         const st = rpEl('cfgStatus');
-        st.textContent = 'Saving…';
+        st.textContent = 'Menyimpan…';
         try {
-            await rpPost({ action: 'save_email_config', config: getCfg() });
-            st.textContent = '✅ Settings saved.';
-        } catch (e) { st.textContent = '❌ ' + e.message; }
+            const result = await rpPost({ action: 'save_email_config', config: getCfg() });
+            st.textContent = '';
+            atlasToast.respond(result, 'Konfigurasi email gagal disimpan.');
+        } catch (e) {
+            st.textContent = '';
+            atlasToast.connectionError('menyimpan konfigurasi email');
+        }
     });
 
     rpEl('cfgTest').addEventListener('click', () => {
-        const to = prompt('Send test email to:', rpEl('cfgUser').value.trim());
+        const to = prompt('Kirim email uji ke:', rpEl('cfgUser').value.trim());
         if (!to) return;
         rpSendEmail('<p>ATLAS 3SIXTY SMTP test — mail() berjalan.</p>', 'ATLAS SMTP Test', [to], rpEl('cfgStatus'));
     });
@@ -1395,7 +1450,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     rpEl('rpBtnSaveGroup')?.addEventListener('click', async () => {
         const name = rpEl('rpGrpName').value.trim();
-        if (!name) { alert('Enter a group name.'); return; }
+        if (!name) { atlasToast.warning('Nama grup wajib diisi.'); return; }
+        if (rpEditingGroupId && !rpFormDirty(rpEl('rpGroupForm'), rpGroupBaseline)) { atlasToast.noChange(); return; }
         const grp = {
             id: rpEditingGroupId || ('grp_' + Date.now()),
             name,
@@ -1405,14 +1461,19 @@ document.addEventListener('DOMContentLoaded', () => {
             emails: rpEl('rpGrpEmails').value.trim().split(',').map(e => e.trim()).filter(Boolean)
         };
         try {
-            await rpPersist('group', grp);
-            rpPut(rpGroups, grp);
-            rpRenderGroups();
-        } catch (e) { alert('Gagal menyimpan group: ' + e.message); }
+            const result = await rpPersist('group', grp);
+            if (result.status === 'success') {
+                rpPut(rpGroups, grp);
+                rpRenderGroups();
+                rpGroupBaseline = null;
+            }
+            atlasToast.respond(result, 'Grup laporan gagal disimpan.');
+        } catch (e) { atlasToast.connectionError('menyimpan grup laporan'); }
     });
     rpEl('rpBtnCancelGroup')?.addEventListener('click', () => {
         rpEl('rpGroupForm').classList.add('hidden');
         rpEditingGroupId = null;
+        rpGroupBaseline = null;
     });
 
     const dz = rpEl('rpDocDropZone');

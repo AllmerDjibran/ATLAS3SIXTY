@@ -248,7 +248,7 @@ try {
         // Konfigurasi berubah -> cache WebId tidak relevan lagi
         $pdo->exec('DELETE FROM pi_webids');
 
-        piRespond(['status' => 'success', 'message' => 'Pengaturan PI berhasil disimpan.']);
+        piRespond(['status' => 'success', 'message' => 'Pengaturan PI berhasil diperbarui.']);
     }
 
     // ---------- TEST connection ----------

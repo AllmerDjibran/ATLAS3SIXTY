@@ -131,7 +131,6 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
         <div class="navlink-form-footer">
             <button type="button" data-dmsave>💾 Simpan Link</button>
             <button type="button" class="btn-sm" data-dmclose>✕ Batal</button>
-            <span data-dmmsg class="formNote hidden"></span>
         </div>
     </div>
 
@@ -248,7 +247,6 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
         <div class="navlink-form-footer">
             <button type="button" data-dmsave class="obs-save">💾 Simpan Tag</button>
             <button type="button" class="btn-sm" data-dmclose>✕ Batal</button>
-            <span data-dmmsg class="formNote hidden"></span>
         </div>
     </div>
 
@@ -317,23 +315,29 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
             </section>
 
             <section class="nl-group">
-                <h6 class="nl-group-title"><span class="nl-step">3</span> Foto <span class="fieldBadge">opsional</span></h6>
+                <h6 class="nl-group-title"><span class="nl-step">3</span> Media <span class="fieldBadge">opsional</span></h6>
                 <div class="nl-field">
-                    <div id="dmObsPhotoPreviewWrap" class="obs-photo-preview hidden">
-                        <img id="dmObsPhotoPreview" src="" alt="Pratinjau foto">
-                    </div>
-                    <input type="file" id="dmObsPhoto" accept="image/png, image/jpeg, image/webp">
-                    <label id="dmObsRemovePhotoWrap" class="obs-check hidden">
-                        <input type="checkbox" id="dmObsRemovePhoto" value="1"> Hapus foto saat ini
-                    </label>
-                    <div class="hint">JPG, PNG, atau WEBP. Maksimal 8 MB.</div>
+                    <div id="dmObsMediaList" class="obs-media-preview-list"></div>
+                    <input type="file" id="dmObsMediaInput" accept="image/png, image/jpeg, image/webp, video/mp4, video/webm, video/quicktime" multiple>
+                    <div id="dmObsMediaHint" class="hint">Maksimal 5 media. Foto JPG/PNG/WEBP maks 8 MB; video MP4/WEBM/MOV maks 25 MB.</div>
                 </div>
             </section>
         </div>
         <div class="navlink-form-footer">
             <button type="button" data-dmsave class="obs-save">💾 Simpan Observation</button>
             <button type="button" class="btn-sm" data-dmclose>✕ Batal</button>
-            <span data-dmmsg class="formNote hidden"></span>
+        </div>
+    </div>
+
+    <!-- Galeri media observation (pratinjau ala Google Drive) -->
+    <div id="dmMediaGalleryModal" class="dm-modal dm-media-gallery navlink-form hidden" data-dmform="media">
+        <div class="navlink-form-head">
+            <h5 id="dmMediaGalleryTitle">Media</h5>
+            <button type="button" class="btn-sm" data-dmclose title="Tutup">✕</button>
+        </div>
+        <div class="navlink-form-body">
+            <div id="dmMediaGalleryGrid" class="dm-media-grid"></div>
+            <div id="dmMediaGalleryEmpty" class="no-links-text hidden">Observation ini belum punya media.</div>
         </div>
     </div>
 

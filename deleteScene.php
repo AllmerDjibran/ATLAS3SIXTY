@@ -3,6 +3,22 @@ error_reporting(E_ALL);
 ini_set('display_errors', 0);
 header('Content-Type: application/json; charset=utf-8');
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Menghapus scene juga menghapus file panoramanya, jadi wajib admin/contributor.
+if (($_SESSION['status'] ?? 'guest') !== 'approved'
+    || !isset($_SESSION['user'])
+    || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
+    http_response_code(403);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Akses ditolak. Hanya admin dan contributor yang dapat menghapus scene.'
+    ]);
+    exit;
+}
+
 try {
     require_once __DIR__ . '/databaseConnection.php';
     $pdo = getDBConnection();
@@ -46,7 +62,7 @@ try {
 
         echo json_encode([
             'status' => 'success',
-            'message' => 'Scene berhasil dihapus!'
+            'message' => 'Scene berhasil dihapus.'
         ]);
         exit;
     }

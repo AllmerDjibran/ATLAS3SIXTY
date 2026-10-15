@@ -20,10 +20,10 @@
 
     <!-- Bagian Kanan: Status User & Logout / Info Login -->
     <div class="nav-user-info">
-        <div id="userHeader" style="position: fixed; top: 10px; right: 10px; z-index: 9999; background: white; padding: 8px 15px;">
+        <div id="userHeader">
             <span id="navIdleTimer" class="hidden" title="Sesi akan berakhir karena tidak ada aktivitas"></span>
             <span>Halo, <strong><?php echo htmlspecialchars($_SESSION['user']); ?> <?php echo htmlspecialchars($_SESSION['role']); ?></strong></span>
-            <a href="auth.php?logout=true" style="color: red; margin-left: 10px;">Logout</a>
+            <a href="auth.php?logout=true">Logout</a>
         </div>
     </div>
 </nav>

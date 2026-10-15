@@ -8,6 +8,7 @@
 let nlxLinks = [];       // nav link scene sumber yang sedang dipilih
 let nlxSceneId = '';     // scene sumber terpilih di halaman ini
 let nlxEditingId = null; // null = tambah baru, terisi = edit
+let nlxBaseline = null;  // snapshot nilai form saat mode edit (aturan "tidak ada perubahan")
 
 function nlxEl(id) { return document.getElementById(id); }
 
@@ -15,14 +16,6 @@ function nlxSourceList() {
     return (typeof allScenes !== 'undefined' && allScenes.length)
         ? allScenes
         : (typeof scenesData !== 'undefined' ? scenesData : []);
-}
-
-function nlxMsg(text, kind) {
-    const el = nlxEl('nlxMsg');
-    if (!el) return;
-    if (!text) { el.classList.add('hidden'); return; }
-    el.textContent = text;
-    el.className = 'formNote ' + (kind || '');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -162,7 +155,6 @@ function nlxOpenForm(link) {
 
     nlxPopulateTargetSelect();
     form.classList.remove('hidden');
-    nlxMsg(null);
 
     if (link) {
         nlxEditingId = link.id;
@@ -174,6 +166,8 @@ function nlxOpenForm(link) {
         nlxEl('nlxYaw').value = link.yaw ?? '';
         nlxEl('nlxTargetPitch').value = link.target_pitch ?? '';
         nlxEl('nlxTargetYaw').value = link.target_yaw ?? '';
+        // Snapshot SETELAH form terisi penuh; dibandingkan saat Save (atlasIsDirty).
+        nlxBaseline = atlasSnapshot(form);
     } else {
         nlxEditingId = null;
         nlxEl('nlxFormTitle').textContent = 'Tambah Nav Link';
@@ -194,13 +188,13 @@ function nlxCloseForm() {
     const form = nlxEl('nlxForm');
     if (form) form.classList.add('hidden');
     nlxEditingId = null;
-    nlxMsg(null);
+    nlxBaseline = null;
     nlxRenderList();
 }
 
 function nlxAdd() {
     if (!nlxSceneId) {
-        alert('Pilih scene sumber terlebih dahulu.');
+        atlasToast.warning('Pilih scene sumber terlebih dahulu.');
         return;
     }
     nlxOpenForm(null);
@@ -226,7 +220,7 @@ function nlxBackToPage() {
 function nlxPickArrowPosition() {
     const scene = findSceneById(nlxSceneId);
     if (!scene) {
-        alert('Data scene sumber tidak ditemukan.');
+        atlasToast.error('Data scene sumber tidak ditemukan.');
         return;
     }
 
@@ -250,12 +244,12 @@ function nlxPickArrowPosition() {
 function nlxPickArrivalView() {
     const targetId = nlxEl('nlxTargetScene').value;
     if (!targetId) {
-        alert('Pilih Scene Tujuan terlebih dahulu.');
+        atlasToast.warning('Pilih Scene Tujuan terlebih dahulu.');
         return;
     }
     const targetScene = findSceneById(targetId);
     if (!targetScene) {
-        alert('Data scene tujuan tidak ditemukan.');
+        atlasToast.error('Data scene tujuan tidak ditemukan.');
         return;
     }
 
@@ -285,9 +279,15 @@ async function nlxSave() {
     const pitch = nlxEl('nlxPitch').value;
     const yaw = nlxEl('nlxYaw').value;
 
-    if (!nlxSceneId) { nlxMsg('Scene sumber belum dipilih.', 'error'); return; }
-    if (!targetSceneId) { nlxMsg('Pilih scene tujuan terlebih dahulu.', 'error'); return; }
-    if (pitch === '' || yaw === '') { nlxMsg('Posisi panah belum ditentukan — klik 📍 Pin Posisi di Panorama.', 'error'); return; }
+    if (!nlxSceneId) { atlasToast.warning('Scene sumber belum dipilih.'); return; }
+    if (!targetSceneId) { atlasToast.warning('Pilih scene tujuan terlebih dahulu.'); return; }
+    if (pitch === '' || yaw === '') { atlasToast.warning('Posisi panah belum ditentukan — klik 📍 Pin Posisi di Panorama.'); return; }
+
+    // Mode edit: tolak save tanpa perubahan (tanpa fetch). Mode tambah baru tidak kena guard ini.
+    if (nlxEditingId && !atlasIsDirty(nlxEl('nlxForm'), nlxBaseline)) {
+        atlasToast.noChange();
+        return;
+    }
 
     const formData = new FormData();
     if (nlxEditingId) formData.append('nav_link_id', nlxEditingId);
@@ -306,24 +306,24 @@ async function nlxSave() {
         const response = await fetch('navLinkController.php', { method: 'POST', body: formData });
         const result = await response.json();
 
+        atlasToast.respond(result, 'Gagal menyimpan nav link.');
         if (result.status === 'success') {
             nlxCloseForm();
-            if (typeof teToast === 'function') teToast(result.message);
             nlxLoad(nlxSceneId);
             if (String(viewerSceneId) === String(nlxSceneId)) {
                 loadViewerHotspots(nlxSceneId);
             }
-        } else {
-            nlxMsg(result.message || 'Gagal menyimpan nav link.', 'error');
         }
     } catch (err) {
         console.error('Gagal menyimpan nav link:', err);
-        nlxMsg('Terjadi kesalahan koneksi saat menyimpan nav link.', 'error');
+        atlasToast.connectionError('menyimpan nav link');
     }
 }
 
-function nlxDelete(id) {
-    if (!confirm('Hapus nav link ini?')) return;
+async function nlxDelete(id) {
+    const link = nlxLinks.find(l => String(l.id) === String(id));
+    const label = (link && link.label) || '(Tanpa label)';
+    if (!await atlasConfirm({ message: 'Hapus nav link "' + label + '"?' })) return;
 
     fetch('navLinkController.php', {
         method: 'DELETE',
@@ -332,18 +332,17 @@ function nlxDelete(id) {
     })
         .then(r => r.json())
         .then(result => {
+            atlasToast.respond(result, 'Gagal menghapus nav link.');
             if (result.status === 'success') {
                 if (String(nlxEditingId) === String(id)) nlxCloseForm();
                 nlxLoad(nlxSceneId);
                 if (String(viewerSceneId) === String(nlxSceneId)) {
                     loadViewerHotspots(nlxSceneId);
                 }
-            } else {
-                alert(result.message || 'Gagal menghapus nav link.');
             }
         })
         .catch(err => {
             console.error('Gagal menghapus nav link:', err);
-            alert('Terjadi kesalahan koneksi saat menghapus nav link.');
+            atlasToast.connectionError('menghapus nav link');
         });
 }

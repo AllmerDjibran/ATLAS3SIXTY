@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = await res.json();
 
         if (!data.valid) {
-            window.location.href = 'index.php?logout_reason=' + encodeURIComponent(data.reason || 'idle');
+            window.location.href = 'index.php';
             return;
         }
 
@@ -65,12 +65,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // Pengaturan menit idle timeout (tab Users, khusus admin)
     const btnApplyIdle = document.getElementById('btnApplyIdleMinutes');
     if (btnApplyIdle) {
+        const inp = document.getElementById('idleMinutesInput');
+        // Nilai yang sedang tersimpan di server (dibawa dari render awal PHP)
+        let idleSavedMinutes = parseInt(inp?.value, 10);
         btnApplyIdle.addEventListener('click', async () => {
-            const inp = document.getElementById('idleMinutesInput');
-            const msg = document.getElementById('idleTimeoutMsg');
             const val = parseInt(inp?.value, 10);
             if (isNaN(val) || val < 1) {
-                if (msg) { msg.textContent = '⚠ Masukkan jumlah menit yang positif.'; msg.className = 'idle-msg error'; msg.classList.remove('hidden'); }
+                atlasToast.warning('Masukkan jumlah menit yang positif.');
+                return;
+            }
+            if (val === idleSavedMinutes) {
+                atlasToast.noChange();
                 return;
             }
             const fd = new FormData();
@@ -79,14 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await fetch('auth.php', { method: 'POST', body: fd });
                 const data = await res.json();
-                if (msg) {
-                    msg.textContent = data.status === 'success' ? '✔ ' + data.message : '⚠ ' + data.message;
-                    msg.className = 'idle-msg ' + (data.status === 'success' ? 'ok' : 'error');
-                    msg.classList.remove('hidden');
-                    if (data.status === 'success') setTimeout(() => msg.classList.add('hidden'), 3000);
-                }
+                atlasToast.respond(data, 'Gagal memperbarui pengaturan idle.');
+                if (data.status === 'success') idleSavedMinutes = val;
             } catch (e) {
-                if (msg) { msg.textContent = '⚠ Gagal menghubungi server.'; msg.className = 'idle-msg error'; msg.classList.remove('hidden'); }
+                atlasToast.connectionError('memperbarui pengaturan idle');
             }
         });
     }

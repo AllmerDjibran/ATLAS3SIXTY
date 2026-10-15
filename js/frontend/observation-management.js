@@ -90,6 +90,164 @@ function obsBadgesHtml(o) {
 }
 
 // ==========================================
+// WIDGET MEDIA (dipakai form Config & modal Data Manager)
+// ==========================================
+const OBS_MAX_MEDIA = 5;
+const OBS_VIDEO_EXTS = ['mp4', 'webm', 'mov', 'm4v'];
+
+function obsMediaIsVideoPath(path) {
+    const ext = String(path).split('?').pop().split('.').pop().toLowerCase();
+    return OBS_VIDEO_EXTS.includes(ext);
+}
+
+function obsCreateMediaWidget(prefix) {
+    const listEl = obsEl(prefix + 'MediaList');
+    const inputEl = obsEl(prefix + 'MediaInput');
+    const hintEl = obsEl(prefix + 'MediaHint');
+    const state = { kept: [], pending: [] }; // kept: {path,name,type}; pending: {file,name,type}
+
+    function makeChip(icon, name, isNew, onRemove) {
+        const wrap = document.createElement('div');
+        wrap.className = 'obs-media-preview-item' + (isNew ? ' obs-media-pending' : '');
+        wrap.innerHTML = `${icon} <span class="obs-media-name">${escapeHtml(name)}</span>`
+            + (isNew ? ' <span class="obs-media-new-badge">baru</span>' : '');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'obs-media-remove';
+        btn.textContent = '✕';
+        btn.addEventListener('click', onRemove);
+        wrap.appendChild(btn);
+        return wrap;
+    }
+
+    function render() {
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        state.kept.forEach((m, idx) => {
+            listEl.appendChild(makeChip(m.type === 'video' ? '🎬' : '🖼️',
+                m.name || m.path, false,
+                () => { state.kept.splice(idx, 1); render(); }));
+        });
+        state.pending.forEach((pm, idx) => {
+            listEl.appendChild(makeChip(pm.type === 'video' ? '🎬' : '🖼️',
+                pm.name, true,
+                () => { state.pending.splice(idx, 1); render(); }));
+        });
+        if (hintEl) {
+            const total = state.kept.length + state.pending.length;
+            hintEl.textContent = total
+                ? `${total}/${OBS_MAX_MEDIA} media dipilih`
+                : 'Maksimal 5 media. Foto JPG/PNG/WEBP maks 8 MB; video MP4/WEBM/MOV maks 25 MB.';
+        }
+    }
+
+    if (inputEl) {
+        inputEl.addEventListener('change', () => {
+            const files = Array.from(inputEl.files || []);
+            inputEl.value = '';
+            for (const file of files) {
+                if (state.kept.length + state.pending.length >= OBS_MAX_MEDIA) {
+                    atlasToast.warning(`Maksimal ${OBS_MAX_MEDIA} media per observation.`);
+                    break;
+                }
+                const isVideo = file.type.startsWith('video/');
+                const isImage = file.type.startsWith('image/');
+                if (!isVideo && !isImage) {
+                    atlasToast.warning(`"${file.name}" bukan foto atau video.`);
+                    continue;
+                }
+                const maxBytes = isVideo ? 25 * 1024 * 1024 : 8 * 1024 * 1024;
+                if (file.size > maxBytes) {
+                    atlasToast.warning(isVideo ? 'Ukuran video maksimal 25 MB.' : 'Ukuran foto maksimal 8 MB.');
+                    continue;
+                }
+                state.pending.push({ file, name: file.name, type: isVideo ? 'video' : 'image' });
+            }
+            render();
+        });
+    }
+
+    return {
+        reset(existing) {
+            state.kept = (existing || []).map(m => ({ path: m.path, name: m.name, type: m.type }));
+            state.pending = [];
+            render();
+        },
+        // Sidik jari daftar media (terunggah + menunggu unggah). Dipakai untuk
+        // mendeteksi "tidak ada perubahan" pada form observation.
+        signature() {
+            return state.kept.map(m => m.path).join('|') + '#' + state.pending.map(m => m.name).join('|');
+        },
+        // Unggah file baru satu per satu (ala AssetVerse), lalu isi formData
+        // dengan daftar path media final. Melempar Error jika ada upload gagal.
+        async uploadAndApply(formData) {
+            for (const pm of state.pending) {
+                const fd = new FormData();
+                fd.set('action', 'upload_media');
+                fd.set('file', pm.file, pm.name);
+                let json;
+                try {
+                    const res = await fetch(OBS_API, { method: 'POST', body: fd });
+                    json = await res.json();
+                } catch (e) {
+                    throw new Error(`Upload "${pm.name}" gagal: masalah koneksi.`);
+                }
+                if (json.status !== 'success') {
+                    throw new Error(`Upload "${pm.name}" gagal: ${json.message || 'server error'}`);
+                }
+                state.kept.push({ path: json.path, name: pm.name, type: pm.type });
+            }
+            state.pending = [];
+            state.kept.forEach(m => formData.append('media_paths[]', m.path));
+            formData.set('has_media_field', '1');
+        }
+    };
+}
+
+// ==========================================
+// LIGHTBOX MEDIA (foto/video besar di tengah layar)
+// ==========================================
+
+function openObsLightbox(m) {
+    if (!m) return;
+    const img = obsEl('obsLightboxImg');
+    const video = obsEl('obsLightboxVideo');
+    const box = obsEl('obsLightbox');
+    if (!box) return;
+
+    if (m.type === 'video') {
+        img.classList.add('hidden');
+        img.src = '';
+        video.src = m.path;
+        video.classList.remove('hidden');
+        video.play().catch(() => { /* autoplay diblokir */ });
+    } else {
+        video.pause();
+        video.classList.add('hidden');
+        video.src = '';
+        img.src = m.path;
+        img.classList.remove('hidden');
+    }
+    box.classList.remove('hidden');
+}
+
+function closeObsLightbox() {
+    const box = obsEl('obsLightbox');
+    if (box) box.classList.add('hidden');
+    const video = obsEl('obsLightboxVideo');
+    if (video) { video.pause(); video.src = ''; }
+    const img = obsEl('obsLightboxImg');
+    if (img) img.src = '';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    obsEl('obsLightboxClose')?.addEventListener('click', closeObsLightbox);
+    obsEl('obsLightbox')?.addEventListener('click', (e) => {
+        if (e.target === obsEl('obsLightbox')) closeObsLightbox();
+    });
+});
+
+// ==========================================
 // TAB OBSERVATIONS
 // ==========================================
 
@@ -106,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnAddCfgObs) {
         btnAddCfgObs.addEventListener('click', () => {
             if (!obsEl('formEditId')?.value) {
-                alert('Simpan scene ini terlebih dahulu sebelum menambahkan observation.');
+                atlasToast.warning('Simpan scene ini terlebih dahulu sebelum menambahkan observation.');
                 return;
             }
             openCfgObsForm(null);
@@ -132,8 +290,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnSaveCfg) btnSaveCfg.addEventListener('click', saveCfgObsForm);
     const btnPickCfg = obsEl('btnPickCfgObsPosition');
     if (btnPickCfg) btnPickCfg.addEventListener('click', pickCfgObsPosition);
-    const cfgPhotoInput = obsEl('cfgObsPhoto');
-    if (cfgPhotoInput) cfgPhotoInput.addEventListener('change', onCfgPhotoSelected);
 
     loadObservations();
     // Data disegarkan saat tab Observations/Tag/Nav dibuka (obsScenes/types dipakai Data Manager & viewer)
@@ -183,7 +339,7 @@ function viewObservationInViewer(o) {
     const scene = obsScenes.find(s => String(s.id) === String(o.scene_id))
         || (typeof findSceneById === 'function' ? findSceneById(o.scene_id) : null);
     if (!scene || typeof showSceneInViewer !== 'function') {
-        alert('Scene untuk observation ini tidak ditemukan.');
+        atlasToast.error('Scene untuk observation ini tidak ditemukan.');
         return;
     }
 
@@ -336,8 +492,12 @@ async function openObservationCard(o) {
     if (!obsCardCurrent || String(obsCardCurrent.id) !== String(o.id)) return;
     obsCardCurrent = detail;
 
-    const photo = detail.photo
-        ? `<a class="obs-detail-photo" href="${escapeHtml(detail.photo)}" target="_blank" rel="noopener" title="Buka foto"><img src="${escapeHtml(detail.photo)}" alt=""></a>`
+    const mediaArr = detail.media || [];
+    const mediaHtml = mediaArr.length
+        ? `<div class="obs-media-grid">${mediaArr.map((m, i) => m.type === 'video'
+            ? `<div class="obs-media-item obs-media-vid-thumb" data-obs-media="${i}" title="Putar video"><span>▶️</span><span class="obs-media-file-name">${escapeHtml(m.name || 'video')}</span></div>`
+            : `<img class="obs-media-item" data-obs-media="${i}" src="${escapeHtml(m.path)}" alt="" loading="lazy" title="Perbesar">`
+          ).join('')}</div>`
         : '';
     const desc = detail.description ? `<p class="obs-detail-desc">${escapeHtml(detail.description)}</p>` : '';
     const actions = obsCanEdit ? obsDefaultActionsHtml() : '';
@@ -365,7 +525,7 @@ async function openObservationCard(o) {
             <button type="button" class="obs-detail-close" data-act="close" title="Tutup">✕</button>
         </div>
         <div class="obs-detail-body">
-            ${photo}
+            ${mediaHtml}
             ${desc}
             <dl class="obs-meta">
                 <div><dt>Area</dt><dd>${escapeHtml(detail.scene_area || '-')}</dd></div>
@@ -380,6 +540,13 @@ async function openObservationCard(o) {
         ${actions}
     `;
     card.classList.remove('hidden');
+
+    card.querySelectorAll('[data-obs-media]').forEach(el => {
+        el.addEventListener('click', () => {
+            const idx = parseInt(el.dataset.obsMedia, 10);
+            openObsLightbox(mediaArr[idx]);
+        });
+    });
 }
 
 // ---------- Baris aksi kartu: mode default vs mode ganti status ----------
@@ -422,9 +589,15 @@ async function saveObsStatusFromEditor() {
     const newStatus = select.value;
     if (newStatus === obsCardCurrent.status) {
         resetObsStatusEditor();
+        atlasToast.noChange();
         return;
     }
-    if (!confirm(`Ubah status menjadi "${newStatus}" dan simpan ke database?`)) return;
+    if (!await atlasConfirm({
+        title: 'Ganti status observation',
+        message: `Ubah status menjadi "${newStatus}" dan simpan ke database?`,
+        confirmText: 'Simpan',
+        danger: false
+    })) return;
 
     await setObservationStatus(obsCardCurrent, newStatus);
 }
@@ -449,7 +622,7 @@ async function setObservationStatus(o, status) {
         refreshViewerObservations();         // warna marker ikut berubah
         loadObservations();                  // daftar di tab Observations ikut diperbarui
     } catch (err) {
-        alert(err.message);
+        atlasToast.error(err.message || 'Gagal mengganti status observation.');
     }
 }
 
@@ -461,7 +634,40 @@ async function setObservationStatus(o, status) {
 let cfgObsData = [];        // Observation milik scene yang sedang diedit di Config
 let cfgObsEditingId = null; // null = mode tambah
 let cfgObsSaving = false;
-let cfgObsPhotoObjectUrl = null;
+
+// Snapshot nilai form + media saat form edit dibuka, untuk aturan
+// "Tidak ada perubahan untuk disimpan".
+const CFG_OBS_FIELDS = ['cfgObsTitle', 'cfgObsDesc', 'cfgObsType', 'cfgObsStatus',
+    'cfgObsPic', 'cfgObsDue', 'cfgObsPitch', 'cfgObsYaw'];
+let cfgObsBaseline = {};
+let cfgObsMediaBase = '';
+
+function cfgObsSnapshot() {
+    const state = {};
+    CFG_OBS_FIELDS.forEach(id => {
+        const el = obsEl(id);
+        if (el) state[id] = el.value;
+    });
+    return state;
+}
+
+function cfgObsCaptureBaseline() {
+    cfgObsBaseline = cfgObsSnapshot();
+    cfgObsMediaBase = cfgObsMedia().signature();
+}
+
+function cfgObsNothingChanged() {
+    if (cfgObsEditingId === null) return false;
+    const now = cfgObsSnapshot();
+    if (Object.keys(now).some(key => now[key] !== cfgObsBaseline[key])) return false;
+    return cfgObsMedia().signature() === cfgObsMediaBase;
+}
+
+let cfgObsMediaWidget = null;
+function cfgObsMedia() {
+    if (!cfgObsMediaWidget) cfgObsMediaWidget = obsCreateMediaWidget('cfgObs');
+    return cfgObsMediaWidget;
+}
 
 // Dipanggil dari scene-management.js saat scene dipilih / mode scene baru
 function setupConfigObservations(sceneId, sceneChanged) {
@@ -546,7 +752,7 @@ function fillCfgObsTypeSelect() {
         obsTypes, t => t.name, t => t.name);
 }
 
-function openCfgObsForm(o) {
+async function openCfgObsForm(o) {
     const wrap = obsEl('cfgObsFormWrap');
     if (!wrap) return;
 
@@ -562,10 +768,22 @@ function openCfgObsForm(o) {
     obsEl('cfgObsDue').value = o ? (o.due_date || '') : '';
     obsEl('cfgObsPitch').value = o ? Number(o.pitch).toFixed(2) : '';
     obsEl('cfgObsYaw').value = o ? Number(o.yaw).toFixed(2) : '';
-    showCfgObsPhoto(o && o.photo ? o.photo : null);
+
+    cfgObsMedia().reset([]);
+    if (o) {
+        // Daftar media tersimpan hanya tersedia di endpoint detail
+        try {
+            const res = await obsRequest(`${OBS_API}?id=${encodeURIComponent(o.id)}`);
+            if (cfgObsEditingId !== o.id) return; // user sudah pindah form
+            cfgObsMedia().reset((res.data && res.data.media) || []);
+        } catch (err) {
+            cfgObsMedia().reset([]);
+        }
+    }
 
     wrap.classList.remove('hidden');
     renderConfigObsList(); // tandai baris yang sedang diedit
+    cfgObsCaptureBaseline();
     wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -575,64 +793,19 @@ function closeCfgObsForm() {
 
     const wasEditing = cfgObsEditingId !== null;
     cfgObsEditingId = null;
-    showCfgObsPhoto(null);
+    if (cfgObsMediaWidget) cfgObsMediaWidget.reset([]);
     if (wasEditing) renderConfigObsList();
-}
-
-// null = reset; string = tampilkan foto tersimpan di server
-function showCfgObsPhoto(existingPath) {
-    if (cfgObsPhotoObjectUrl) {
-        URL.revokeObjectURL(cfgObsPhotoObjectUrl);
-        cfgObsPhotoObjectUrl = null;
-    }
-    const input = obsEl('cfgObsPhoto');
-    if (input) input.value = '';
-    const img = obsEl('cfgObsPhotoPreview');
-    const previewWrap = obsEl('cfgObsPhotoPreviewWrap');
-    const removeWrap = obsEl('cfgObsRemovePhotoWrap');
-    const removeCb = obsEl('cfgObsRemovePhoto');
-    if (removeCb) removeCb.checked = false;
-
-    if (existingPath) {
-        if (img) img.src = existingPath;
-        if (previewWrap) previewWrap.classList.remove('hidden');
-        if (removeWrap) removeWrap.classList.remove('hidden');
-    } else {
-        if (img) img.src = '';
-        if (previewWrap) previewWrap.classList.add('hidden');
-        if (removeWrap) removeWrap.classList.add('hidden');
-    }
-}
-
-function onCfgPhotoSelected() {
-    const input = obsEl('cfgObsPhoto');
-    const file = input && input.files && input.files[0];
-    if (!file) return;
-
-    if (cfgObsPhotoObjectUrl) URL.revokeObjectURL(cfgObsPhotoObjectUrl);
-    cfgObsPhotoObjectUrl = URL.createObjectURL(file);
-
-    const img = obsEl('cfgObsPhotoPreview');
-    const previewWrap = obsEl('cfgObsPhotoPreviewWrap');
-    if (img) img.src = cfgObsPhotoObjectUrl;
-    if (previewWrap) previewWrap.classList.remove('hidden');
-
-    // Foto baru menggantikan yang lama, jadi opsi "hapus" tidak relevan
-    const removeCb = obsEl('cfgObsRemovePhoto');
-    if (removeCb) removeCb.checked = false;
-    const removeWrap = obsEl('cfgObsRemovePhotoWrap');
-    if (removeWrap) removeWrap.classList.add('hidden');
 }
 
 function pickCfgObsPosition() {
     const sceneId = obsEl('formEditId')?.value;
     const scene = sceneId && typeof findSceneById === 'function' ? findSceneById(sceneId) : null;
     if (!scene) {
-        alert('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
+        atlasToast.error('Data scene yang sedang diedit tidak ditemukan. Simpan atau pilih scene terlebih dahulu.');
         return;
     }
     if (typeof startCustomPicker !== 'function') {
-        alert('Modul viewer belum siap.');
+        atlasToast.warning('Modul viewer belum siap. Buka tab Viewer terlebih dahulu.');
         return;
     }
 
@@ -666,16 +839,20 @@ async function saveCfgObsForm() {
 
     const sceneId = obsEl('formEditId')?.value;
     if (!sceneId) {
-        alert('Scene ini belum tersimpan.');
+        atlasToast.warning('Scene ini belum tersimpan.');
         return;
     }
     if (!obsEl('cfgObsTitle').value.trim()) {
-        alert('Judul wajib diisi.');
+        atlasToast.warning('Judul wajib diisi.');
         obsEl('cfgObsTitle').focus();
         return;
     }
     if (obsEl('cfgObsPitch').value === '' || obsEl('cfgObsYaw').value === '') {
-        alert('Tentukan posisi marker dengan tombol "Atur dari Viewer".');
+        atlasToast.warning('Tentukan posisi marker dengan tombol "Atur dari Viewer".');
+        return;
+    }
+    if (cfgObsNothingChanged()) {
+        atlasToast.noChange();
         return;
     }
 
@@ -692,26 +869,19 @@ async function saveCfgObsForm() {
     formData.set('pitch', obsEl('cfgObsPitch').value);
     formData.set('yaw', obsEl('cfgObsYaw').value);
 
-    const photoInput = obsEl('cfgObsPhoto');
-    if (photoInput && photoInput.files && photoInput.files[0]) {
-        formData.set('photo', photoInput.files[0]);
-    }
-    if (obsEl('cfgObsRemovePhoto')?.checked) {
-        formData.set('remove_photo', '1');
-    }
-
     const btn = obsEl('btnSaveCfgObs');
     cfgObsSaving = true;
     if (btn) btn.disabled = true;
 
     try {
+        await cfgObsMedia().uploadAndApply(formData);
         const result = await obsRequest(OBS_API, { method: 'POST', body: formData });
         closeCfgObsForm();
         loadConfigObservations(sceneId);
         refreshViewerObservations();
-        alert(result.message);
+        atlasToast.success(result.message || 'Observation tersimpan.');
     } catch (err) {
-        alert(err.message);
+        atlasToast.error(err.message || 'Gagal menyimpan observation.');
     } finally {
         cfgObsSaving = false;
         if (btn) btn.disabled = false;
@@ -720,7 +890,8 @@ async function saveCfgObsForm() {
 
 async function deleteCfgObs(id) {
     const o = cfgObsData.find(x => String(x.id) === String(id));
-    if (!o || !confirm(`Hapus observation "${o.title}"?`)) return;
+    if (!o) return;
+    if (!await atlasConfirm({ message: `Observation "${o.title}" akan dihapus permanen.` })) return;
 
     const formData = new FormData();
     formData.set('action', 'delete');
@@ -732,7 +903,8 @@ async function deleteCfgObs(id) {
         if (obsCardCurrent && String(obsCardCurrent.id) === String(id)) hideObservationCard();
         loadConfigObservations(obsEl('formEditId')?.value);
         refreshViewerObservations();
+        atlasToast.deleted('Observation');
     } catch (err) {
-        alert(err.message);
+        atlasToast.error(err.message || 'Gagal menghapus observation.');
     }
 }

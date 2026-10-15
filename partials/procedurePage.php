@@ -165,7 +165,7 @@ $psCanManage = ($userRole === 'admin') && ($userStatus === 'approved');
 
             <div class="ps-ed-section">
                 <h3>Enrolled Users</h3>
-                <div class="hint" style="margin-bottom:10px">Only enrolled users can run this scenario.</div>
+                <div class="hint hint-tight">Only enrolled users can run this scenario.</div>
                 <div id="psEnrollList" class="ps-enroll-grid"></div>
             </div>
 

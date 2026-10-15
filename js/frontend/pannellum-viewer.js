@@ -213,12 +213,12 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             
             if (!overlay) {
-                alert('Elemen overlay "orientationPickerOverlay" belum ditambahkan ke HTML!');
+                atlasToast.error('Elemen overlay "orientationPickerOverlay" belum tersedia di halaman.');
                 return;
             }
 
             if (typeof viewer === 'undefined' || !viewer) {
-                alert('Viewer belum aktif atau panorama belum dimuat. Buka tab Viewer terlebih dahulu setidaknya sekali.');
+                atlasToast.warning('Viewer belum aktif atau panorama belum dimuat. Buka tab Viewer terlebih dahulu setidaknya sekali.');
                 return;
             }
 
@@ -306,7 +306,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         panoForm.dispatchEvent(submitEvent);
                     }, 200);
                 } else {
-                    alert('Orientasi default berhasil dipilih dan dimasukkan ke form, tetapi Scene ID masih kosong. Mohon lengkapi data lainnya.');
+                    atlasToast.warning('Arah pandang sudah dimasukkan ke form, tetapi Scene ID masih kosong. Lengkapi data scene lainnya lalu simpan scene ini terlebih dahulu.');
                 }
             }
         });

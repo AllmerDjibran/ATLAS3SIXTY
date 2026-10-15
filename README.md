@@ -54,3 +54,62 @@ version 7.0.0
 - menambahkan halaman Dashboard
 - menambahkan halaman Observations
 - menambahkan halaman Procedures
+
+version 7.0.1
+- membetulkan bug dimana setelah login yang muncul halaman kosong dan bukan dashboard
+
+version 8.0.0
+- menambahkan halaman khusus manajemen Nav Links: tab sendiri di navbar, toolbar filter per scene, daftar kartu nav link, form inline untuk pin posisi panah dan orientasi kedatangan, serta simpan massal lewat CSV
+- menambahkan endpoint bulk_update nav links dan pengambilan semua nav links sekaligus (sebelumnya harus per scene)
+
+version 9.0.0
+- menambahkan halaman Data Manager: satu panel gabungan untuk Tag, Nav Links, dan Observations dengan staging perubahan (baris ditandai saat dirty, lalu Save All / Discard / ekspor CSV)
+- menggabungkan tiga halaman manajemen lama menjadi tiga tab yang berbagi satu panel Data Manager
+
+version 9.1.0
+- menambahkan dukungan multi-mount untuk Pengaturan PI Historian, sekarang bisa dibuka dari modal Tag Editor maupun dari sidebar Config
+
+version 9.1.1
+- menata halaman Config: section Nav Links / Tag / Observation dikeluarkan dari form scene, daftar scene pindah ke kiri dan kartu PI Historian ke sidebar kanan
+- memindahkan kartu Pengaturan PI dari Data Manager ke sidebar scene di Config
+
+version 9.1.2
+- membetulkan posisi scroll form Config yang melompat ke atas setelah memakai tombol "Atur dari Viewer"
+
+version 9.2.0
+- menambahkan statistik user aktif dan KPI scene / tag / dokumen di Dashboard
+- menghapus tiga chart Dashboard yang tidak dipakai
+
+version 10.0.0
+- menambahkan pembacaan EXIF (koordinat GPS dan tanggal foto) dari file panorama saat upload, lalu dipetakan ke latitude, longitude, dan tanggal scene
+
+version 10.1.0
+- menambahkan tombol "Gunakan koordinat & tanggal gambar" dan modal perbandingan nilai EXIF dengan data scene yang sedang diedit
+- EXIF tidak lagi mengisi form secara otomatis
+
+version 10.1.1
+- membetulkan file panorama scene lama tidak muncul di input choose file sehingga tidak bisa dibaca EXIF-nya
+- membuang field file "gaung" dari FormData saat menyimpan agar file panorama yang sudah ada tidak tertimpa
+
+version 11.0.0
+- menambahkan unggah media foto dan video pada Observation, lengkap dengan lightbox untuk menampilkannya di viewer
+
+version 11.1.0
+- menambahkan pencarian tag realtime di halaman Viewer: ketik label, hasil langsung muncul dan bisa dilompat ke posisinya
+
+version 11.2.0
+- menambahkan gambaran sektor FOV (field of view) pada minimap sesuai arah panorama
+
+version 11.2.1
+- membetulkan empat endpoint yang belum memiliki guard sesi/role (baca = approved, tulis = admin/contributor)
+- membetulkan sel tabel Data Manager yang masih menampilkan input untuk visitor, sekarang read-only
+
+version 12.0.0
+- menyatukan design token (warna, radius, bayangan, ukuran target sentuh) dan membangun satu layer responsive di css/responsive.css untuk semua halaman, mencakup ponsel, tablet, laptop, desktop, dan layar lebar
+- tabel berubah menjadi kartu pada layar sempit tanpa mengubah markup lama
+
+version 13.0.0
+- menambahkan sistem notifikasi universal: toast di kanan-atas dengan aksen warna per tipe (success dan info hilang sendiri, error dan warning menetap dengan tombol tutup) dan modal konfirmasi sebagai pengganti window.alert / window.confirm
+- menambahkan aturan simpan universal: "Tidak ada perubahan untuk disimpan" saat data tidak diubah, dan pesan seragam "{Entitas} berhasil diperbarui / ditambahkan / dihapus" dari backend (aksi massal memakai "(N baris)")
+- menghapus semua mekanisme pesan lama (pesan inline .formNote, #dmMsg, #userAlertContainer, .te-toast, .ps-toast, .dash-error) dari 16 file JS, 10 controller PHP, dan 4 partial
+- membetulkan editor skenario Procedures yang error saat dibuka karena fungsi pengumpul form belum ada, dan kegagalan simpan skenario yang sebelumnya dilaporkan tanpa pesan

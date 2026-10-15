@@ -31,6 +31,9 @@ const OBS_TYPES = [
 ];
 
 const OBS_MAX_PHOTO_BYTES = 8 * 1024 * 1024; // 8 MB
+const OBS_MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
+const OBS_MAX_MEDIA       = 5;
+const OBS_VIDEO_EXTS      = ['mp4', 'webm', 'mov', 'm4v'];
 const OBS_PHOTO_DIR       = 'uploads/observations/';
 
 // Alias kolom dibuat agar frontend tetap memakai nama field form (pic, description, dst.)
@@ -40,10 +43,15 @@ const OBS_SELECT = "SELECT o.*,
         o.status_change_date   AS status_changed_at,
         o.type                 AS type_name,
         s.scene_id             AS scene_code,
+        s.title                AS scene_title,
         s.area                 AS scene_area,
         (SELECT oa.file_path FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id
-          ORDER BY oa.id DESC LIMIT 1) AS photo
+         WHERE oa.observation_id = o.observation_id
+           AND (LOWER(oa.file_path) LIKE '%.jpg' OR LOWER(oa.file_path) LIKE '%.jpeg'
+                OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
+          ORDER BY oa.id DESC LIMIT 1) AS photo,
+        (SELECT COUNT(*) FROM observation_attachments oa
+          WHERE oa.observation_id = o.observation_id) AS media_count
     FROM observations o
     JOIN scenes s ON s.id = o.scene_id";
 
@@ -117,38 +125,59 @@ function obsLogStatus(PDO $pdo, $observationId, $status, $changedAt) {
     $stmt->execute([$observationId, $status, obsCurrentUser(), $changedAt]);
 }
 
-// ---------- Foto (tabel observation_attachments) ----------
+// ---------- Media (foto/video, tabel observation_attachments) ----------
 
-function obsSavePhoto(array $file) {
+function obsMediaIsVideo($path) {
+    return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), OBS_VIDEO_EXTS, true);
+}
+
+function obsSaveMedia(array $file) {
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        throw new ObsInputException('Gagal mengunggah foto (kode error ' . $file['error'] . ').');
-    }
-    if ($file['size'] > OBS_MAX_PHOTO_BYTES) {
-        throw new ObsInputException('Ukuran foto maksimal 8 MB.');
+        throw new ObsInputException('Gagal mengunggah media (kode error ' . $file['error'] . ').');
     }
 
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
     $info = @getimagesize($file['tmp_name']);
-    if ($info === false) {
-        throw new ObsInputException('File yang diunggah bukan gambar yang valid.');
-    }
 
-    $extMap = [
-        IMAGETYPE_JPEG => 'jpg',
-        IMAGETYPE_PNG  => 'png',
-        IMAGETYPE_WEBP => 'webp'
-    ];
-    if (!isset($extMap[$info[2]])) {
-        throw new ObsInputException('Format foto harus JPG, PNG, atau WEBP.');
+    if ($info !== false) {
+        if ($file['size'] > OBS_MAX_PHOTO_BYTES) {
+            throw new ObsInputException('Ukuran foto maksimal 8 MB.');
+        }
+        $extMap = [
+            IMAGETYPE_JPEG => 'jpg',
+            IMAGETYPE_PNG  => 'png',
+            IMAGETYPE_WEBP => 'webp'
+        ];
+        if (!isset($extMap[$info[2]])) {
+            throw new ObsInputException('Format foto harus JPG, PNG, atau WEBP.');
+        }
+        $ext = $extMap[$info[2]];
+    } else {
+        // Bukan gambar: harus video dengan ekstensi & MIME yang diizinkan
+        if (!in_array($ext, OBS_VIDEO_EXTS, true)) {
+            throw new ObsInputException('Format tidak didukung. Foto: JPG/PNG/WEBP. Video: MP4/WEBM/MOV.');
+        }
+        if ($file['size'] > OBS_MAX_VIDEO_BYTES) {
+            throw new ObsInputException('Ukuran video maksimal 25 MB.');
+        }
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime = finfo_file($finfo, $file['tmp_name']);
+            finfo_close($finfo);
+            if (strpos((string) $mime, 'video/') !== 0) {
+                throw new ObsInputException('File bukan video yang valid.');
+            }
+        }
     }
 
     $dir = __DIR__ . '/' . OBS_PHOTO_DIR;
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-        throw new ObsInputException('Gagal membuat folder upload foto.');
+        throw new ObsInputException('Gagal membuat folder upload media.');
     }
 
-    $name = 'obs_' . bin2hex(random_bytes(10)) . '.' . $extMap[$info[2]];
+    $name = 'obs_' . bin2hex(random_bytes(10)) . '.' . $ext;
     if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
-        throw new ObsInputException('Gagal menyimpan foto yang diunggah.');
+        throw new ObsInputException('Gagal menyimpan media yang diunggah.');
     }
 
     return OBS_PHOTO_DIR . $name;
@@ -164,23 +193,50 @@ function obsDeletePhoto($path) {
     }
 }
 
-// Ganti seluruh lampiran milik satu observation dengan satu foto baru (atau kosongkan).
-function obsReplaceAttachments(PDO $pdo, $observationId, $newPath, $newSize, $now) {
+// Samuaikan lampiran observation dengan daftar path final: hapus yang tidak
+// ada di daftar, tambahkan yang baru. Dipanggil hanya saat form mengirim media.
+function obsSyncAttachments(PDO $pdo, $observationId, array $finalPaths, $now) {
+    $final = array_values(array_unique($finalPaths));
+    if (count($final) > OBS_MAX_MEDIA) {
+        throw new ObsInputException('Maksimal ' . OBS_MAX_MEDIA . ' media per observation.');
+    }
+
+    foreach ($final as $p) {
+        if (strpos($p, OBS_PHOTO_DIR) !== 0 || !is_file(__DIR__ . '/' . $p)) {
+            throw new ObsInputException('Media tidak valid: ' . basename($p));
+        }
+    }
+
     $stmt = $pdo->prepare('SELECT file_path FROM observation_attachments WHERE observation_id = ?');
     $stmt->execute([$observationId]);
-    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $oldPath) {
-        obsDeletePhoto($oldPath);
+    $current = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    $del = $pdo->prepare('DELETE FROM observation_attachments WHERE observation_id = ? AND file_path = ?');
+    foreach (array_diff($current, $final) as $p) {
+        $del->execute([$observationId, $p]);
+        obsDeletePhoto($p);
     }
 
-    $pdo->prepare('DELETE FROM observation_attachments WHERE observation_id = ?')
-        ->execute([$observationId]);
-
-    if ($newPath !== null) {
-        $pdo->prepare('INSERT INTO observation_attachments
-                (observation_id, file_path, file_size, created_at)
-            VALUES (?, ?, ?, ?)')
-            ->execute([$observationId, $newPath, $newSize, $now]);
+    $ins = $pdo->prepare('INSERT INTO observation_attachments
+            (observation_id, file_path, file_size, created_at)
+        VALUES (?, ?, ?, ?)');
+    foreach (array_diff($final, $current) as $p) {
+        $size = @filesize(__DIR__ . '/' . $p) ?: null;
+        $ins->execute([$observationId, $p, $size, $now]);
     }
+}
+
+// Daftar media (path + tipe + nama) untuk satu observation
+function obsFetchMedia(PDO $pdo, $observationId) {
+    $stmt = $pdo->prepare('SELECT file_path FROM observation_attachments WHERE observation_id = ? ORDER BY id');
+    $stmt->execute([$observationId]);
+    return array_map(function ($p) {
+        return [
+            'path' => $p,
+            'name' => basename($p),
+            'type' => obsMediaIsVideo($p) ? 'video' : 'image'
+        ];
+    }, $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
 // ---------- Validasi input form ----------
@@ -301,6 +357,8 @@ function obsActionDetail(PDO $pdo) {
         throw new ObsInputException('Observation tidak ditemukan.');
     }
 
+    $row['media'] = obsFetchMedia($pdo, $row['observation_id']);
+
     obsRespond([
         'status'  => 'success',
         'data'    => $row,
@@ -308,20 +366,30 @@ function obsActionDetail(PDO $pdo) {
     ]);
 }
 
+// Unggah satu file media (foto/video) sebelum save; mengembalikan path tersimpan
+function obsActionUploadMedia(PDO $pdo) {
+    if (!isset($_FILES['file'])) {
+        throw new ObsInputException('Tidak ada file yang diunggah.');
+    }
+    $path = obsSaveMedia($_FILES['file']);
+    obsRespond(['status' => 'success', 'message' => 'Media berhasil diunggah.', 'path' => $path]);
+}
+
 function obsActionSave(PDO $pdo) {
     $input = obsReadInput($pdo);
     $id = (int)($_POST['id'] ?? 0);
     $now = obsNowUtc();
 
-    $hasNewPhoto = isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE;
-    $removePhoto = ($_POST['remove_photo'] ?? '') === '1';
-
-    $newPhotoPath = null;
-    $newPhotoSize = null;
-    if ($hasNewPhoto) {
-        $newPhotoPath = obsSavePhoto($_FILES['photo']);
-        $newPhotoSize = (int)$_FILES['photo']['size'];
+    // Media dikirim dua tahap: file sudah diunggah lewat action=upload_media,
+    // form save hanya mengirim daftar path final (media_paths[]) + flag sinkron.
+    $hasMediaSync = isset($_POST['has_media_field']);
+    $mediaPaths = $_POST['media_paths'] ?? [];
+    if (!is_array($mediaPaths)) {
+        $mediaPaths = [];
     }
+    $mediaPaths = array_values(array_filter(array_map('strval', $mediaPaths), function ($p) {
+        return $p !== '';
+    }));
 
     try {
         // Mode edit: ambil data lama
@@ -371,13 +439,10 @@ function obsActionSave(PDO $pdo) {
                 obsLogStatus($pdo, $observationId, $input['status'], $now);
             }
 
-            if ($hasNewPhoto || $removePhoto) {
-                obsReplaceAttachments($pdo, $observationId,
-                    $hasNewPhoto ? $newPhotoPath : null,
-                    $hasNewPhoto ? $newPhotoSize : null,
-                    $now);
+            if ($hasMediaSync) {
+                obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
-            $message = 'Observation berhasil diperbarui!';
+            $message = 'Observation berhasil diperbarui.';
         } else {
             $observationId = obsNewPublicId($pdo);
 
@@ -410,13 +475,10 @@ function obsActionSave(PDO $pdo) {
 
             obsLogStatus($pdo, $observationId, $input['status'], $now);
 
-            if ($newPhotoPath !== null) {
-                $pdo->prepare('INSERT INTO observation_attachments
-                        (observation_id, file_path, file_size, created_at)
-                    VALUES (?, ?, ?, ?)')
-                    ->execute([$observationId, $newPhotoPath, $newPhotoSize, $now]);
+            if ($hasMediaSync && count($mediaPaths) > 0) {
+                obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
-            $message = 'Observation berhasil disimpan!';
+            $message = 'Observation berhasil ditambahkan.';
         }
 
         $pdo->commit();
@@ -424,8 +486,6 @@ function obsActionSave(PDO $pdo) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        // Database gagal: buang foto baru agar tidak jadi file yatim
-        obsDeletePhoto($newPhotoPath);
         if ($e instanceof ObsInputException) {
             throw $e;
         }
@@ -463,7 +523,7 @@ function obsActionSetStatus(PDO $pdo) {
 
     obsRespond([
         'status'  => 'success',
-        'message' => 'Status diperbarui.',
+        'message' => 'Status observation berhasil diperbarui.',
         'data'    => obsFetchOne($pdo, $id)
     ]);
 }
@@ -575,7 +635,7 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
 
     obsRespond([
         'status'  => 'success',
-        'message' => "$saved observation tersimpan.",
+        'message' => "Observation berhasil diperbarui ($saved baris).",
         'data'    => $rows
     ]);
 }
@@ -613,6 +673,9 @@ try {
         switch ($action) {
             case 'save':
                 obsActionSave($pdo);
+                break;
+            case 'upload_media':
+                obsActionUploadMedia($pdo);
                 break;
             case 'set_status':
                 obsActionSetStatus($pdo);

@@ -1,6 +1,10 @@
 <?php
 require_once 'databaseConnection.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 header('Content-Type: application/json; charset=utf-8');
 
 $pdo = getDBConnection();
@@ -10,6 +14,21 @@ $method = $_SERVER['REQUEST_METHOD'];
 // nav_links.symbol di databaseConnection.php)
 $allowedSymbols = ['up', 'down', 'right', 'left', 'up-right', 'up-left', 'down-right', 'down-left'];
 
+function nlCanRead() {
+    return ($_SESSION['status'] ?? 'guest') === 'approved' && isset($_SESSION['user']);
+}
+
+function nlCanWrite() {
+    return ($_SESSION['status'] ?? 'guest') === 'approved'
+        && in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true);
+}
+
+function nlDeny($message) {
+    http_response_code(403);
+    echo json_encode(['status' => 'error', 'message' => $message]);
+    exit;
+}
+
 function sceneExists($pdo, $id) {
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM scenes WHERE id = ?");
     $stmt->execute([$id]);
@@ -18,6 +37,14 @@ function sceneExists($pdo, $id) {
 
 // Tangani berdasarkan jenis request (GET, POST, DELETE)
 try {
+    if (!nlCanRead()) {
+        nlDeny('Akses ditolak. Silakan login dengan akun yang sudah disetujui.');
+    }
+
+    if ($method !== 'GET' && !nlCanWrite()) {
+        nlDeny('Hanya admin dan contributor yang dapat mengubah nav link.');
+    }
+
     if ($method === 'GET') {
         // READ SEMUA nav link lintas scene (untuk tabel Data Manager)
         if (!empty($_GET['all'])) {
@@ -114,7 +141,7 @@ try {
 
             echo json_encode([
                 'status' => 'success',
-                'message' => "$saved nav link tersimpan.",
+                'message' => "Nav link berhasil diperbarui ($saved baris).",
                 'data' => $out->fetchAll(PDO::FETCH_ASSOC)
             ]);
             exit;
@@ -137,12 +164,12 @@ try {
 
         // Validasi data wajib
         if ($sceneId <= 0 || $targetSceneId <= 0) {
-            echo json_encode(['status' => 'error', 'message' => 'Scene asal dan Scene tujuan wajib diisi!']);
+            echo json_encode(['status' => 'error', 'message' => 'Scene asal dan Scene tujuan wajib diisi.']);
             exit;
         }
 
         if ($sceneId === $targetSceneId) {
-            echo json_encode(['status' => 'error', 'message' => 'Scene tujuan tidak boleh sama dengan scene saat ini!']);
+            echo json_encode(['status' => 'error', 'message' => 'Scene tujuan tidak boleh sama dengan scene saat ini.']);
             exit;
         }
 
@@ -175,7 +202,7 @@ try {
                 exit;
             }
 
-            echo json_encode(['status' => 'success', 'message' => 'Nav link berhasil diperbarui!']);
+            echo json_encode(['status' => 'success', 'message' => 'Nav link berhasil diperbarui.']);
         } else {
             // CREATE Nav Link Baru
             $stmt = $pdo->prepare("
@@ -184,7 +211,7 @@ try {
             ");
             $stmt->execute([$sceneId, $targetSceneId, $label, $symbol, $pitch, $yaw, $targetPitch, $targetYaw]);
 
-            echo json_encode(['status' => 'success', 'message' => 'Nav link baru berhasil ditambahkan!']);
+            echo json_encode(['status' => 'success', 'message' => 'Nav link berhasil ditambahkan.']);
         }
         exit;
     } 
@@ -207,7 +234,7 @@ try {
             exit;
         }
 
-        echo json_encode(['status' => 'success', 'message' => 'Nav link berhasil dihapus!']);
+        echo json_encode(['status' => 'success', 'message' => 'Nav link berhasil dihapus.']);
         exit;
     }
 

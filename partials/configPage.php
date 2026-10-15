@@ -26,6 +26,12 @@
 
         <input id="panoramaUpload" name="panoramaUpload" type="file" accept=".png, .jpg, .jpeg" required>
         <div class="hint">Equirectangular images, 2:1 ratio (e.g. 4096×2048). JPG/PNG.</div>
+        <div class="exifRow">
+            <button type="button" id="btnReadExif" class="btn-sm" title="Ambil GPS & tanggal pemotretan dari metadata EXIF gambar JPEG">🛰 Baca GPS &amp; Tanggal (EXIF)</button>
+            <button type="button" id="btnUseExif" class="btn-sm btnUseExif hidden" title="Terapkan koordinat & tanggal hasil baca EXIF ke form">📥 Gunakan Koordinat &amp; Tanggal Gambar</button>
+            <span id="exifHint" class="hint"></span>
+        </div>
+        <div id="exifSource" class="hint hidden"></div>
 
         <input id="sceneId" name="sceneId" type="text" placeholder="Scene ID" required>
 
@@ -101,6 +107,39 @@
             <button type="button" id="btnDeleteScene" class="hidden">Hapus</button>
         </div>
     </form>
+
+        <!-- Modal perbandingan data form vs data gambar (EXIF) -->
+        <div id="exifModal" class="exif-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exifModalTitle">
+            <div class="exif-modal-card">
+                <div class="exif-modal-head">
+                    <h5 id="exifModalTitle">Gunakan koordinat &amp; tanggal dari gambar?</h5>
+                    <button type="button" id="btnCloseExifModal" class="btn-sm" title="Tutup">✕</button>
+                </div>
+                <div class="exif-modal-body">
+                    <div class="exif-compare">
+                        <div class="exif-col">
+                            <div class="exif-col-title">📝 Data di form sekarang</div>
+                            <div class="exif-row"><span class="exif-k">Latitude</span><span class="exif-v" data-side="cur-lat">—</span></div>
+                            <div class="exif-row"><span class="exif-k">Longitude</span><span class="exif-v" data-side="cur-lng">—</span></div>
+                            <div class="exif-row"><span class="exif-k">Tanggal &amp; jam</span><span class="exif-v" data-side="cur-dt">—</span></div>
+                            <div class="exif-map" id="exifMapCur"></div>
+                        </div>
+                        <div class="exif-col exif-col--img">
+                            <div class="exif-col-title">🛰 Data dari gambar <small id="exifModalFileName"></small></div>
+                            <div class="exif-row"><span class="exif-k">Latitude</span><span class="exif-v" data-side="img-lat">—</span></div>
+                            <div class="exif-row"><span class="exif-k">Longitude</span><span class="exif-v" data-side="img-lng">—</span></div>
+                            <div class="exif-row"><span class="exif-k">Tanggal &amp; jam</span><span class="exif-v" data-side="img-dt">—</span></div>
+                            <div class="exif-map" id="exifMapImg"></div>
+                        </div>
+                    </div>
+                    <div class="hint" id="exifModalNote"></div>
+                </div>
+                <div class="exif-modal-foot">
+                    <button type="button" id="btnExifOverwrite">Ganti pakai data gambar</button>
+                    <button type="button" id="btnExifCancel" class="btn-sm">Batal</button>
+                </div>
+            </div>
+        </div>
 
         <!-- ========================================================= -->
         <!-- PANEL NAV LINK (di luar form scene, di bawahnya)              -->
@@ -294,21 +333,16 @@
                         <div class="hint">Arahkan crosshair di viewer ke titik temuan.</div>
                     </section>
 
-                    <!-- 3. Foto -->
+                    <!-- 3. Media (foto/video) -->
                     <section class="nl-group">
                         <h6 class="nl-group-title">
-                            <span class="nl-step">3</span> Foto
+                            <span class="nl-step">3</span> Media
                             <span class="fieldBadge">opsional</span>
                         </h6>
                         <div class="nl-field">
-                            <div id="cfgObsPhotoPreviewWrap" class="obs-photo-preview hidden">
-                                <img id="cfgObsPhotoPreview" src="" alt="Pratinjau foto">
-                            </div>
-                            <input type="file" id="cfgObsPhoto" accept="image/png, image/jpeg, image/webp">
-                            <label id="cfgObsRemovePhotoWrap" class="obs-check hidden">
-                                <input type="checkbox" id="cfgObsRemovePhoto" value="1"> Hapus foto saat ini
-                            </label>
-                            <div class="hint">JPG, PNG, atau WEBP. Maksimal 8 MB.</div>
+                            <div id="cfgObsMediaList" class="obs-media-preview-list"></div>
+                            <input type="file" id="cfgObsMediaInput" accept="image/png, image/jpeg, image/webp, video/mp4, video/webm, video/quicktime" multiple>
+                            <div id="cfgObsMediaHint" class="hint">Maksimal 5 media. Foto JPG/PNG/WEBP maks 8 MB; video MP4/WEBM/MOV maks 25 MB.</div>
                         </div>
                     </section>
                 </div>

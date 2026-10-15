@@ -49,6 +49,4 @@ $dashCanViewUsers = (($userRole === 'admin') && ($userStatus === 'approved'));
             <div class="dash-card-body" id="dashCardActivity"></div>
         </div>
     </div>
-
-    <div id="dashError" class="dash-error hidden"></div>
 </div>

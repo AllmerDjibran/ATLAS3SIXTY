@@ -162,8 +162,6 @@ function dashRender(stats, canViewUsers) {
 async function dashLoad() {
     if (dashLoading) return;
     dashLoading = true;
-    const errBox = dashEl('dashError');
-    errBox.classList.add('hidden');
     try {
         const res = await fetch('dashboardController.php');
         const data = await res.json();
@@ -172,8 +170,7 @@ async function dashLoad() {
         dashEl('dashUpdatedAt').textContent = 'Diperbarui ' + new Date(data.generatedAt.replace(' ', 'T')).toLocaleTimeString();
         dashLoaded = true;
     } catch (e) {
-        errBox.textContent = 'Gagal memuat dashboard: ' + e.message;
-        errBox.classList.remove('hidden');
+        atlasToast.error('Gagal memuat dashboard: ' + e.message);
     } finally {
         dashLoading = false;
     }

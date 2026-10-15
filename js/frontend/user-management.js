@@ -1,5 +1,6 @@
 // ==========================================
-// USER MANAGEMENT (SEARCH, CRUD, ALERT)
+// USER MANAGEMENT (SEARCH, CRUD, NOTIFIKASI TOAST)
+// Notifikasi memakai atlasToast/atlasConfirm dari utils.js.
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
 
@@ -37,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch('userManagement.php', { method: 'POST', body: formData });
                 const result = await response.json();
-                showAlertMessage(result.message, result.status === 'success');
+                atlasToast.respond(result, 'Akun gagal ditambahkan.');
 
                 if (result.status === 'success') {
                     addAccountForm.reset();
@@ -46,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (error) {
                 console.error('Error:', error);
+                atlasToast.connectionError('menambahkan akun');
             }
         });
     }
@@ -64,53 +66,17 @@ function fetchData(page = 1, search = '') {
         .catch(error => console.error('Gagal mengambil data:', error));
 }
 
-function showAlertMessage(message, isSuccess = true) {
-    let alertContainer = document.getElementById('userAlertContainer');
-
-    if (!alertContainer) {
-        alertContainer = document.createElement('div');
-        alertContainer.id = 'userAlertContainer';
-        document.body.appendChild(alertContainer);
+// Nilai awal kontrol baris tabel akun (baris dirender dari HTML server):
+// - input  -> defaultValue (atribut value saat render)
+// - select -> option yang punya atribut selected (atau option pertama bila tak ada)
+// Dipakai aturan "Tidak ada perubahan untuk disimpan" saat tombol Simpan baris ditekan.
+function acctOriginalValue(el) {
+    if (!el) return '';
+    if (el.tagName === 'SELECT') {
+        const selected = Array.from(el.options).find(o => o.hasAttribute('selected'));
+        return selected ? selected.value : (el.options.length ? el.options[0].value : '');
     }
-
-    alertContainer.style.cssText = `
-        position: fixed;
-        top: 75px;
-        left: 20px;
-        z-index: 9999;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-width: 350px;
-        pointer-events: none;
-    `;
-
-    const alertItem = document.createElement('div');
-    const bg = isSuccess ? '#d4edda' : '#f8d7da';
-    const color = isSuccess ? '#155724' : '#721c24';
-
-    alertItem.style.cssText = `
-        padding: 12px 16px;
-        background: ${bg};
-        color: ${color};
-        border-radius: 6px;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-        opacity: 1;
-        transform: translateY(0);
-        transition: opacity 0.5s ease, transform 0.5s ease;
-        pointer-events: auto;
-    `;
-    alertItem.textContent = message;
-
-    alertContainer.appendChild(alertItem);
-
-    setTimeout(() => {
-        alertItem.style.opacity = '0';
-        alertItem.style.transform = 'translateY(-10px)';
-        setTimeout(() => {
-            alertItem.remove();
-        }, 500);
-    }, 2000);
+    return el.defaultValue || '';
 }
 
 // ---- Event Delegation: Update, Reset Password, Hapus User ----
@@ -121,14 +87,28 @@ document.addEventListener('click', async function(e) {
 
     if (btnUpdate) {
         const userId = btnUpdate.getAttribute('data-id');
+        const usernameInput = document.getElementById(`input-username-${userId}`);
+        const statusSelect = document.getElementById(`input-status-${userId}`);
+        const roleSelect = document.getElementById(`input-role-${userId}`);
+
+        // Bandingkan nilai sekarang dengan nilai bawaan hasil render server.
+        const unchanged =
+            usernameInput.value === acctOriginalValue(usernameInput) &&
+            statusSelect.value === acctOriginalValue(statusSelect) &&
+            roleSelect.value === acctOriginalValue(roleSelect);
+        if (unchanged) {
+            atlasToast.noChange();
+            return;
+        }
+
         const formData = new FormData();
         formData.append('action', 'update_user');
         formData.append('id', userId);
-        formData.append('username', document.getElementById(`input-username-${userId}`).value);
-        formData.append('status', document.getElementById(`input-status-${userId}`).value);
-        formData.append('role', document.getElementById(`input-role-${userId}`).value);
+        formData.append('username', usernameInput.value);
+        formData.append('status', statusSelect.value);
+        formData.append('role', roleSelect.value);
 
-        await sendUserDataAction(formData);
+        await sendUserDataAction(formData, 'menyimpan perubahan akun');
     }
 
     if (btnReset) {
@@ -138,43 +118,55 @@ document.addEventListener('click', async function(e) {
         let newPass = prompt(`Masukkan password baru untuk user ${username}:`);
         if (newPass === null) return;
         if (newPass.trim() === "") {
-            alert("Password baru tidak boleh kosong!");
+            atlasToast.warning('Password baru tidak boleh kosong.');
             return;
         }
 
-        if (!confirm(`Simpan password baru untuk user ${username}?`)) return;
+        const lanjut = await atlasConfirm({
+            title: 'Konfirmasi reset password',
+            message: 'Simpan password baru untuk user ' + username + '?',
+            confirmText: 'Simpan',
+            danger: false
+        });
+        if (!lanjut) return;
 
         const formData = new FormData();
         formData.append('action', 'reset_password');
         formData.append('id', userId);
         formData.append('new_password', newPass);
 
-        await sendUserDataAction(formData);
+        await sendUserDataAction(formData, 'mereset password akun');
     }
 
     if (btnDelete) {
         const userId = btnDelete.getAttribute('data-id');
-        if (!confirm("Apakah Anda benar-benar ingin menghapus akun ini?")) return;
+        const username = document.getElementById(`input-username-${userId}`)?.value
+            || btnDelete.getAttribute('data-username') || '';
+
+        const lanjut = await atlasConfirm({
+            message: 'Hapus akun "' + username + '"? Tindakan ini tidak dapat dibatalkan.'
+        });
+        if (!lanjut) return;
 
         const formData = new FormData();
         formData.append('action', 'delete_user');
         formData.append('id', userId);
 
-        await sendUserDataAction(formData);
+        await sendUserDataAction(formData, 'menghapus akun');
     }
 });
 
-async function sendUserDataAction(formData) {
+async function sendUserDataAction(formData, aksi = 'menyimpan data akun') {
     try {
         const response = await fetch('userManagement.php', { method: 'POST', body: formData });
         const result = await response.json();
 
-        showAlertMessage(result.message, result.status === 'success');
+        atlasToast.respond(result, 'Gagal memproses data akun.');
         if (result.status === 'success' && typeof fetchData === 'function') {
             fetchData(1);
         }
     } catch (error) {
         console.error('Error:', error);
-        alert('Terjadi kesalahan koneksi.');
+        atlasToast.connectionError(aksi);
     }
 }

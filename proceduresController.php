@@ -142,6 +142,10 @@ try {
             $steps = $sc['steps'] ?? [];
             if (!is_array($steps)) $steps = [];
 
+            $check = $pdo->prepare('SELECT COUNT(*) FROM procedures WHERE id = ?');
+            $check->execute([$id]);
+            $scenarioMessage = $check->fetchColumn() ? 'Skenario berhasil diperbarui.' : 'Skenario berhasil ditambahkan.';
+
             $stmt = $pdo->prepare('INSERT INTO procedures (id, title, description, steps, grading, timing, enrolled, created_by)
                 VALUES (:id, :title, :description, :steps, :grading, :timing, :enrolled, :created_by)
                 ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description,
@@ -157,7 +161,7 @@ try {
                 ':enrolled' => psEncodeJson(is_array($sc['enrolled'] ?? null) ? $sc['enrolled'] : []),
                 ':created_by' => $user,
             ]);
-            psRespond(['status' => 'success', 'message' => 'Skenario tersimpan.', 'data' => ['id' => $id]]);
+            psRespond(['status' => 'success', 'message' => $scenarioMessage, 'data' => ['id' => $id]]);
         }
 
         if ($action === 'save_run') {
@@ -172,6 +176,10 @@ try {
             }
             $stepResults = psEncodeJson(is_array($run['stepResults'] ?? null) ? $run['stepResults'] : []);
             $endTime = ($run['endTime'] ?? '') === '' ? null : (string) $run['endTime'];
+
+            $check = $pdo->prepare('SELECT COUNT(*) FROM procedure_runs WHERE id = ?');
+            $check->execute([$id]);
+            $runMessage = $check->fetchColumn() ? 'Hasil simulasi berhasil diperbarui.' : 'Hasil simulasi berhasil disimpan.';
 
             $stmt = $pdo->prepare('INSERT INTO procedure_runs (id, scenario_id, username, start_time, end_time, step_results, score, passed, timed_out, out_of_order)
                 VALUES (:id, :scenario_id, :username, :start_time, :end_time, :step_results, :score, :passed, :timed_out, :out_of_order)
@@ -190,7 +198,7 @@ try {
                 ':timed_out' => !empty($run['timedOut']) ? 1 : 0,
                 ':out_of_order' => intval($run['outOfOrder'] ?? 0),
             ]);
-            psRespond(['status' => 'success', 'message' => 'Hasil simulasi tersimpan.', 'data' => ['id' => $id]]);
+            psRespond(['status' => 'success', 'message' => $runMessage, 'data' => ['id' => $id]]);
         }
 
         if ($action === 'delete_scenario' || $action === 'delete_run') {
@@ -207,7 +215,7 @@ try {
             if ($stmt->rowCount() === 0) {
                 psRespond(['status' => 'error', 'message' => 'Data tidak ditemukan (mungkin sudah dihapus).']);
             }
-            psRespond(['status' => 'success', 'message' => 'Data berhasil dihapus.']);
+            psRespond(['status' => 'success', 'message' => ($action === 'delete_scenario' ? 'Skenario' : 'Hasil simulasi') . ' berhasil dihapus.']);
         }
 
         psRespond(['status' => 'error', 'message' => 'Action tidak dikenal.']);

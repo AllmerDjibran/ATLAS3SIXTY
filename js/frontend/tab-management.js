@@ -72,9 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btn) btn.addEventListener('click', () => switchTab2(key));
     });
 
-    // Landing setelah login: index.php?tab=dashboard mengaktifkan tab Dashboard
-    const urlTab = (new URLSearchParams(location.search).get('tab') || '');
+    // Landing default: Dashboard. Alamat dijaga tetap bersih (index.php tanpa ?/#),
+    // karena itu parameter dibaca dulu sebelum dibuang dari address bar.
+    const urlTab = (new URLSearchParams(location.search).get('tab') || 'dashboard');
     const landingKey = urlTab.charAt(0).toUpperCase() + urlTab.slice(1);
+    if (location.search || location.hash) history.replaceState(null, '', location.pathname);
     if (targetMap[landingKey] !== undefined) {
         const btn = document.getElementById('tab' + landingKey);
         // Ditunda agar listener lazy-load modul lain (dashboard.js) sudah terpasang

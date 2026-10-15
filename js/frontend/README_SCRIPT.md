@@ -23,13 +23,13 @@ dibutuhkan.
 
 | File | Isi | Bergantung pada |
 |---|---|---|
-| `utils.js` | `escapeHtml()` | – |
+| `utils.js` | `escapeHtml()`, `atlasToast` (notifikasi), `atlasConfirm` (modal konfirmasi), `atlasSnapshot`/`atlasIsDirty` | – |
 | `pannellum-viewer.js` | Variabel global `viewer`, `loadPannellumViewer()` | – |
 | `tab-management.js` | Tab login/register + tab utama aplikasi (Viewer, Config, Tag Editor, dst) | – |
 | `image-preview.js` | Preview gambar panorama saat file dipilih di form Config | – |
 | `map-picker.js` | Leaflet map picker untuk input koordinat lat/lng | – |
 | `scene-management.js` | Variabel global `allScenes`, CRUD scene (`loadScenes`, `renderSceneList`, `populateForm`), submit/hapus form panorama, search scene | `utils.js`, `pannellum-viewer.js` |
-| `user-management.js` | Search user, toggle form tambah akun, submit tambah akun, `fetchData`, `showAlertMessage`, update/reset password/hapus user | – |
+| `user-management.js` | Search user, toggle form tambah akun, submit tambah akun, `fetchData`, update/reset password/hapus user (pesan lewat `atlasToast`) | `utils.js` |
 
 Tidak ada logika di file-file ini yang berjalan di server — semuanya client-side.
 Backend tetap berada di file PHP terpisah (`configFormController.php`,

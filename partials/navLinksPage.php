@@ -16,7 +16,7 @@
                 </div>
             </div>
 
-            <p class="hint" style="margin:0 0 10px">Klik <strong>+ Tambah Link</strong>, lalu <strong>konfirmasi crosshair di panorama</strong> untuk menempatkan panah.</p>
+            <p class="hint hint-tight">Klik <strong>+ Tambah Link</strong>, lalu <strong>konfirmasi crosshair di panorama</strong> untuk menempatkan panah.</p>
 
             <!-- Daftar nav link scene terpilih (baris ala .linkItem AssetVerse) -->
             <div id="nlxList" class="navlinks-list">
@@ -106,7 +106,6 @@
                 <div class="navlink-form-footer">
                     <button type="button" id="nlxBtnSave">💾 Simpan Link</button>
                     <button type="button" id="nlxBtnCancel" class="btn-sm">✕ Batal</button>
-                    <span id="nlxMsg" class="formNote hidden"></span>
                 </div>
             </div>
         </div>

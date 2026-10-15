@@ -9,7 +9,7 @@ $pdo = getDBConnection();
 // Pastikan hanya admin yang dapat mengakses file ini
 if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header('Content-Type: application/json');
-    echo json_encode(['status' => 'error', 'message' => 'Unauthorized access.']);
+    echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Silakan login terlebih dahulu.']);
     exit;
 }
 
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, DATETIME('now'), DATETIME('now'))");
                 $stmtInsert->execute([$username, $hashedPassword, $role, $status]);
 
-                echo json_encode(['status' => 'success', 'message' => "Berhasil: Akun '{$username}' berhasil ditambahkan."]);
+                echo json_encode(['status' => 'success', 'message' => "Akun '{$username}' berhasil ditambahkan."]);
                 exit;
 
             case 'update_user':
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = DATETIME('now') WHERE id = ?");
                 $stmtUpdate->execute([$username, $status, $role, $id]);
 
-                echo json_encode(['status' => 'success', 'message' => "Perubahan berhasil disimpan."]);
+                echo json_encode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]);
                 exit;
 
             case 'reset_password':
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtReset = $pdo->prepare("UPDATE users SET password = ?, updated_at = DATETIME('now') WHERE id = ?");
                 $stmtReset->execute([$hashedPassword, $id]);
 
-                echo json_encode(['status' => 'success', 'message' => "Password berhasil direset."]);
+                echo json_encode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]);
                 exit;
 
             case 'delete_user':
