@@ -115,20 +115,17 @@ document.addEventListener('click', async function(e) {
         const userId = btnReset.getAttribute('data-id');
         const username = btnReset.getAttribute('data-username');
 
-        let newPass = prompt(`Masukkan password baru untuk user ${username}:`);
+        const newPass = await atlasPrompt({
+            title: 'Reset password',
+            message: 'Tentukan password baru untuk user ' + username + '.',
+            label: 'Password baru',
+            confirmText: 'Simpan'
+        });
         if (newPass === null) return;
-        if (newPass.trim() === "") {
+        if (newPass.trim() === '') {
             atlasToast.warning('Password baru tidak boleh kosong.');
             return;
         }
-
-        const lanjut = await atlasConfirm({
-            title: 'Konfirmasi reset password',
-            message: 'Simpan password baru untuk user ' + username + '?',
-            confirmText: 'Simpan',
-            danger: false
-        });
-        if (!lanjut) return;
 
         const formData = new FormData();
         formData.append('action', 'reset_password');

@@ -291,6 +291,7 @@
     #atlasToastContainer { width: min(340px, calc(100vw - 24px)); right: 12px; }
     .atlas-toast-close { width: 30px; height: 30px; font-size: .9rem; }
     .atlas-confirm-actions button { min-height: var(--tap); }
+    .atlas-prompt-field input { min-height: var(--tap); font-size: 16px; }
 }
 @media (max-width: 640px) {
     #atlasToastContainer {

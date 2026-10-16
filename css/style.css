@@ -2534,3 +2534,5 @@ button { font-family: inherit; }
 .atlas-confirm-title { margin: 0 0 8px; font-size: 1rem; color: var(--brand-deep); }
 .atlas-confirm-message { margin: 0 0 18px; font-size: .88rem; line-height: 1.5; color: var(--ink-soft); white-space: pre-line; }
 .atlas-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.atlas-prompt-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; font-size: .82rem; font-weight: 600; color: var(--ink-soft); }
+.atlas-prompt-field input { width: 100%; font-size: .9rem; }

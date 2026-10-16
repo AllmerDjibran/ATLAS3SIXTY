@@ -194,6 +194,79 @@ const atlasConfirm = (() => {
 })();
 
 // ==========================================
+// INPUT MODAL UNIVERSAL (pengganti window.prompt)
+// atlasPrompt({ title, message, label, placeholder, value, inputType, confirmText, cancelText })
+//   -> Promise<string|null>, null berarti dibatalkan
+// window.prompt bisa diblokir permanen oleh browser ("prevent additional dialogs")
+// dan mengembalikan null tanpa jejak, jadi dialog input dibuat di dalam aplikasi.
+// ==========================================
+const atlasPrompt = (() => {
+    let overlay = null;
+    let settle = null;
+
+    function finish(value) {
+        if (!overlay) return;
+        overlay.classList.add('hidden');
+        const done = settle;
+        settle = null;
+        if (done) done(value);
+    }
+
+    function build() {
+        const el = document.createElement('div');
+        el.className = 'atlas-confirm-backdrop hidden';
+        el.innerHTML =
+            '<div class="atlas-confirm" role="dialog" aria-modal="true" aria-labelledby="atlasPromptTitle">' +
+            '  <h3 class="atlas-confirm-title" id="atlasPromptTitle"></h3>' +
+            '  <p class="atlas-confirm-message"></p>' +
+            '  <label class="atlas-prompt-field"><span></span>' +
+            '    <input type="text" autocomplete="off" spellcheck="false">' +
+            '  </label>' +
+            '  <div class="atlas-confirm-actions">' +
+            '    <button type="button" class="btnSecondary" data-act="cancel"></button>' +
+            '    <button type="button" class="btnPrimary" data-act="ok"></button>' +
+            '  </div>' +
+            '</div>';
+        document.body.appendChild(el);
+
+        const input = el.querySelector('input');
+        el.addEventListener('click', (ev) => { if (ev.target === el) finish(null); });
+        el.querySelectorAll('[data-act]').forEach(btn =>
+            btn.addEventListener('click', () => finish(btn.dataset.act === 'ok' ? input.value : null)));
+        input.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); finish(input.value); }
+            if (ev.key === 'Escape') { ev.preventDefault(); finish(null); }
+        });
+        return el;
+    }
+
+    return function atlasPrompt(options = {}) {
+        if (!overlay) overlay = build();
+        finish(null);
+
+        overlay.querySelector('.atlas-confirm-title').textContent = options.title || 'Masukkan nilai';
+        const message = overlay.querySelector('.atlas-confirm-message');
+        message.textContent = options.message || '';
+        message.classList.toggle('hidden', !message.textContent);
+        overlay.querySelector('.atlas-prompt-field span').textContent = options.label || '';
+
+        const input = overlay.querySelector('input');
+        input.type = options.inputType || 'text';
+        input.placeholder = options.placeholder || '';
+        input.value = options.value || '';
+
+        overlay.querySelector('[data-act="ok"]').textContent = options.confirmText || 'Simpan';
+        overlay.querySelector('[data-act="cancel"]').textContent = options.cancelText || 'Batal';
+
+        overlay.classList.remove('hidden');
+        input.focus();
+        input.select();
+
+        return new Promise(resolve => { settle = resolve; });
+    };
+})();
+
+// ==========================================
 // DETEKSI PERUBAHAN FORM (aturan "tidak ada perubahan")
 // Snapshot nilai kontrol form saat form terisi, lalu bandingkan saat Save.
 // ==========================================

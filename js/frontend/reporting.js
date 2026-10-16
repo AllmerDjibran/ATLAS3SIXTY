@@ -1386,10 +1386,17 @@ async function rpOpenEmailConfigModal() {
         }
     });
 
-    rpEl('cfgTest').addEventListener('click', () => {
-        const to = prompt('Kirim email uji ke:', rpEl('cfgUser').value.trim());
-        if (!to) return;
-        rpSendEmail('<p>ATLAS 3SIXTY SMTP test — mail() berjalan.</p>', 'ATLAS SMTP Test', [to], rpEl('cfgStatus'));
+    rpEl('cfgTest').addEventListener('click', async () => {
+        const to = await atlasPrompt({
+            title: 'Kirim email uji',
+            message: 'Pesan uji SMTP akan dikirim ke alamat berikut.',
+            label: 'Alamat email tujuan',
+            inputType: 'email',
+            value: rpEl('cfgUser').value.trim(),
+            confirmText: 'Kirim'
+        });
+        if (!to || !to.trim()) return;
+        rpSendEmail('<p>ATLAS 3SIXTY SMTP test — mail() berjalan.</p>', 'ATLAS SMTP Test', [to.trim()], rpEl('cfgStatus'));
     });
 }
 

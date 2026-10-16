@@ -113,3 +113,7 @@ version 13.0.0
 - menambahkan aturan simpan universal: "Tidak ada perubahan untuk disimpan" saat data tidak diubah, dan pesan seragam "{Entitas} berhasil diperbarui / ditambahkan / dihapus" dari backend (aksi massal memakai "(N baris)")
 - menghapus semua mekanisme pesan lama (pesan inline .formNote, #dmMsg, #userAlertContainer, .te-toast, .ps-toast, .dash-error) dari 16 file JS, 10 controller PHP, dan 4 partial
 - membetulkan editor skenario Procedures yang error saat dibuka karena fungsi pengumpul form belum ada, dan kegagalan simpan skenario yang sebelumnya dilaporkan tanpa pesan
+
+version 13.0.1
+- membetulkan tombol "Reset Pass" di halaman Users yang tidak bereaksi: dialog input nilai memakai window.prompt yang bisa diblokir senyap oleh browser sehingga mengembalikan null tanpa pesan
+- menambahkan modal input universal atlasPrompt (pengganti window.prompt) dan memakainya untuk reset password akun serta pengiriman email uji di Reports
