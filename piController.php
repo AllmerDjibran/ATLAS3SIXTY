@@ -8,9 +8,8 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -48,7 +47,8 @@ function piConfig(PDO $pdo) {
     return [
         'baseUrl' => rtrim(piSetting($pdo, 'pi_base_url'), '/'),
         'username' => piSetting($pdo, 'pi_username'),
-        'password' => piSetting($pdo, 'pi_password'),
+        // Password bisa disimpan di environment (ATLAS_PI_PASSWORD) agar tidak ada di database
+        'password' => getenv('ATLAS_PI_PASSWORD') ?: piSetting($pdo, 'pi_password'),
         'pollInterval' => intval(piSetting($pdo, 'pi_poll_interval', '60')) ?: 60,
         'insecureTls' => piSetting($pdo, 'pi_insecure_tls', '0') === '1',
     ];
@@ -335,7 +335,8 @@ try {
     piRespond(['status' => 'error', 'message' => 'Aksi PI tidak dikenal.']);
 
 } catch (PDOException $e) {
-    piRespond(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()]);
+    error_log('[piController] ' . $e->getMessage());
+    piRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
 } catch (RuntimeException $e) {
     piRespond(['status' => 'error', 'message' => $e->getMessage()]);
 }

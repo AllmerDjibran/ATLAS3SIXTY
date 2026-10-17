@@ -7,9 +7,8 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -195,5 +194,6 @@ try {
         'stats'        => $stats,
     ]);
 } catch (Exception $e) {
-    dashRespond(['status' => 'error', 'message' => 'Gagal menyusun statistik: ' . $e->getMessage()], 500);
+    error_log('[dashboardController] ' . $e->getMessage());
+    dashRespond(['status' => 'error', 'message' => 'Gagal menyusun statistik.'], 500);
 }

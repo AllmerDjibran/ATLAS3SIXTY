@@ -3,9 +3,8 @@ error_reporting(E_ALL);
 ini_set('display_errors', 0);
 header('Content-Type: application/json; charset=utf-8');
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 // Menghapus scene juga menghapus file panoramanya, jadi wajib admin/contributor.
 if (($_SESSION['status'] ?? 'guest') !== 'approved'
@@ -66,6 +65,13 @@ try {
         ]);
         exit;
     }
+} catch (PDOException $e) {
+    error_log('[deleteScene] ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Terjadi kesalahan pada database.'
+    ]);
 } catch (Exception $e) {
     http_response_code(400);
     echo json_encode([

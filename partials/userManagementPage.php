@@ -63,7 +63,12 @@
                 </tr>
             </thead>
             <tbody id="tableBody">
-                <?php include 'getAccounts.php'; ?>
+                <?php
+                // Daftar akun hanya dirender untuk admin yang approved
+                if ($userRole === 'admin' && $userStatus === 'approved') {
+                    include 'getAccounts.php';
+                }
+                ?>
             </tbody>
         </table>
 

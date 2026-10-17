@@ -132,7 +132,8 @@ function atlasInjectEquipmentSection(tag) {
     if (tag.location) rows.push(['📍 Location', tag.location]);
     if (tag.install_date) rows.push(['📅 Installed', tag.install_date]);
 
-    const hasDatasheet = tag.datasheet_url;
+    const datasheetUrl = atlasSafeUrl(tag.datasheet_url);
+    const hasDatasheet = !!datasheetUrl;
     if (!rows.length && !hasDatasheet) return;
 
     const section = document.createElement('div');
@@ -141,7 +142,7 @@ function atlasInjectEquipmentSection(tag) {
         <div class="equip-section-header">🔧 Equipment Details</div>
         ${rows.length ? `<table class="equip-table">${rows.map(r =>
             `<tr><td>${r[0]}</td><td>${escapeHtml(String(r[1]))}</td></tr>`).join('')}</table>` : ''}
-        ${hasDatasheet ? `<a href="${escapeHtml(tag.datasheet_url)}" target="_blank" rel="noopener" class="equip-datasheet-btn">📄 Buka Datasheet</a>` : ''}
+        ${hasDatasheet ? `<a href="${escapeHtml(datasheetUrl)}" target="_blank" rel="noopener" class="equip-datasheet-btn">📄 Buka Datasheet</a>` : ''}
     `;
 
     // Urutan popup: deskripsi -> equipment -> PI -> link

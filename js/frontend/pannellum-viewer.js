@@ -107,7 +107,9 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         "northOffset": parseFloat(northOffset) || 0,
         "showControls": true,
         "showZoomCtrl": false,
-        "showFullscreenCtrl": false
+        "showFullscreenCtrl": false,
+        // Teks hotspot/judul dari data di-escape (cegah XSS lewat innerHTML Pannellum)
+        "escapeHTML": true
     });
 
     viewer.on('load', () => {

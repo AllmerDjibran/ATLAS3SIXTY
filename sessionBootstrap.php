@@ -1,0 +1,108 @@
+<?php
+// ==========================================
+// SESSION BOOTSTRAP (dipakai semua endpoint, gantikan session_start() langsung)
+// - Cookie sesi diperkuat (HttpOnly, SameSite=Lax, Secure saat HTTPS)
+// - Security header dasar untuk semua respons
+// - Token CSRF: dibuat per sesi, wajib untuk semua request selain GET/HEAD/OPTIONS
+//   (dikirim lewat header X-CSRF-Token oleh utils.js, atau field "csrf" di form biasa).
+//   File yang ingin menangani kegagalan CSRF sendiri (auth.php) mendefinisikan
+//   PV_CSRF_MANUAL sebelum include file ini.
+// - Role/status user di sesi disegarkan dari database setiap request, sehingga
+//   perubahan role/status atau penghapusan akun oleh admin langsung berlaku.
+// ==========================================
+require_once __DIR__ . '/databaseConnection.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    ]);
+    session_start();
+}
+
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    // Ke situs lain hanya origin yang dikirim (tile OpenStreetMap mewajibkan Referer)
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+}
+
+// ---------- CSRF ----------
+
+function pv_csrfToken(): string {
+    if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+/** Token dari header X-CSRF-Token, atau dari $fallback (mis. $_POST['csrf']) */
+function pv_csrfValid($fallback = null): bool {
+    $sent = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $fallback ?? '';
+    return is_string($sent) && $sent !== '' && hash_equals(pv_csrfToken(), $sent);
+}
+
+function pv_csrfReject(): void {
+    http_response_code(403);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['status' => 'error', 'message' => 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.']);
+    exit;
+}
+
+pv_csrfToken();
+
+$pvRequestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+if (!defined('PV_CSRF_MANUAL')
+    && !in_array($pvRequestMethod, ['GET', 'HEAD', 'OPTIONS'], true)
+    && !pv_csrfValid($_POST['csrf'] ?? null)) {
+    pv_csrfReject();
+}
+
+// ---------- Sinkronisasi user sesi dengan database ----------
+
+function pv_refreshSessionUser(PDO $pdo): void {
+    if (!isset($_SESSION['user'])) return;
+
+    if (!empty($_SESSION['user_id'])) {
+        $stmt = $pdo->prepare('SELECT id, username, role, status FROM users WHERE id = ?');
+        $stmt->execute([(int) $_SESSION['user_id']]);
+    } else {
+        // Sesi lama (sebelum user_id disimpan): cari lewat username
+        $stmt = $pdo->prepare('SELECT id, username, role, status FROM users WHERE username = ? ORDER BY id LIMIT 1');
+        $stmt->execute([$_SESSION['user']]);
+    }
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$user) {
+        // Akun sudah dihapus: cabut semua hak akses sesi ini
+        unset($_SESSION['user'], $_SESSION['user_id'], $_SESSION['role'], $_SESSION['status'], $_SESSION['token']);
+        return;
+    }
+
+    $_SESSION['user_id'] = (int) $user['id'];
+    $_SESSION['user'] = $user['username'];
+    $_SESSION['role'] = $user['role'];
+    $_SESSION['status'] = $user['status'];
+}
+
+pv_refreshSessionUser(getDBConnection());
+
+// ---------- Kebijakan password ----------
+
+const PV_PASSWORD_MIN_LENGTH = 10;
+
+/** Return pesan error bila password tidak memenuhi kebijakan, atau null bila valid */
+function pv_passwordPolicyError(string $username, string $password): ?string {
+    if (mb_strlen($password) < PV_PASSWORD_MIN_LENGTH) {
+        return 'Password minimal ' . PV_PASSWORD_MIN_LENGTH . ' karakter.';
+    }
+    if ($username !== '' && mb_strtolower(trim($password)) === mb_strtolower(trim($username))) {
+        return 'Password tidak boleh sama dengan username.';
+    }
+    if (count(array_unique(mb_str_split($password))) < 4) {
+        return 'Password terlalu mudah ditebak, gunakan kombinasi karakter yang lebih beragam.';
+    }
+    return null;
+}

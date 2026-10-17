@@ -117,3 +117,11 @@ version 13.0.0
 version 13.0.1
 - membetulkan tombol "Reset Pass" di halaman Users yang tidak bereaksi: dialog input nilai memakai window.prompt yang bisa diblokir senyap oleh browser sehingga mengembalikan null tanpa pesan
 - menambahkan modal input universal atlasPrompt (pengganti window.prompt) dan memakainya untuk reset password akun serta pengiriman email uji di Reports
+
+version 13.1.0
+- menutup akses HTTP langsung ke database, dokumen Reports, dotfile, dan file .md/.db lewat router.php (php -S) dan .htaccess (Apache); lokasi DB bisa dipindah ke luar web root lewat env ATLAS_DB_PATH
+- menambahkan sessionBootstrap.php untuk semua endpoint: cookie sesi HttpOnly + SameSite, security header, token CSRF wajib untuk semua request yang mengubah data, dan role/status user disegarkan dari database setiap request (akun yang ditolak/dihapus langsung kehilangan akses)
+- daftar akun (getAccounts.php) hanya untuk admin, paginasinya tidak lagi memakai JavaScript inline (celah XSS)
+- menambahkan kebijakan password (min. 10 karakter, tidak sama dengan username), pembatasan percobaan login (5x gagal = kunci 15 menit), dan username unik
+- memvalidasi link/datasheet tag (hanya http/https), path lampiran observation, dan isi file panorama; menolak upload dokumen .html di Reports; pengiriman email laporan hanya untuk admin/contributor; run simulasi user lain tidak bisa ditimpa
+- pesan error database tidak lagi membocorkan detail internal; Pannellum memakai escapeHTML

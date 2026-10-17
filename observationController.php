@@ -7,9 +7,8 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -183,12 +182,24 @@ function obsSaveMedia(array $file) {
     return OBS_PHOTO_DIR . $name;
 }
 
-function obsDeletePhoto($path) {
-    if (!$path || strpos($path, OBS_PHOTO_DIR) !== 0) {
-        return;
+// Path absolut file media bila benar-benar berada di dalam folder upload observation
+// (mencegah path seperti uploads/observations/../../database/database.db), atau false.
+function obsMediaRealPath($path) {
+    if (!is_string($path) || strpos($path, OBS_PHOTO_DIR) !== 0) {
+        return false;
     }
-    $full = __DIR__ . '/' . OBS_PHOTO_DIR . basename($path);
-    if (is_file($full)) {
+    $base = realpath(__DIR__ . '/' . OBS_PHOTO_DIR);
+    $real = realpath(__DIR__ . '/' . $path);
+    if ($base === false || $real === false || !is_file($real)
+        || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+        return false;
+    }
+    return $real;
+}
+
+function obsDeletePhoto($path) {
+    $full = obsMediaRealPath($path);
+    if ($full !== false) {
         @unlink($full);
     }
 }
@@ -202,7 +213,7 @@ function obsSyncAttachments(PDO $pdo, $observationId, array $finalPaths, $now) {
     }
 
     foreach ($final as $p) {
-        if (strpos($p, OBS_PHOTO_DIR) !== 0 || !is_file(__DIR__ . '/' . $p)) {
+        if (obsMediaRealPath($p) === false) {
             throw new ObsInputException('Media tidak valid: ' . basename($p));
         }
     }

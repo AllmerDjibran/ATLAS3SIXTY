@@ -1,13 +1,14 @@
 <?php
 // userManagement.php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-require_once __DIR__ . '/databaseConnection.php';
+require_once __DIR__ . '/sessionBootstrap.php';
 $pdo = getDBConnection();
 
-// Pastikan hanya admin yang dapat mengakses file ini
-if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin') {
+const UM_ROLES = ['admin', 'contributor', 'visitor'];
+const UM_STATUSES = ['pending', 'approved', 'rejected'];
+
+// Pastikan hanya admin yang sudah approved yang dapat mengakses file ini
+if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+    http_response_code(403);
     header('Content-Type: application/json');
     echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Silakan login terlebih dahulu.']);
     exit;
@@ -27,8 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($username === '' || $password === '') {
                     throw new Exception('Username dan password wajib diisi.');
                 }
+                if (!in_array($role, UM_ROLES, true)) {
+                    throw new Exception('Role tidak valid.');
+                }
+                $passwordError = pv_passwordPolicyError($username, $password);
+                if ($passwordError !== null) {
+                    throw new Exception($passwordError);
+                }
 
-                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ?");
+                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE");
                 $stmtCheck->execute([$username]);
                 if ($stmtCheck->fetchColumn() > 0) {
                     throw new Exception('Username sudah digunakan.');
@@ -52,9 +60,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id <= 0 || $username === '') {
                     throw new Exception('Data tidak valid.');
                 }
+                if (!in_array($role, UM_ROLES, true) || !in_array($status, UM_STATUSES, true)) {
+                    throw new Exception('Role atau status tidak valid.');
+                }
 
                 // Cek apakah username sudah dipakai user lain
-                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? AND id != ?");
+                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id != ?");
                 $stmtCheck->execute([$username, $id]);
                 if ($stmtCheck->fetchColumn() > 0) {
                     throw new Exception('Username sudah digunakan oleh akun lain.');
@@ -72,6 +83,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($id <= 0 || trim($newPass) === '') {
                     throw new Exception('ID atau password baru tidak valid.');
+                }
+                $stmtName = $pdo->prepare("SELECT username FROM users WHERE id = ?");
+                $stmtName->execute([$id]);
+                $targetUsername = $stmtName->fetchColumn();
+                if ($targetUsername === false) {
+                    throw new Exception('Akun tidak ditemukan.');
+                }
+                $passwordError = pv_passwordPolicyError((string) $targetUsername, $newPass);
+                if ($passwordError !== null) {
+                    throw new Exception($passwordError);
                 }
 
                 $hashedPassword = password_hash($newPass, PASSWORD_DEFAULT);
@@ -102,7 +123,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             default:
                 throw new Exception('Aksi tidak dikenali.');
         }
+    } catch (PDOException $e) {
+        error_log('[userManagement] ' . $e->getMessage());
+        echo json_encode(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
+        exit;
     } catch (Exception $e) {
+        // Exception biasa = pesan validasi yang memang ditujukan ke user
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
         exit;
     }
