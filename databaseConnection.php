@@ -1,11 +1,18 @@
 <?php
 function getDBConnection() {
+    // Satu koneksi per request (skema tidak perlu dicek berulang kali)
+    static $cached = null;
+    if ($cached !== null) {
+        return $cached;
+    }
+
     try {
-        $dbDir = __DIR__ . '/database';
-        $dbFile = $dbDir . '/database.db';
+        // Lokasi DB bisa dipindah ke luar web root lewat env ATLAS_DB_PATH
+        $dbFile = getenv('ATLAS_DB_PATH') ?: __DIR__ . '/database/database.db';
+        $dbDir = dirname($dbFile);
 
         if (!is_dir($dbDir)) {
-            mkdir($dbDir, 0777, true);
+            mkdir($dbDir, 0755, true);
         }
 
         $pdo = new PDO("sqlite:" . $dbFile);
@@ -206,11 +213,28 @@ function getDBConnection() {
             $pdo->exec("ALTER TABLE users ADD COLUMN session_token TEXT");
         }
 
+        // Catatan login gagal (pembatasan brute-force di auth.php)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            ip TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL
+        )");
+
+        // Migrasi: username unik (tanpa membedakan huruf besar/kecil). Index baru
+        // bisa dibuat setelah username duplikat yang sudah ada dibereskan admin.
+        $hasDuplicate = $pdo->query("SELECT 1 FROM users GROUP BY username COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1")->fetchColumn();
+        if (!$hasDuplicate) {
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username COLLATE NOCASE)");
+        }
+
+        $cached = $pdo;
         return $pdo;
     } catch (PDOException $e) {
+        error_log('[databaseConnection] ' . $e->getMessage());
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
             header('Content-Type: application/json; charset=utf-8');
-            echo json_encode(['status' => 'error', 'message' => 'Database Connection Failed: ' . $e->getMessage()]);
+            echo json_encode(['status' => 'error', 'message' => 'Koneksi database gagal. Hubungi administrator.']);
             exit;
         }
         throw $e;

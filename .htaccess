@@ -1,0 +1,5 @@
+# Blokir akses HTTP langsung ke file/folder sensitif (padanan router.php untuk Apache).
+# Butuh "AllowOverride FileInfo" (atau All) untuk folder aplikasi di konfigurasi Apache.
+RedirectMatch 403 "(?i)(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)"
+RedirectMatch 403 "(^|/)\."
+RedirectMatch 403 "(?i)\.(db|sqlite|sqlite3|md|log|bak)$"

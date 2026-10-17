@@ -452,6 +452,7 @@ function _psLoadSimScene(sceneId, sc) {
   // Mulai dari orientasi default scene — sengaja TIDAK aim ke hotspot
   _psViewer = pannellum.viewer('psPanoDiv', {
     type:              'equirectangular',
+    escapeHTML:        true, // teks hotspot (judul step) di-escape
     panorama:          scene.panorama,
     yaw:               parseFloat(scene.default_yaw) || 0,
     pitch:             parseFloat(scene.default_pitch) || 0,
@@ -1268,6 +1269,7 @@ function psOpenPickModal() {
 
   _psPickViewer = pannellum.viewer('psPickPanoDiv', {
     type:              'equirectangular',
+    escapeHTML:        true,
     panorama:          scene.panorama,
     yaw:               curYaw,
     pitch:             curPitch,

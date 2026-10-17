@@ -2,9 +2,8 @@
 // Panggil koneksi database terpusat
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 // Menyimpan scene (termasuk upload panorama) hanya untuk admin/contributor.
 if (($_SESSION['status'] ?? 'guest') !== 'approved'
@@ -40,6 +39,16 @@ try {
             if (!in_array($fileExtension, $allowedExtensions)) {
                 throw new Exception("Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.");
             }
+
+            // Validasi ukuran & isi file: harus benar-benar gambar JPEG/PNG
+            if ($_FILES['panoramaUpload']['size'] > 50 * 1024 * 1024) {
+                throw new Exception("Ukuran file panorama maksimal 50 MB.");
+            }
+            $imageInfo = @getimagesize($fileTmpPath);
+            if ($imageInfo === false || !in_array($imageInfo[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                throw new Exception("File bukan gambar JPG/PNG yang valid.");
+            }
+            $fileExtension = $imageInfo[2] === IMAGETYPE_PNG ? 'png' : ($fileExtension === 'jpeg' ? 'jpeg' : 'jpg');
 
             // Buat nama file unik untuk menghindari tabrakan
             $newFileName = uniqid('pano_', true) . '.' . $fileExtension;
@@ -167,6 +176,15 @@ try {
         exit;
     }
 
+} catch (PDOException $e) {
+    error_log('[configFormController] ' . $e->getMessage());
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Terjadi kesalahan pada database.'
+    ]);
+    exit;
 } catch (Exception $e) {
     // Tangani error dan kembalikan JSON
     http_response_code(400);

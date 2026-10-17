@@ -17,6 +17,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ---- Paginasi (tombol dirender server dengan data-page) ----
+    const paginationContainer = document.getElementById('paginationContainer');
+    if (paginationContainer) {
+        paginationContainer.addEventListener('click', (e) => {
+            const link = e.target.closest('a.pg-link');
+            if (!link) return;
+            e.preventDefault();
+            fetchData(parseInt(link.dataset.page, 10) || 1, searchInputUser ? searchInputUser.value : '');
+        });
+    }
+
     // ---- Toggle Form Tambah Akun ----
     const btnToggleAddForm = document.getElementById('btnToggleAddForm');
     const btnCloseAddForm = document.getElementById('btnCloseAddForm');

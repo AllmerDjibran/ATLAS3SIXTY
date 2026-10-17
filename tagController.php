@@ -9,9 +9,8 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -47,6 +46,19 @@ function tagField($key, $maxLength = null) {
     if ($maxLength !== null) $value = mb_substr($value, 0, $maxLength);
     return $value;
 }
+
+// URL untuk link/datasheet: hanya http(s):// atau path relatif. Skema lain
+// (javascript:, data:, dst.) dan karakter kontrol ditolak. Aturan sama dengan
+// atlasSafeUrl() di js/frontend/utils.js. Return nilai asli, null, atau false (ditolak).
+function tagSafeUrl($value) {
+    if ($value === null || $value === '') return null;
+    if (preg_match('/[\x00-\x1F\x7F]/', $value)) return false;
+    if (preg_match('#^https?://#i', $value)) return $value;
+    $head = substr($value, 0, strcspn($value, '/?#'));
+    return strpos($head, ':') === false ? $value : false;
+}
+
+const TAG_URL_ERROR = 'Link dan datasheet harus berupa alamat http:// atau https://.';
 
 $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
@@ -105,6 +117,10 @@ try {
                     } else {
                         $value = trim((string) ($value ?? ''));
                         $value = $value === '' ? null : $value;
+                        if (in_array($field, ['link', 'datasheet_url'], true) && tagSafeUrl($value) === false) {
+                            $pdo->rollBack();
+                            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR]);
+                        }
                     }
                     $sets[] = "$field = :$field";
                     $params[":$field"] = $value;
@@ -168,6 +184,10 @@ try {
             'pi_var_name' => tagField('pi_var_name'),
         ];
 
+        if (tagSafeUrl($fields['link']) === false || tagSafeUrl($fields['datasheet_url']) === false) {
+            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR]);
+        }
+
         $now = gmdate('Y-m-d H:i:s');
 
         if ($id > 0) {
@@ -223,5 +243,6 @@ try {
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    tagRespond(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()]);
+    error_log('[tagController] ' . $e->getMessage());
+    tagRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
 }

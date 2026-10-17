@@ -6,6 +6,40 @@ function escapeHtml(str) {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
+// URL aman untuk href: hanya http(s):// atau path relatif. Skema lain
+// (javascript:, data:, vbscript:, dst.) dan karakter kontrol ditolak -> ''.
+// Aturan sama dengan tagSafeUrl() di tagController.php.
+function atlasSafeUrl(url) {
+    const value = String(url || '').trim();
+    if (!value || /[\x00-\x1F\x7F]/.test(value)) return '';
+    if (/^https?:\/\//i.test(value)) return value;
+    const head = value.split(/[/?#]/)[0];
+    return head.includes(':') ? '' : value;
+}
+
+// ==========================================
+// CSRF: setiap request yang mengubah data (selain GET/HEAD) ke server sendiri
+// otomatis membawa header X-CSRF-Token dari <meta name="csrf-token"> (head.php).
+// ==========================================
+(() => {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const token = meta ? meta.content : '';
+    if (!token || !window.fetch) return;
+
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+        const isRequest = input instanceof Request;
+        const method = String(init.method || (isRequest ? input.method : 'GET')).toUpperCase();
+        const url = new URL(isRequest ? input.url : String(input), location.href);
+        if (method !== 'GET' && method !== 'HEAD' && url.origin === location.origin) {
+            const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+            headers.set('X-CSRF-Token', token);
+            init = { ...init, headers };
+        }
+        return nativeFetch(input, init);
+    };
+})();
+
 // ==========================================
 // LEAFLET: ikon marker bawaan
 // leaflet.css menunjuk ke lib/images/marker-icon.png yang tidak ikut terpasang,

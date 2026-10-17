@@ -22,6 +22,7 @@
         <div id="panelLogin">
             <form id="loginForm" autocomplete="on" method="POST" action="auth.php">
                 <input type="hidden" name="action_type" value="login">
+                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
                 <div class="loginField">
                     <span class="loginFieldIcon">👤</span>
@@ -82,6 +83,7 @@
 
             <form id="registerForm" autocomplete="off" method="POST" action="auth.php">
                 <input type="hidden" name="action_type" value="register">
+                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
                 <div class="loginField">
                     <span class="loginFieldIcon">👤</span>
@@ -90,7 +92,7 @@
 
                 <div class="loginField">
                     <span class="loginFieldIcon">🔒</span>
-                    <input id="regPass" type="password" name="regPass" placeholder="Password" required />
+                    <input id="regPass" type="password" name="regPass" placeholder="Password (min. 10 karakter)" minlength="10" required />
                     <button type="button" class="loginTogglePwd" tabindex="-1" onclick="this.previousElementSibling.type=this.previousElementSibling.type==='password'?'text':'password';this.textContent=this.previousElementSibling.type==='password'?'👁':'🙈'">👁</button>
                 </div>
 

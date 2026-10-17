@@ -1,9 +1,8 @@
 <?php
 require_once 'databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -241,5 +240,6 @@ try {
     echo json_encode(['status' => 'error', 'message' => 'Metode request tidak didukung.']);
 
 } catch (PDOException $e) {
-    echo json_encode(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()]);
+    error_log('[navLinkController] ' . $e->getMessage());
+    echo json_encode(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
 }

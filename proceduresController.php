@@ -8,9 +8,8 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -177,15 +176,21 @@ try {
             $stepResults = psEncodeJson(is_array($run['stepResults'] ?? null) ? $run['stepResults'] : []);
             $endTime = ($run['endTime'] ?? '') === '' ? null : (string) $run['endTime'];
 
-            $check = $pdo->prepare('SELECT COUNT(*) FROM procedure_runs WHERE id = ?');
+            // Run milik user lain tidak boleh ditimpa
+            $check = $pdo->prepare('SELECT username FROM procedure_runs WHERE id = ?');
             $check->execute([$id]);
-            $runMessage = $check->fetchColumn() ? 'Hasil simulasi berhasil diperbarui.' : 'Hasil simulasi berhasil disimpan.';
+            $owner = $check->fetchColumn();
+            if ($owner !== false && $owner !== $user) {
+                psRespond(['status' => 'error', 'message' => 'Hasil simulasi ini milik user lain.'], 403);
+            }
+            $runMessage = $owner !== false ? 'Hasil simulasi berhasil diperbarui.' : 'Hasil simulasi berhasil disimpan.';
 
             $stmt = $pdo->prepare('INSERT INTO procedure_runs (id, scenario_id, username, start_time, end_time, step_results, score, passed, timed_out, out_of_order)
                 VALUES (:id, :scenario_id, :username, :start_time, :end_time, :step_results, :score, :passed, :timed_out, :out_of_order)
                 ON CONFLICT(id) DO UPDATE SET end_time = excluded.end_time, step_results = excluded.step_results,
                     score = excluded.score, passed = excluded.passed, timed_out = excluded.timed_out,
-                    out_of_order = excluded.out_of_order');
+                    out_of_order = excluded.out_of_order
+                WHERE procedure_runs.username = excluded.username');
             $stmt->execute([
                 ':id' => $id,
                 ':scenario_id' => $scenarioId,
@@ -225,5 +230,6 @@ try {
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    psRespond(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()]);
+    error_log('[proceduresController] ' . $e->getMessage());
+    psRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
 }

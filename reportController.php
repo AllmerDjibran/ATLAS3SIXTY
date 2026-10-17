@@ -9,21 +9,20 @@
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-const RP_DOC_EXT = ['pdf', 'csv', 'xlsx', 'txt', 'docx', 'html'];
+// HTML sengaja tidak diizinkan: file .html bisa menjalankan script di origin aplikasi
+const RP_DOC_EXT = ['pdf', 'csv', 'xlsx', 'txt', 'docx'];
 const RP_DOC_MAX_BYTES = 20 * 1024 * 1024;
 const RP_MIME = [
     'pdf'  => 'application/pdf',
     'csv'  => 'text/csv; charset=utf-8',
     'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'txt'  => 'text/plain; charset=utf-8',
-    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'html' => 'text/html; charset=utf-8'
+    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 ];
 
 function rpRespond($payload, $code = 200) {
@@ -114,7 +113,7 @@ function rpSetSetting(PDO $pdo, $key, $value) {
 function rpReportsDir($make = true) {
     $dir = __DIR__ . '/data/reports';
     if ($make && !is_dir($dir)) {
-        mkdir($dir, 0777, true);
+        mkdir($dir, 0755, true);
     }
     return $dir;
 }
@@ -269,7 +268,7 @@ function rpUploadDoc(PDO $pdo) {
     $dir = rpReportsDir();
     if ($folder !== '') {
         $dir .= DIRECTORY_SEPARATOR . $folder;
-        if (!is_dir($dir)) mkdir($dir, 0777, true);
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
     }
     if (!move_uploaded_file($file['tmp_name'], $dir . DIRECTORY_SEPARATOR . $stored)) {
         rpRespond(['status' => 'error', 'message' => 'Gagal menyimpan file.'], 500);
@@ -372,8 +371,9 @@ try {
                 }
                 rpSaveEmailConfig($pdo);
             case 'send_email':
-                if (!rpApproved()) {
-                    rpRespond(['status' => 'error', 'message' => 'Akses ditolak.'], 403);
+                // Kirim email atas nama organisasi: hanya admin & contributor
+                if (!rpApproved() || !in_array($_SESSION['role'] ?? '', ['admin', 'contributor'], true)) {
+                    rpRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat mengirim email laporan.'], 403);
                 }
                 rpSendEmail($pdo);
         }
@@ -385,5 +385,6 @@ try {
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
-    rpRespond(['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()], 500);
+    error_log('[reportController] ' . $e->getMessage());
+    rpRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
 }

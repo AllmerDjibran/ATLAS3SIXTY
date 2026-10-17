@@ -19,7 +19,7 @@ $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
             <button type="button" class="rpToolbarBtn hidden" id="rpBtnPreview">👁 Preview &amp; Send</button>
             <button type="button" class="rpToolbarBtn hidden" id="rpBtnEmailCfg">⚙ Email Setup</button>
             <button type="button" class="rpToolbarBtn hidden" id="rpBtnAdd">+ Add</button>
-            <input type="file" id="rpDocDropInput" accept=".pdf,.csv,.xlsx,.txt,.docx,.html" multiple class="hidden" />
+            <input type="file" id="rpDocDropInput" accept=".pdf,.csv,.xlsx,.txt,.docx" multiple class="hidden" />
         </div>
     </div>
 
@@ -67,10 +67,10 @@ $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
 
         <div id="rpTabDocs" class="rp-tab-panel hidden">
             <div id="rpDocDropZone" class="rp-doc-drop-zone hidden">
-                <input type="file" id="rpDocDropZoneInput" accept=".pdf,.csv,.xlsx,.txt,.docx,.html" multiple />
+                <input type="file" id="rpDocDropZoneInput" accept=".pdf,.csv,.xlsx,.txt,.docx" multiple />
                 <div class="rp-doc-drop-icon">📄</div>
                 <div class="rp-doc-drop-text">Drop files here or click to upload</div>
-                <div class="rp-doc-drop-hint">PDF, CSV, XLSX, TXT, DOCX, HTML &middot; Max 20 MB each</div>
+                <div class="rp-doc-drop-hint">PDF, CSV, XLSX, TXT, DOCX &middot; Max 20 MB each</div>
             </div>
             <div id="rpDocList"></div>
             <div id="rpDocEmpty" class="rp-empty hidden">
@@ -90,7 +90,7 @@ $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
     </div>
 
     <div id="rpPreviewArea" class="rp-preview-area hidden">
-        <iframe id="rpPreviewIframe" class="rp-preview-iframe" title="Report preview"></iframe>
+        <iframe id="rpPreviewIframe" class="rp-preview-iframe" title="Report preview" sandbox></iframe>
     </div>
 
     <div id="rpModalMount"></div>

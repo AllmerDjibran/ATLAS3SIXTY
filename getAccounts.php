@@ -4,14 +4,22 @@
 error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
 ini_set('display_errors', '0');
 
-ob_start();
+require_once __DIR__ . '/sessionBootstrap.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+// Daftar akun hanya untuk admin yang approved
+if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+    if (isset($_GET['ajax'])) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'error', 'message' => 'Akses ditolak.']);
+        exit;
+    }
+    return; // di-include oleh halaman: jangan render apa pun
 }
 
+ob_start();
+
 if (!isset($pdo)) {
-    require_once __DIR__ . '/databaseConnection.php';
     $pdo = getDBConnection();
 }
 
@@ -121,19 +129,21 @@ if (count($users) > 0) {
 }
 
 // 4. Render Navigasi Paginasi
+// Tanpa JS inline: tombol hanya membawa data-page, klik ditangani user-management.js
+// (kata kunci pencarian diambil dari input #searchUsername, bukan dari HTML ini)
 if ($totalPages > 1) {
     $htmlPagination .= "<p class='page-info'>Halaman {$page} dari {$totalPages}</p><div class='page-btns'>";
     if ($page > 1) {
         $prev = $page - 1;
-        $htmlPagination .= "<a href='#' onclick='fetchData($prev, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;'>« Sebelumnya</a> ";
+        $htmlPagination .= "<a href='#' class='pg-link' data-page='{$prev}'>« Sebelumnya</a> ";
     }
     for ($i = 1; $i <= $totalPages; $i++) {
-        $activeClass = ($i == $page) ? ' class="active"' : '';
-        $htmlPagination .= "<a href='#' onclick='fetchData($i, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;'{$activeClass}>$i</a>";
+        $activeClass = ($i == $page) ? ' active' : '';
+        $htmlPagination .= "<a href='#' class='pg-link{$activeClass}' data-page='{$i}'>$i</a>";
     }
     if ($page < $totalPages) {
         $next = $page + 1;
-        $htmlPagination .= " <a href='#' onclick='fetchData($next, \"" . htmlspecialchars($search, ENT_QUOTES) . "\"); return false;'>Berikutnya »</a>";
+        $htmlPagination .= " <a href='#' class='pg-link' data-page='{$next}'>Berikutnya »</a>";
     }
     $htmlPagination .= "</div>";
 } else {

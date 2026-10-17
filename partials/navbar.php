@@ -23,7 +23,7 @@
         <div id="userHeader">
             <span id="navIdleTimer" class="hidden" title="Sesi akan berakhir karena tidak ada aktivitas"></span>
             <span>Halo, <strong><?php echo htmlspecialchars($_SESSION['user']); ?> <?php echo htmlspecialchars($_SESSION['role']); ?></strong></span>
-            <a href="auth.php?logout=true">Logout</a>
+            <a href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>">Logout</a>
         </div>
     </div>
 </nav>

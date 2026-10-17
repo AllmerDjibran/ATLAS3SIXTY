@@ -2,9 +2,8 @@
 require_once __DIR__ . '/databaseConnection.php';
 $pdo = getDBConnection();
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
+require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -27,9 +26,10 @@ try {
         'data' => $scenes
     ]);
 } catch (Exception $e) {
+    error_log('[getScenes] ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'status' => 'error',
-        'message' => $e->getMessage()
+        'message' => 'Gagal memuat daftar scene.'
     ]);
 }

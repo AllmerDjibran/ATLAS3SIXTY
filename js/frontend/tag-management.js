@@ -189,8 +189,9 @@ function openTagPopup(tag) {
     if (typeof atlasInjectPiSection === 'function') atlasInjectPiSection(tag);
 
     const linkEl = tagsEl('tagPopupLink');
-    if (tag.link) {
-        linkEl.href = tag.link;
+    const safeLink = atlasSafeUrl(tag.link);
+    if (safeLink) {
+        linkEl.href = safeLink;
         linkEl.classList.remove('hidden');
     } else {
         linkEl.classList.add('hidden');
