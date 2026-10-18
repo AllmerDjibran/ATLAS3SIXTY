@@ -149,21 +149,21 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
                         <select id="dmTagScene"><option value="">Pilih scene...</option></select>
                     </div>
                     <div class="nl-field">
-                        <label for="tagIcon">Ikon</label>
-                        <select id="tagIcon"></select>
+                        <label for="dmTagIcon">Ikon</label>
+                        <select id="dmTagIcon"></select>
                     </div>
                     <div class="nl-field nl-field-wide">
-                        <label for="tagLabelInput">Label *</label>
-                        <input type="text" id="tagLabelInput" maxlength="200" placeholder="mis. Pompa Transfer P-101A">
+                        <label for="dmTagLabel">Label *</label>
+                        <input type="text" id="dmTagLabel" maxlength="200" placeholder="mis. Pompa Transfer P-101A">
                     </div>
                 </div>
                 <div class="nl-field">
-                    <label for="tagDescInput">Deskripsi</label>
-                    <textarea id="tagDescInput" rows="3" placeholder="Baris biasa = paragraf. Baris berisi | menjadi tabel. Dukung **bold**, *italic*, `code`."></textarea>
+                    <label for="dmTagDesc">Deskripsi</label>
+                    <textarea id="dmTagDesc" rows="3" placeholder="Baris biasa = paragraf. Baris berisi | menjadi tabel. Dukung **bold**, *italic*, `code`."></textarea>
                 </div>
                 <div class="nl-field">
-                    <label for="tagLinkInput">Link URL (opsional)</label>
-                    <input type="url" id="tagLinkInput" placeholder="https://...">
+                    <label for="dmTagLink">Link URL (opsional)</label>
+                    <input type="url" id="dmTagLink" placeholder="https://...">
                 </div>
             </section>
 
@@ -171,12 +171,12 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
                 <h6 class="nl-group-title"><span class="nl-step">2</span> Posisi Hotspot di Scene Ini</h6>
                 <div class="nl-coords">
                     <div class="nl-field">
-                        <label for="tagPitchInput">Pitch</label>
-                        <input type="number" step="any" id="tagPitchInput" placeholder="Pitch" readonly>
+                        <label for="dmTagPitch">Pitch</label>
+                        <input type="number" step="any" id="dmTagPitch" placeholder="Pitch" readonly>
                     </div>
                     <div class="nl-field">
-                        <label for="tagYawInput">Yaw</label>
-                        <input type="number" step="any" id="tagYawInput" placeholder="Yaw" readonly>
+                        <label for="dmTagYaw">Yaw</label>
+                        <input type="number" step="any" id="dmTagYaw" placeholder="Yaw" readonly>
                     </div>
                     <div class="nl-inline-actions">
                         <button type="button" id="dmTagBtnPin" class="btnOrientation">🎯 Atur dari Viewer</button>
@@ -192,28 +192,28 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
                 </h6>
                 <div class="nl-grid">
                     <div class="nl-field">
-                        <label for="tagEquipId">Tag Number</label>
-                        <input type="text" id="tagEquipId" placeholder="mis. P-101A">
+                        <label for="dmTagEquipId">Tag Number</label>
+                        <input type="text" id="dmTagEquipId" placeholder="mis. P-101A">
                     </div>
                     <div class="nl-field">
-                        <label for="tagManufacturer">Manufacturer</label>
-                        <input type="text" id="tagManufacturer">
+                        <label for="dmTagManufacturer">Manufacturer</label>
+                        <input type="text" id="dmTagManufacturer">
                     </div>
                     <div class="nl-field">
-                        <label for="tagModel">Model</label>
-                        <input type="text" id="tagModel">
+                        <label for="dmTagModel">Model</label>
+                        <input type="text" id="dmTagModel">
                     </div>
                     <div class="nl-field">
-                        <label for="tagSpec">Spec</label>
-                        <input type="text" id="tagSpec" placeholder="mis. 250 m³/h, 12 bar">
+                        <label for="dmTagSpec">Spec</label>
+                        <input type="text" id="dmTagSpec" placeholder="mis. 250 m³/h, 12 bar">
                     </div>
                     <div class="nl-field">
-                        <label for="tagLocation">Location</label>
-                        <input type="text" id="tagLocation">
+                        <label for="dmTagLocation">Location</label>
+                        <input type="text" id="dmTagLocation">
                     </div>
                     <div class="nl-field">
-                        <label for="tagDatasheetUrl">Datasheet URL</label>
-                        <input type="url" id="tagDatasheetUrl" placeholder="https://...">
+                        <label for="dmTagDatasheetUrl">Datasheet URL</label>
+                        <input type="url" id="dmTagDatasheetUrl" placeholder="https://...">
                     </div>
                 </div>
             </section>
@@ -225,22 +225,22 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
                 </h6>
                 <div class="nl-grid">
                     <div class="nl-field nl-field-wide">
-                        <label for="tagPiTag">PI Tag Path</label>
-                        <input type="text" id="tagPiTag" placeholder="\\SERVER\UNIT.WORKING_VALUE">
+                        <label for="dmTagPiTag">PI Tag Path</label>
+                        <input type="text" id="dmTagPiTag" data-pi-tag-input placeholder="\\SERVER\UNIT.WORKING_VALUE">
                     </div>
                     <div class="nl-field">
-                        <label for="tagPiVarName">Nama Variabel</label>
-                        <input type="text" id="tagPiVarName" placeholder="mis. Discharge Pressure">
+                        <label for="dmTagPiVarName">Nama Variabel</label>
+                        <input type="text" id="dmTagPiVarName" placeholder="mis. Discharge Pressure">
                     </div>
                     <div class="nl-field">
-                        <label for="tagPiUnit">Unit</label>
-                        <input type="text" id="tagPiUnit" placeholder="mis. bar">
+                        <label for="dmTagPiUnit">Unit</label>
+                        <input type="text" id="dmTagPiUnit" placeholder="mis. bar">
                     </div>
                 </div>
-                <div class="pi-preview-row hidden" id="tagPiPreviewWrap">
+                <div class="pi-preview-row hidden" data-pi-preview>
                     <span class="pi-preview-label">Nilai terakhir:</span>
-                    <span id="tagPiPreviewValue" class="pi-preview-value">—</span>
-                    <button type="button" id="btnRefreshPiPreview" class="btn-sm">🔄 Cek Nilai</button>
+                    <span class="pi-preview-value" data-pi-preview-value>—</span>
+                    <button type="button" class="btn-sm" data-pi-refresh>🔄 Cek Nilai</button>
                 </div>
             </section>
         </div>

@@ -25,6 +25,10 @@ const RP_MIME = [
     'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 ];
 
+function rpCanWrite() {
+    return rpApproved() && in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true);
+}
+
 function rpRespond($payload, $code = 200) {
     http_response_code($code);
     echo json_encode($payload);
@@ -193,7 +197,7 @@ function rpInsertLog(PDO $pdo, $action, $reportTitle, $recipients, $fileName) {
         preg_replace('/[\r\n]+/', ' ', $rec),
         (string) $fileName,
         $_SESSION['user'] ?? 'Unknown',
-        date('c')
+        gmdate('c')
     ]);
 }
 
@@ -241,6 +245,15 @@ function rpSaveEmailConfig(PDO $pdo) {
     rpRespond(['status' => 'success', 'message' => 'Konfigurasi email berhasil diperbarui.']);
 }
 
+function rpDocLooksValid(string $tmp, string $ext): bool {
+    $head = (string) @file_get_contents($tmp, false, null, 0, 8192);
+    if ($head === '') return false;
+    if ($ext === 'pdf') return str_starts_with($head, '%PDF-');
+    if ($ext === 'docx' || $ext === 'xlsx') return str_starts_with($head, "PK\x03\x04");
+    // csv / txt: teks murni — tanpa byte NUL dan harus UTF-8 yang valid
+    return strpos($head, "\0") === false && mb_check_encoding($head, 'UTF-8');
+}
+
 function rpUploadDoc(PDO $pdo) {
     if (($_POST['action'] ?? '') !== 'upload_doc') {
         rpRespond(['status' => 'error', 'message' => 'Aksi POST tidak dikenal.'], 400);
@@ -258,6 +271,9 @@ function rpUploadDoc(PDO $pdo) {
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
     if (!in_array($ext, RP_DOC_EXT, true)) {
         rpRespond(['status' => 'error', 'message' => 'Ekstensi tidak diizinkan: ' . htmlspecialchars($ext, ENT_QUOTES)], 400);
+    }
+    if (!rpDocLooksValid($file['tmp_name'], $ext)) {
+        rpRespond(['status' => 'error', 'message' => 'Isi file tidak sesuai dengan ekstensinya.'], 400);
     }
 
     $folder = rpSanitizedFolder($_POST['folder'] ?? '');
@@ -300,6 +316,10 @@ try {
                 rpRespond(['status' => 'success', 'data' => rpList($pdo, 'rp_groups')]);
             case 'log':
                 $rows = $pdo->query('SELECT * FROM rp_report_log ORDER BY id DESC LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+                // Alamat email penerima hanya untuk admin
+                if (!rpIsAdmin()) {
+                    $rows = array_map(function ($row) { unset($row['recipients']); return $row; }, $rows);
+                }
                 rpRespond(['status' => 'success', 'data' => $rows]);
             case 'docs':
                 rpRespond(['status' => 'success', 'data' => rpDocs()]);
@@ -350,8 +370,8 @@ try {
 
         switch ($action) {
             case 'log':
-                if (!rpApproved()) {
-                    rpRespond(['status' => 'error', 'message' => 'Akses ditolak.'], 403);
+                if (!rpCanWrite()) {
+                    rpRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat menulis log laporan.'], 403);
                 }
                 $entry = $body['entry'] ?? [];
                 rpInsertLog($pdo, $entry['action'] ?? '', $entry['reportTitle'] ?? '', $entry['recipients'] ?? '', $entry['fileName'] ?? '');
@@ -372,7 +392,7 @@ try {
                 rpSaveEmailConfig($pdo);
             case 'send_email':
                 // Kirim email atas nama organisasi: hanya admin & contributor
-                if (!rpApproved() || !in_array($_SESSION['role'] ?? '', ['admin', 'contributor'], true)) {
+                if (!rpCanWrite()) {
                     rpRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat mengirim email laporan.'], 403);
                 }
                 rpSendEmail($pdo);

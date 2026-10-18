@@ -364,18 +364,42 @@ function piMountSettingsPanels() {
 }
 
 // ==========================================
-// PRATINJAU NILAI PI PADA FORM TAG (Config)
+// PRATINJAU NILAI PI PADA FORM TAG
+// Form tag hadir di lebih dari satu mount (Config & modal Tag Editor), jadi
+// elemennya tidak boleh memakai id yang sama. Satu mount ditandai dengan
+// atribut data-pi-* di dalam <section> yang sama.
 // ==========================================
 
+function piTagPreviews() {
+    return [...document.querySelectorAll('[data-pi-tag-input]')].map(input => {
+        const wrap = (input.closest('section') || document).querySelector('[data-pi-preview]');
+        return wrap ? { input, wrap, value: wrap.querySelector('[data-pi-preview-value]'), button: wrap.querySelector('[data-pi-refresh]') } : null;
+    }).filter(Boolean);
+}
+
 function atlasUpdateTagFormPreview() {
-    const wrap = document.getElementById('tagPiPreviewWrap');
-    if (!wrap) return;
-    const piTag = (document.getElementById('tagPiTag')?.value || '').trim();
-    if (!piTag) { wrap.classList.add('hidden'); return; }
-    wrap.classList.remove('hidden');
-    const cached = window._atlasPiCache[piTag];
-    const el = document.getElementById('tagPiPreviewValue');
-    if (el) el.textContent = cached ? atlasFormatPiValue(cached).text : '—';
+    piTagPreviews().forEach(({ input, wrap, value }) => {
+        const piTag = input.value.trim();
+        wrap.classList.toggle('hidden', !piTag);
+        if (!piTag || !value) return;
+        const cached = window._atlasPiCache[piTag];
+        value.textContent = cached ? atlasFormatPiValue(cached).text : '—';
+    });
+}
+
+function piMountTagPreviews() {
+    piTagPreviews().forEach(({ input, value, button }) => {
+        if (input.dataset.piPreviewBound === '1') return;
+        input.dataset.piPreviewBound = '1';
+        input.addEventListener('input', atlasUpdateTagFormPreview);
+        button?.addEventListener('click', () => {
+            const piTag = input.value.trim();
+            if (!piTag) { atlasToast.warning('Isi PI Tag Path terlebih dahulu.'); return; }
+            if (value) value.textContent = 'memuat…';
+            atlasRefreshSingleValue(piTag, atlasUpdateTagFormPreview);
+        });
+    });
+    atlasUpdateTagFormPreview();
 }
 
 // ==========================================
@@ -384,22 +408,6 @@ function atlasUpdateTagFormPreview() {
 
 document.addEventListener('DOMContentLoaded', () => {
     piMountSettingsPanels();
+    piMountTagPreviews();
     piLoadSettings();
-
-    // Tombol "🔄 Cek Nilai" pada form tag
-    const btnRefreshPreview = document.getElementById('btnRefreshPiPreview');
-    if (btnRefreshPreview) {
-        btnRefreshPreview.addEventListener('click', () => {
-            const piTag = (document.getElementById('tagPiTag')?.value || '').trim();
-            if (!piTag) { atlasToast.warning('Isi PI Tag Path terlebih dahulu.'); return; }
-            const el = document.getElementById('tagPiPreviewValue');
-            if (el) el.textContent = 'memuat…';
-            atlasRefreshSingleValue(piTag, cached => {
-                atlasUpdateTagFormPreview();
-            });
-        });
-    }
-
-    const inputPiTag = document.getElementById('tagPiTag');
-    if (inputPiTag) inputPiTag.addEventListener('input', atlasUpdateTagFormPreview);
 });

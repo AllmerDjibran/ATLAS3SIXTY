@@ -9,6 +9,17 @@ $root = __DIR__;
 $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/');
 $path = str_replace('\\', '/', $path);
 
+// File ini adalah skrip router: kalau diminta langsung, server bawaan PHP
+// mengeksekusinya dua kali (sekali sebagai router, sekali sebagai file)
+// sehingga fungsi di bawah dideklarasikan ulang dan Fatal error membocorkan
+// path absolut. Tolak lebih awal, sebelum ada deklarasi apa pun.
+if (preg_match('#(^|/)router\.php$#i', $path)) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Forbidden';
+    return true;
+}
+
 function atlasRouterIsBlocked(string $path, string $root): bool {
     // Pola nama (tidak peduli huruf besar/kecil, mengikuti filesystem Windows)
     if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;

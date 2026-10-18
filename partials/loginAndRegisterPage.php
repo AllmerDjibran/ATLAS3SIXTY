@@ -42,10 +42,11 @@
                     'concurrent' => '⚠ Sesi Anda dihentikan karena akun ini login di tempat lain.',
                 ];
                 if (isset($_SESSION['login_error'])) {
-                    echo '<div id="loginError" class="loginMsg loginMsg--error">' . $_SESSION['login_error'] . '</div>';
+                    echo '<div id="loginError" class="loginMsg loginMsg--error">'
+                        . htmlspecialchars((string) $_SESSION['login_error'], ENT_QUOTES) . '</div>';
                     unset($_SESSION['login_error']); // Hapus setelah ditampilkan agar tidak muncul terus
                 } elseif (isset($pv_logout_messages[$pv_logout_reason])) {
-                    echo '<div id="loginError" class="loginMsg loginMsg--error">' . $pv_logout_messages[$pv_logout_reason] . '</div>';
+                    echo '<div id="loginError" class="loginMsg loginMsg--error">' . htmlspecialchars($pv_logout_messages[$pv_logout_reason], ENT_QUOTES) . '</div>';
                 } else {
                     echo '<div id="loginError" class="hidden loginMsg loginMsg--error"></div>';
                 }

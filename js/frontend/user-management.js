@@ -3,6 +3,7 @@
 // Notifikasi memakai atlasToast/atlasConfirm dari utils.js.
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+    acctLocalizeTimes();
 
     // ---- Real-time Search ----
     const searchInputUser = document.getElementById('searchUsername');
@@ -68,13 +69,32 @@ function fetchData(page = 1, search = '') {
     fetch(`getAccounts.php?ajax=true&page=${page}&search_username=${encodeURIComponent(search)}`)
         .then(response => response.json())
         .then(data => {
+            if (data.status === 'error') {
+                atlasToast.error(data.message || 'Gagal memuat daftar akun.');
+                return;
+            }
             const tableBody = document.getElementById('tableBody');
             const paginationContainer = document.getElementById('paginationContainer');
 
             if (tableBody) tableBody.innerHTML = data.htmlRows;
             if (paginationContainer) paginationContainer.innerHTML = data.htmlPagination;
+            acctLocalizeTimes();
         })
         .catch(error => console.error('Gagal mengambil data:', error));
+}
+
+// Kolom "Dibuat"/"Diubah" datang sebagai UTC naive dari server (data-utc),
+// jadi ditampilkan ulang dalam zona waktu browser.
+function acctLocalizeTimes() {
+    document.querySelectorAll('.acct-date[data-utc]').forEach(cell => {
+        const utc = cell.dataset.utc;
+        if (!utc || cell.dataset.localized === '1') return;
+        const local = atlasLocalDateTime(utc);
+        if (local && local !== utc) {
+            cell.textContent = local;
+            cell.dataset.localized = '1';
+        }
+    });
 }
 
 // Nilai awal kontrol baris tabel akun (baris dirender dari HTML server):

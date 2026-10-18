@@ -469,7 +469,7 @@
                         <div class="nl-grid">
                             <div class="nl-field nl-field-wide">
                                 <label for="tagPiTag">PI Tag Path</label>
-                                <input type="text" id="tagPiTag" placeholder="\\SERVER\UNIT.WORKING_VALUE">
+                                <input type="text" id="tagPiTag" data-pi-tag-input placeholder="\\SERVER\UNIT.WORKING_VALUE">
                             </div>
                             <div class="nl-field">
                                 <label for="tagPiVarName">Nama Variabel</label>
@@ -480,10 +480,10 @@
                                 <input type="text" id="tagPiUnit" placeholder="mis. bar">
                             </div>
                         </div>
-                        <div class="pi-preview-row hidden" id="tagPiPreviewWrap">
+                        <div class="pi-preview-row hidden" data-pi-preview>
                             <span class="pi-preview-label">Nilai terakhir:</span>
-                            <span id="tagPiPreviewValue" class="pi-preview-value">—</span>
-                            <button type="button" id="btnRefreshPiPreview" class="btn-sm">🔄 Cek Nilai</button>
+                            <span class="pi-preview-value" data-pi-preview-value>—</span>
+                            <button type="button" class="btn-sm" data-pi-refresh>🔄 Cek Nilai</button>
                         </div>
                         <div class="hint">Isi PI Tag Path agar popup tag menampilkan nilai proses live (perlu konfigurasi PI di tab Tag Editor).</div>
                     </section>

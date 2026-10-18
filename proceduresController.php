@@ -203,6 +203,10 @@ try {
                 ':timed_out' => !empty($run['timedOut']) ? 1 : 0,
                 ':out_of_order' => intval($run['outOfOrder'] ?? 0),
             ]);
+            if ($stmt->rowCount() === 0) {
+                // WHERE username gagal: run kebagian milik user lain setelah pengecekan
+                psRespond(['status' => 'error', 'message' => 'Hasil simulasi tidak tersimpan karena bukan milik akun ini.'], 403);
+            }
             psRespond(['status' => 'success', 'message' => $runMessage, 'data' => ['id' => $id]]);
         }
 

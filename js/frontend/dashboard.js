@@ -67,7 +67,7 @@ const DASH_ACTIVITY_ICONS = { status: '🔁', obs: '👁️', tag: '📌', rp: '
 function dashActivityFeed(title, list) {
     const rows = list.map(a => {
         const icon = DASH_ACTIVITY_ICONS[a.kind] || '•';
-        const when = a.time ? new Date(a.time.replace(' ', 'T')).toLocaleString() : '';
+        const when = a.time ? atlasLocalDateTime(a.time) : '';
         return `<div class="dash-activity-item">
             <span class="dash-act-icon">${icon}</span>
             <span class="dash-act-info">
@@ -167,7 +167,8 @@ async function dashLoad() {
         const data = await res.json();
         if (data.status !== 'success') throw new Error(data.message || 'HTTP ' + res.status);
         dashRender(data.stats, data.canViewUsers);
-        dashEl('dashUpdatedAt').textContent = 'Diperbarui ' + new Date(data.generatedAt.replace(' ', 'T')).toLocaleTimeString();
+        const updated = atlasParseDate(data.generatedAt);
+        dashEl('dashUpdatedAt').textContent = 'Diperbarui ' + (updated ? updated.toLocaleTimeString() : data.generatedAt);
         dashLoaded = true;
     } catch (e) {
         atlasToast.error('Gagal memuat dashboard: ' + e.message);

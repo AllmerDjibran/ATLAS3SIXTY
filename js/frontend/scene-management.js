@@ -234,7 +234,7 @@ function loadScenes(targetSceneId = null) {
 
                 renderSceneList(allScenes);
             } else {
-                container.innerHTML = `<div class="loading-text" style="color:red;">Gagal memuat: ${result.message}</div>`;
+                container.innerHTML = `<div class="loading-text" style="color:red;">Gagal memuat: ${escapeHtml(result.message || '')}</div>`;
             }
         })
         .catch(error => {

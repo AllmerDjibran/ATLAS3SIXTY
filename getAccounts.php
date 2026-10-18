@@ -113,8 +113,9 @@ if (count($users) > 0) {
         $htmlRows .= "</select>";
         $htmlRows .= "</td>";
 
-        $htmlRows .= "<td data-label='Dibuat' class='acct-date'>" . htmlspecialchars($user['created_at'] ?? '') . "</td>";
-        $htmlRows .= "<td data-label='Diubah' class='acct-date'>" . htmlspecialchars($user['updated_at'] ?? '') . "</td>";
+        // Kolom waktu: UTC dari basis data, ditampilkan sebagai waktu lokal oleh JS
+        $htmlRows .= "<td data-label='Dibuat' class='acct-date' data-utc='" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "</td>";
+        $htmlRows .= "<td data-label='Diubah' class='acct-date' data-utc='" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "</td>";
 
         // Kolom Aksi (Tombol Simpan, Reset Pass, Hapus menggunakan class pemicu JS)
         $htmlRows .= "<td data-label='Aksi' class='acct-actions'>";
@@ -156,7 +157,7 @@ ob_end_clean();
 // Jika request dipanggil via AJAX/Fetch, kembalikan murni JSON
 if (isset($_GET['ajax']) && $_GET['ajax'] == 'true') {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['htmlRows' => $htmlRows, 'htmlPagination' => $htmlPagination]);
+    echo json_encode(['status' => 'success', 'htmlRows' => $htmlRows, 'htmlPagination' => $htmlPagination]);
     exit;
 }
 

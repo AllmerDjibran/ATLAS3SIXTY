@@ -345,7 +345,7 @@ function teExportCsv() {
     });
 
     const csv = rows.map(r =>
-        r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+        r.map(v => `"${atlasCsvCell(v).replace(/"/g, '""')}"`).join(',')
     ).join('\r\n');
 
     const blob = new Blob([csv], { type: 'text/csv' });

@@ -63,9 +63,10 @@ function pv_touchPresence(PDO $pdo): void {
     if (!isset($_SESSION['user'])) return;
     try {
         $pdo->exec("CREATE TABLE IF NOT EXISTS user_presence (username TEXT PRIMARY KEY, last_seen TEXT NOT NULL)");
+        // last_seen disimpan UTC (sama seperti tabel lain); 'now' = UTC di SQLite
         $stmt = $pdo->prepare("INSERT INTO user_presence (username, last_seen)
-                               VALUES (:u, datetime('now','localtime'))
-                               ON CONFLICT(username) DO UPDATE SET last_seen = datetime('now','localtime')");
+                               VALUES (:u, datetime('now'))
+                               ON CONFLICT(username) DO UPDATE SET last_seen = datetime('now')");
         $stmt->execute([':u' => $_SESSION['user']]);
     } catch (Exception $e) {
         // presence bersifat best-effort, abaikan error

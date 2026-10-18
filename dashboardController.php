@@ -57,8 +57,9 @@ try {
     $idleMinutes = max(1, (int) ($stmt->fetchColumn() ?: 15));
     $activeUsers = null;
     if ($tableExists('user_presence')) {
+        // user_presence.last_seen ditulis UTC (auth.php), jadi pembandingnya 'now' (UTC)
         $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence
-                                WHERE datetime(last_seen) >= datetime('now','localtime', ?)",
+                                WHERE datetime(last_seen) >= datetime('now', ?)",
                                ["-{$idleMinutes} minutes"]);
     }
     // Saved Documents = file di data/reports (dibuat modul Reports), kedalaman 2
@@ -116,7 +117,7 @@ try {
         'tagScenes'      => $scalar("SELECT COUNT(DISTINCT scene_id) FROM tags"),
         'observations'   => $scalar("SELECT COUNT(*) FROM observations"),
         'openObs'        => $scalar("SELECT COUNT(*) FROM observations WHERE status = 'Open'"),
-        'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND date(due_date) < date('now','localtime')"),
+        'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND date(due_date) < date('now')"),
         'activeUsers'    => $activeUsers,
         'idleMinutes'    => $idleMinutes,
         'savedDocuments' => $savedDocuments,
@@ -184,13 +185,16 @@ try {
         $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    usort($activityRows, fn ($a, $b) => (strtotime($b['time']) ?: 0) <=> (strtotime($a['time']) ?: 0));
+    // Feed berisi dua format: UTC naive dari tabel ATLAS dan ISO ber-zona dari
+    // rp_report_log. "UTC" ditambahkan agar keduanya dibandingkan pada waktu yang sama.
+    $toEpoch = fn ($value) => strtotime(str_contains((string) $value, 'T') ? $value : $value . ' UTC') ?: 0;
+    usort($activityRows, fn ($a, $b) => $toEpoch($b['time']) <=> $toEpoch($a['time']));
     $stats['activity'] = array_slice($activityRows, 0, 10);
 
     dashRespond([
         'status'       => 'success',
         'canViewUsers' => $isAdmin,
-        'generatedAt'  => date('Y-m-d H:i:s'),
+        'generatedAt'  => gmdate('Y-m-d H:i:s'),
         'stats'        => $stats,
     ]);
 } catch (Exception $e) {

@@ -554,7 +554,7 @@ function dmExportCsv() {
     const rows = [specs.head];
     dmFiltered().forEach(item => rows.push(specs.row(dmMerged(item))));
 
-    const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const csv = rows.map(r => r.map(v => `"${atlasCsvCell(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -576,15 +576,14 @@ function dmShowModal(formEl) {
     dmModal.form = formEl;
 }
 
-// Daftar id field yang benar-benar dibaca tiap modal Save. Beberapa field tag
-// memakai id yang sama dengan form tag Config (sengaja, agar pi-historian.js
-// tetap bekerja), jadi snapshot diambil lewat dmEl() — bukan lewat subtree
-// modal — supaya pembanding "ada perubahan" memakai elemen yang sama.
+// Daftar id field yang benar-benar dibaca tiap modal Save. Snapshot diambil
+// lewat dmEl() — bukan lewat subtree modal — supaya pembanding "ada perubahan"
+// memakai elemen yang sama.
 const DM_FORM_FIELDS = {
     nav: ['dmNavScene', 'dmNavTarget', 'dmNavLabel', 'dmNavSymbol', 'dmNavPitch', 'dmNavYaw', 'dmNavArrPitch', 'dmNavArrYaw'],
-    tag: ['dmTagScene', 'tagIcon', 'tagLabelInput', 'tagDescInput', 'tagLinkInput', 'tagPitchInput', 'tagYawInput',
-        'tagEquipId', 'tagManufacturer', 'tagModel', 'tagSpec', 'tagLocation', 'tagDatasheetUrl',
-        'tagPiTag', 'tagPiVarName', 'tagPiUnit'],
+    tag: ['dmTagScene', 'dmTagIcon', 'dmTagLabel', 'dmTagDesc', 'dmTagLink', 'dmTagPitch', 'dmTagYaw',
+        'dmTagEquipId', 'dmTagManufacturer', 'dmTagModel', 'dmTagSpec', 'dmTagLocation', 'dmTagDatasheetUrl',
+        'dmTagPiTag', 'dmTagPiVarName', 'dmTagPiUnit'],
     obs: ['dmObsScene', 'dmObsType', 'dmObsStatus', 'dmObsTitle', 'dmObsDesc', 'dmObsPic', 'dmObsDue', 'dmObsPitch', 'dmObsYaw']
 };
 
@@ -730,7 +729,7 @@ async function dmSaveNav() {
 }
 
 // ==========================================
-// MODAL TAG (reuse ID form tag Config -> kompatibel dengan pi-historian.js)
+// MODAL TAG (id field khusus dmTag* agar tidak bertabrakan dengan form tag Config)
 // ==========================================
 
 function dmOpenTagForm(tag) {
@@ -742,26 +741,26 @@ function dmOpenTagForm(tag) {
     dmFillSelect(dmEl('dmTagScene'), '<option value="">Pilih scene...</option>', scenes, s => s.id, dmSceneOptionLabel);
     dmEl('dmTagScene').value = tag ? tag.scene_id : (dmScene || scenes[0]?.id || '');
 
-    const iconSel = dmEl('tagIcon');
+    const iconSel = dmEl('dmTagIcon');
     if (iconSel && !iconSel.options.length) {
         iconSel.innerHTML = (typeof TAG_ICON_OPTIONS !== 'undefined' ? TAG_ICON_OPTIONS : ['📌'])
             .map(i => `<option value="${i}">${i}</option>`).join('');
     }
-    dmEl('tagIcon').value = tag ? (tag.icon || '📌') : '📌';
-    dmEl('tagLabelInput').value = tag ? (tag.label || '') : '';
-    dmEl('tagDescInput').value = tag ? (tag.description || '') : '';
-    dmEl('tagLinkInput').value = tag ? (tag.link || '') : '';
-    dmEl('tagPitchInput').value = tag ? (tag.pitch ?? '') : '';
-    dmEl('tagYawInput').value = tag ? (tag.yaw ?? '') : '';
-    dmEl('tagEquipId').value = tag ? (tag.equipment_id || '') : '';
-    dmEl('tagManufacturer').value = tag ? (tag.manufacturer || '') : '';
-    dmEl('tagModel').value = tag ? (tag.model || '') : '';
-    dmEl('tagSpec').value = tag ? (tag.spec || '') : '';
-    dmEl('tagLocation').value = tag ? (tag.location || '') : '';
-    dmEl('tagDatasheetUrl').value = tag ? (tag.datasheet_url || '') : '';
-    dmEl('tagPiTag').value = tag ? (tag.pi_tag || '') : '';
-    dmEl('tagPiVarName').value = tag ? (tag.pi_var_name || '') : '';
-    dmEl('tagPiUnit').value = tag ? (tag.pi_unit || '') : '';
+    dmEl('dmTagIcon').value = tag ? (tag.icon || '📌') : '📌';
+    dmEl('dmTagLabel').value = tag ? (tag.label || '') : '';
+    dmEl('dmTagDesc').value = tag ? (tag.description || '') : '';
+    dmEl('dmTagLink').value = tag ? (tag.link || '') : '';
+    dmEl('dmTagPitch').value = tag ? (tag.pitch ?? '') : '';
+    dmEl('dmTagYaw').value = tag ? (tag.yaw ?? '') : '';
+    dmEl('dmTagEquipId').value = tag ? (tag.equipment_id || '') : '';
+    dmEl('dmTagManufacturer').value = tag ? (tag.manufacturer || '') : '';
+    dmEl('dmTagModel').value = tag ? (tag.model || '') : '';
+    dmEl('dmTagSpec').value = tag ? (tag.spec || '') : '';
+    dmEl('dmTagLocation').value = tag ? (tag.location || '') : '';
+    dmEl('dmTagDatasheetUrl').value = tag ? (tag.datasheet_url || '') : '';
+    dmEl('dmTagPiTag').value = tag ? (tag.pi_tag || '') : '';
+    dmEl('dmTagPiVarName').value = tag ? (tag.pi_var_name || '') : '';
+    dmEl('dmTagPiUnit').value = tag ? (tag.pi_unit || '') : '';
     dmEl('dmTagFormTitle').textContent = tag ? 'Edit Tag' : 'Tambah Tag';
 
     if (typeof atlasUpdateTagFormPreview === 'function') atlasUpdateTagFormPreview();
@@ -773,22 +772,22 @@ function dmOpenTagForm(tag) {
 function dmTagPin() {
     const scene = dmFindScene(dmEl('dmTagScene').value);
     if (!scene) { atlasToast.error('Scene tidak ditemukan.'); return; }
-    const p = dmEl('tagPitchInput').value, y = dmEl('tagYawInput').value;
+    const p = dmEl('dmTagPitch').value, y = dmEl('dmTagYaw').value;
     dmStartPick(scene,
         y !== '' ? y : scene.default_yaw,
         p !== '' ? p : scene.default_pitch,
         'Geser (drag) panorama hingga crosshair mengarah ke posisi tag, lalu Simpan.',
         (pitch, yaw) => {
-            dmEl('tagPitchInput').value = pitch.toFixed(2);
-            dmEl('tagYawInput').value = yaw.toFixed(2);
+            dmEl('dmTagPitch').value = pitch.toFixed(2);
+            dmEl('dmTagYaw').value = yaw.toFixed(2);
         });
 }
 
 async function dmSaveTag() {
     const sceneId = dmEl('dmTagScene').value;
-    const label = dmEl('tagLabelInput').value.trim();
-    const pitch = dmEl('tagPitchInput').value;
-    const yaw = dmEl('tagYawInput').value;
+    const label = dmEl('dmTagLabel').value.trim();
+    const pitch = dmEl('dmTagPitch').value;
+    const yaw = dmEl('dmTagYaw').value;
 
     if (!sceneId) { atlasToast.warning('Pilih scene terlebih dahulu.'); return; }
     if (!label) { atlasToast.warning('Label tag wajib diisi.'); return; }
@@ -799,21 +798,21 @@ async function dmSaveTag() {
     const fd = new FormData();
     if (dmModal.key) fd.append('tag_id', dmModal.key);
     fd.append('scene_id', sceneId);
-    fd.append('icon', dmEl('tagIcon').value || '📌');
+    fd.append('icon', dmEl('dmTagIcon').value || '📌');
     fd.append('label', label);
-    fd.append('description', dmEl('tagDescInput').value.trim());
-    fd.append('link', dmEl('tagLinkInput').value.trim());
+    fd.append('description', dmEl('dmTagDesc').value.trim());
+    fd.append('link', dmEl('dmTagLink').value.trim());
     fd.append('pitch', pitch);
     fd.append('yaw', yaw);
-    fd.append('equipment_id', dmEl('tagEquipId').value.trim());
-    fd.append('manufacturer', dmEl('tagManufacturer').value.trim());
-    fd.append('model', dmEl('tagModel').value.trim());
-    fd.append('spec', dmEl('tagSpec').value.trim());
-    fd.append('location', dmEl('tagLocation').value.trim());
-    fd.append('datasheet_url', dmEl('tagDatasheetUrl').value.trim());
-    fd.append('pi_tag', dmEl('tagPiTag').value.trim());
-    fd.append('pi_var_name', dmEl('tagPiVarName').value.trim());
-    fd.append('pi_unit', dmEl('tagPiUnit').value.trim());
+    fd.append('equipment_id', dmEl('dmTagEquipId').value.trim());
+    fd.append('manufacturer', dmEl('dmTagManufacturer').value.trim());
+    fd.append('model', dmEl('dmTagModel').value.trim());
+    fd.append('spec', dmEl('dmTagSpec').value.trim());
+    fd.append('location', dmEl('dmTagLocation').value.trim());
+    fd.append('datasheet_url', dmEl('dmTagDatasheetUrl').value.trim());
+    fd.append('pi_tag', dmEl('dmTagPiTag').value.trim());
+    fd.append('pi_var_name', dmEl('dmTagPiVarName').value.trim());
+    fd.append('pi_unit', dmEl('dmTagPiUnit').value.trim());
 
     try {
         const result = await (await fetch(TAG_API, { method: 'POST', body: fd })).json();

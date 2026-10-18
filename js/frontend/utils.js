@@ -6,6 +6,31 @@ function escapeHtml(str) {
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
+// Sel CSV yang diawali = + - @ atau TAB/CR dibuka oleh Excel/Sheets sebagai
+// rumus, bukan teks. Angka murni dibiarkan agar pitch/yaw tetap numerik.
+function atlasCsvCell(value) {
+    const text = String(value ?? '');
+    if (/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(text)) return text;
+    return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+// Timestamp dari basis data berupa UTC naive ("YYYY-MM-DD HH:MM:SS") tanpa
+// penanda zona. Bila string semacam itu langsung dikirim ke Date, browser
+// menafsirkannya sebagai waktu lokal, jadi penanda UTC ditambahkan lebih dulu.
+function atlasParseDate(value) {
+    const text = String(value || '').trim();
+    if (!text) return null;
+    const iso = text.replace(' ', 'T');
+    const d = new Date(/(?:[Zz]|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : iso + 'Z');
+    return isNaN(d) ? null : d;
+}
+
+function atlasLocalDateTime(value, style) {
+    const d = atlasParseDate(value);
+    if (!d) return String(value || '');
+    return d.toLocaleString('id-ID', style || { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 // URL aman untuk href: hanya http(s):// atau path relatif. Skema lain
 // (javascript:, data:, vbscript:, dst.) dan karakter kontrol ditolak -> ''.
 // Aturan sama dengan tagSafeUrl() di tagController.php.

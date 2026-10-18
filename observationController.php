@@ -130,6 +130,15 @@ function obsMediaIsVideo($path) {
     return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), OBS_VIDEO_EXTS, true);
 }
 
+// Pengenalan video lewat header kontainer, dipakai saat fileinfo (finfo) tidak
+// ada di server: webm = EBML, mp4/mov = box "ftyp" pada offset 4.
+function obsLooksVideo(string $tmp, string $ext): bool {
+    $head = (string) @file_get_contents($tmp, false, null, 0, 12);
+    if ($head === '') return false;
+    if ($ext === 'webm') return str_starts_with($head, "\x1A\x45\xDF\xA3");
+    return strlen($head) >= 8 && substr($head, 4, 4) === 'ftyp';
+}
+
 function obsSaveMedia(array $file) {
     if ($file['error'] !== UPLOAD_ERR_OK) {
         throw new ObsInputException('Gagal mengunggah media (kode error ' . $file['error'] . ').');
@@ -159,13 +168,19 @@ function obsSaveMedia(array $file) {
         if ($file['size'] > OBS_MAX_VIDEO_BYTES) {
             throw new ObsInputException('Ukuran video maksimal 25 MB.');
         }
+        $mime = null;
         if (function_exists('finfo_open')) {
             $finfo = finfo_open(FILEINFO_MIME_TYPE);
             $mime = finfo_file($finfo, $file['tmp_name']);
             finfo_close($finfo);
+        }
+        if ($mime !== null) {
             if (strpos((string) $mime, 'video/') !== 0) {
                 throw new ObsInputException('File bukan video yang valid.');
             }
+        } elseif (!obsLooksVideo($file['tmp_name'], $ext)) {
+            // fileinfo tidak tersedia: tetap periksa header kontainer video
+            throw new ObsInputException('File bukan video yang valid.');
         }
     }
 

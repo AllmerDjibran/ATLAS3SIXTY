@@ -55,6 +55,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const targetMap = { 'Viewer': 0, 'Config': 1, 'NavLinks': 2, 'TagEditor': 3, 'Observations': 4, 'Reports': 5, 'Procedures': 6, 'Dashboard': 7, 'Users': 8 };
 
+    // Navbar bisa lebih sempit daripada daftar tab (mis. layar 641-1100px).
+    // Tab aktif ditarik ke pandangan dan tepi kanan diberi isyarat gradasi
+    // selama masih ada tab yang tersembunyi di sebelahnya.
+    const navMenu = document.querySelector('.nav-menu');
+
+    function navScrollHint() {
+        if (!navMenu) return;
+        const overflow = navMenu.scrollWidth - navMenu.clientWidth > 4;
+        const atEnd = navMenu.scrollLeft >= navMenu.scrollWidth - navMenu.clientWidth - 4;
+        navMenu.classList.toggle('is-scrollable', overflow && !atEnd);
+    }
+
+    function navRevealTab(tab) {
+        if (!navMenu || !tab) return;
+        const tr = tab.getBoundingClientRect();
+        if (tr.width === 0) return;
+        const mr = navMenu.getBoundingClientRect();
+        if (tr.left < mr.left) navMenu.scrollLeft -= (mr.left - tr.left) + 8;
+        else if (tr.right > mr.right) navMenu.scrollLeft += (tr.right - mr.right) + 8;
+        navScrollHint();
+    }
+
+    if (navMenu) {
+        navMenu.addEventListener('scroll', navScrollHint);
+        window.addEventListener('resize', navScrollHint);
+        navScrollHint();
+    }
+
     function switchTab2(targetName) {
         const activeIdx = targetMap[targetName];
         tabs.forEach((tab, index) => {
@@ -65,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Dedup: panel yang sama (shared DM panel) hanya disembunyikan jika bukan panel aktif
             if (panel) panel.classList.toggle('hidden', panel !== activePanel);
         });
+        navRevealTab(tabs[activeIdx]);
     }
 
     Object.keys(targetMap).forEach(key => {
