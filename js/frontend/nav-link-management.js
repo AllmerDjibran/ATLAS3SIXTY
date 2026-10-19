@@ -721,6 +721,7 @@ function injectNavLinkStyles() {
             user-select: none;
         }
         .navlink-hotspot-icon {
+            position: relative;
             width: 34px;
             height: 34px;
             border-radius: 50%;
@@ -732,6 +733,19 @@ function injectNavLinkStyles() {
             justify-content: center;
             font-size: 16px;
             transition: transform .15s ease;
+        }
+        .navlink-hotspot-icon::before {
+            content: '';
+            position: absolute;
+            inset: -5px;
+            border-radius: 50%;
+            border: 2px solid rgba(233, 69, 96, .55);
+            animation: gsv-pulse 1.8s ease-out infinite;
+            pointer-events: none;
+        }
+        @keyframes gsv-pulse {
+            0%   { transform: scale(.72); opacity: .9; }
+            100% { transform: scale(1.55); opacity: 0; }
         }
         .navlink-hotspot:hover .navlink-hotspot-icon {
             transform: scale(1.15);

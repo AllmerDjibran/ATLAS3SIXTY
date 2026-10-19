@@ -280,6 +280,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Masukkan ke dalam input form
                 if (inputYaw) inputYaw.value = currentYaw.toFixed(2);
                 if (inputPitch) inputPitch.value = currentPitch.toFixed(2);
+                [inputYaw, inputPitch].forEach((el) => {
+                    if (!el) return;
+                    el.classList.remove('field-flash');
+                    void el.offsetWidth;
+                    el.classList.add('field-flash');
+                });
             }
 
             // Sembunyikan overlay

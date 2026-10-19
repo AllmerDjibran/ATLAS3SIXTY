@@ -3,12 +3,15 @@
    Semua CSS modul — termasuk procedures.css & reports.css yang di-link di
    dalam partial — sudah ada di halaman saat file ini diproses, jadi aturan di
    bawah selalu menang atas aturan dengan spesifikasi yang sama.
-   Breakpoint seragam: 380 hp kecil · 480 hp · 640 hp landscape · 760 tablet
+   Breakpoint seragam: 380 hp kecil · 480 hp · 640 hp landscape · 860 tablet potret
                        1000 laptop kecil · 1280 desktop · 1600 layar besar
    ========================================================================== */
 
 /* ---------- 0. Kenyamanan sentuh (berlaku di semua lebar) ---------- */
 @media (pointer: coarse) {
+    /* kontrol & tombol sebaris lebih tinggi demi sasaran sentuh */
+    :root { --ctl-h: 46px; }
+
     /* Safari iOS zoom-in otomatis bila font input < 16px */
     #loginOverlay input,
     #panoForm input, #panoForm select, #panoForm textarea,
@@ -52,6 +55,15 @@
     #panelReports, #panelProcedures, #panelDashboard, #panelUsers { padding-left: 18px; padding-right: 18px; }
     #rpToolbar { padding: 10px 12px; }
     .rp-snippets-grid, .rp-groups-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+    /* Reports toolbar: judul+aksi / tab geser mendatar / pencarian selebar */
+    .rp-toolbar { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 14px; }
+    .rp-title { grid-column: 1; grid-row: 1; }
+    .rp-toolbar-actions { grid-column: 2; grid-row: 1; justify-content: flex-end; margin-left: 0; }
+    .rp-tabs { grid-column: 1 / -1; grid-row: 2; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .rp-tabs::-webkit-scrollbar { display: none; }
+    .rp-search-wrap { grid-column: 1 / -1; grid-row: 3; min-width: 0; justify-content: stretch; }
+    #rpSearch { width: 100%; }
 }
 
 /* ---------- 3. Laptop kecil & tablet landscape (≤1000) ---------- */
@@ -69,8 +81,9 @@
     .dash-card-lg { grid-column: span 2; }
 }
 
-/* ---------- 4. Tablet portrait (≤760): tabel jadi kartu ---------- */
-@media (max-width: 760px) {
+/* ---------- 4. Tablet portrait (≤860): tabel jadi kartu ---------- */
+/* 768/810/820/834 = lebar iPad potret — tabel 9 kolom tidak muat tanpa gulir horizontal */
+@media (max-width: 860px) {
     /* --- Data Manager / Tag Editor --- */
     .te-table-wrap { max-height: none; overflow: visible; border: 0; border-radius: 0; }
     .te-table thead { display: none; }
@@ -191,6 +204,12 @@
     #sceneSelectorPanel { top: 10px; left: 10px; right: 10px; padding: 8px 10px; gap: 6px; }
     #sceneSelectorPanel > label { display: none; }
     #sceneSelectorPanel select { flex: 1 1 140px; min-width: 0; padding: 9px 10px; font-size: 16px; }
+
+    /* Reports toolbar: satu kolom penuh */
+    .rp-toolbar { grid-template-columns: 1fr; }
+    .rp-toolbar-actions { grid-column: 1; grid-row: 2; justify-content: flex-start; flex-wrap: wrap; }
+    .rp-tabs { grid-row: 3; }
+    .rp-search-wrap { grid-row: 4; }
     #tagSearchWrap input { min-width: 0; }
     #tagSearchResults { width: auto; right: 0; max-height: 42vh; }
     #mapCompassOverlay { width: 186px; height: 128px; bottom: 14px; right: 10px; }
@@ -263,12 +282,11 @@
 
 /* ---------- 8. Layar sangat lebar (≥1600) ---------- */
 @media (min-width: 1600px) {
-    body { font-size: 16px; }
     #panelConfig, #panelObservations,
     #panelReports, #panelProcedures, #panelDashboard, #panelUsers { max-width: 1680px; padding: 32px 32px 56px; }
     .te-layout { padding: 20px; }
-    #panelConfig { grid-template-columns: 340px minmax(0, 1fr); }
-    #panelConfig.has-pi { grid-template-columns: 340px minmax(0, 1fr) 380px; }
+    #panelConfig { grid-template-columns: 250px minmax(0, 1fr); }
+    #panelConfig.has-pi { grid-template-columns: 250px minmax(0, 1fr) 300px; }
     .dash-row { gap: 20px; }
     #mapCompassOverlay { width: 320px; height: 208px; }
 }
@@ -300,4 +318,59 @@
     .atlas-confirm { padding: 18px; }
     .atlas-confirm-actions { flex-direction: column-reverse; }
     .atlas-confirm-actions button { width: 100%; }
+}
+
+/* ---------- 10. Desktop dengan mouse (≥1281): densitas ---------- */
+/* Semua tipografi rem ikut mengecil via html, plus jarak px yang paling
+   memakan ruang (navbar, panel, kontrol, tabel, modal, kartu). */
+@media (min-width: 1281px) and (pointer: fine) {
+    html { font-size: 13.5px; }
+    body { font-size: 13px; line-height: 1.5; }
+
+    /* Navbar lebih ramping */
+    :root { --nav-h: 52px; --ctl-h: 34px; }
+    .app-navbar { gap: 14px; padding: 0 16px; }
+    .nav-menu button { padding: 5px 11px; }
+    #btnThemeToggle { width: 30px; height: 30px; }
+
+    /* Isi halaman lebih rapat ke tepi */
+    #panelConfig, #panelObservations, #panelReports,
+    #panelProcedures, #panelDashboard, #panelUsers { padding: 18px clamp(16px, 2vw, 32px) 40px; }
+
+    /* Kontrol form & file */
+    input[type="text"], input[type="password"], input[type="number"],
+    input[type="date"], input[type="url"], input[type="email"],
+    input[type="datetime-local"], textarea, select { padding: 6px 10px; }
+    /* pencarian pil ikut rapat agar sama tinggi dengan kontrol lain (var(--ctl-h)) */
+    #dmSearch, #searchUsername, #searchScene, #rpSearch, #psScenarioSearch,
+    .obs-toolbar input[type="text"] { padding: 6px 14px; }
+    input[type="file"] { padding: 5px 8px; }
+    input[type="file"]::file-selector-button { padding: 4px 10px; }
+
+    /* Tombol utama — SATU ukuran untuk semua tombol primer di densitas desktop */
+    /* Tombol kecil tint — satu ukuran di densitas desktop */
+    .btn-sm, .acct-btn, .rpToolbarBtn { padding: 4px 10px; }
+    #panoForm button[type="submit"], #btnDeleteScene, .obs-save, #btnSaveNavLink,
+    .btnOrientation, .picker-cancel, .picker-save,
+    .rp-btn-primary, .rp-btn-secondary, .rp-btn-danger, .rp-btn-success,
+    .btnPrimary, .btnSecondary, .btnDanger,
+    #btnToggleAddForm, #addAccountForm button[type="submit"],
+    #btnCloseAddForm, #btnApplyIdleMinutes { padding: 7px 14px !important; }
+
+    /* Kartu, tabel, toolbar */
+    .te-card { padding: 12px 16px; }
+    .te-table th, .te-table td { padding: 7px 8px; }
+    .te-cell-readonly { padding: 7px 8px !important; }
+    #tableContainer th, #tableContainer td { padding: 8px 12px; }
+    .search-box { padding: 8px 14px; }
+    .rp-toolbar { padding: 8px 12px; gap: 10px; }
+
+    /* Modal: form data besar, modal PI ringkas */
+    .dm-modal { width: min(880px, 94%); }
+    .dm-pi-modal { width: min(420px, 92%); }
+
+    /* Dashboard */
+    .dash-row { gap: 12px; }
+    .dash-card-title { padding: 8px 12px 6px; }
+    .dash-card-body { padding: 10px 12px 12px; }
 }

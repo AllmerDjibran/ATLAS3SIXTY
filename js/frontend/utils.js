@@ -389,3 +389,28 @@ const atlasConfigReturn = {
         attach();
     }
 })();
+
+/* Tema Terang / Gelap "ruang kendali" — pilihan disimpan di localStorage */
+(function bindAtlasTheme() {
+    const apply = (theme) => {
+        document.documentElement.dataset.theme = theme;
+        const btn = document.getElementById('btnThemeToggle');
+        if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    };
+    const init = () => {
+        let saved = 'light';
+        try { saved = localStorage.getItem('atlas-theme') || 'light'; } catch (e) {}
+        apply(saved);
+        const btn = document.getElementById('btnThemeToggle');
+        if (btn) btn.addEventListener('click', () => {
+            const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            apply(next);
+            try { localStorage.setItem('atlas-theme', next); } catch (e) {}
+        });
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();

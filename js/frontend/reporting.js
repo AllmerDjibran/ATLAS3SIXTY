@@ -136,6 +136,27 @@ function rpSwitchTab(tab) {
     else if (tab === 'Groups') rpRenderGroups();
     else if (tab === 'Docs') rpLoadDocs();
     else if (tab === 'History') rpRenderHistory();
+
+    rpApplyToolbarSearch();
+}
+
+// ---------- Pencarian kontekstual tab aktif ----------
+const rpSearchTargets = { Snippets: 'rpSnippetsGrid', Templates: 'rpTemplatesGrid', Groups: 'rpGroupsGrid', History: 'rpHistoryList' };
+function rpApplyToolbarSearch() {
+    const input = rpEl('rpSearch');
+    if (!input) return;
+    rpEl('rpSearchWrap')?.classList.toggle('hidden', rpActiveTab === 'Docs');
+    if (rpActiveTab === 'Docs') return;
+    const grid = rpEl(rpSearchTargets[rpActiveTab]);
+    if (!grid) return;
+    const q = input.value.trim().toLowerCase();
+    const items = rpActiveTab === 'History'
+        ? grid.querySelectorAll('tbody tr')
+        : grid.children;
+    for (const el of items) {
+        const match = !q || (el.textContent || '').toLowerCase().includes(q);
+        el.classList.toggle('rp-search-hide', !match);
+    }
 }
 
 // ---------- Widget renderers (layar) ----------
@@ -1445,6 +1466,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.querySelectorAll('.rpTab').forEach(btn =>
         btn.addEventListener('click', () => rpSwitchTab(btn.dataset.tab)));
+
+    rpEl('rpSearch')?.addEventListener('input', rpApplyToolbarSearch);
+    Object.values(rpSearchTargets).forEach(id => {
+        const el = rpEl(id);
+        if (el) new MutationObserver(rpApplyToolbarSearch).observe(el, { childList: true });
+    });
 
     rpEl('rpBtnAdd')?.addEventListener('click', () => {
         if (rpActiveTab === 'Snippets') rpOpenSnippetModal();

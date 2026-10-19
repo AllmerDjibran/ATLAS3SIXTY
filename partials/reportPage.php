@@ -15,6 +15,9 @@ $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
             <button type="button" class="rpTab" data-tab="Docs">📄 Documents</button>
             <button type="button" class="rpTab" data-tab="History">📋 History</button>
         </div>
+        <div class="rp-search-wrap" id="rpSearchWrap">
+            <input type="text" id="rpSearch" placeholder="🔍 Cari di tab ini…" autocomplete="off" />
+        </div>
         <div class="rp-toolbar-actions">
             <button type="button" class="rpToolbarBtn hidden" id="rpBtnPreview">👁 Preview &amp; Send</button>
             <button type="button" class="rpToolbarBtn hidden" id="rpBtnEmailCfg">⚙ Email Setup</button>

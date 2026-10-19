@@ -21,6 +21,9 @@ $psCanManage = ($userRole === 'admin') && ($userStatus === 'approved');
 
     <!-- ── RUN tab ── -->
     <div id="psTabRun" class="ps-tab-panel">
+        <div class="ps-run-search">
+            <input type="text" id="psScenarioSearch" placeholder="🔍 Cari skenario…" autocomplete="off" />
+        </div>
         <div id="psScenarioGrid" class="ps-scenario-grid"></div>
 
         <div id="psSimulator" class="hidden">

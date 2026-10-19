@@ -24,27 +24,52 @@
             <span id="imagePreviewPlaceholder">No image selected</span>
         </div>
 
+        <label for="panoramaUpload" class="fieldLabel">Gambar Panorama</label>
         <input id="panoramaUpload" name="panoramaUpload" type="file" accept=".png, .jpg, .jpeg" required>
         <div class="hint">Equirectangular images, 2:1 ratio (e.g. 4096×2048). JPG/PNG.</div>
-        <div class="exifRow">
-            <button type="button" id="btnReadExif" class="btn-sm" title="Ambil GPS & tanggal pemotretan dari metadata EXIF gambar JPEG">🛰 Baca GPS &amp; Tanggal (EXIF)</button>
-            <button type="button" id="btnUseExif" class="btn-sm btnUseExif hidden" title="Terapkan koordinat & tanggal hasil baca EXIF ke form">📥 Gunakan Koordinat &amp; Tanggal Gambar</button>
-            <span id="exifHint" class="hint"></span>
+
+        <div class="formRow">
+            <div class="formCol">
+                <label for="sceneId">Scene ID</label>
+                <input id="sceneId" name="sceneId" type="text" placeholder="Scene ID" required>
+            </div>
+            <div class="formCol">
+                <label for="area">Area</label>
+                <input id="area" name="area" type="text" placeholder="Area">
+            </div>
         </div>
+
+        <!-- Coordinates Inputs + tombol EXIF di sebelah barisnya (ala AssetVerse) -->
+        <div class="formRow">
+            <div class="formCol">
+                <label for="latInput">Latitude</label>
+                <input id="latInput" type="number" step="any" min="-90" max="90" name="latitude" placeholder="Latitude" required>
+            </div>
+            <div class="formCol">
+                <label for="lngInput">Longitude</label>
+                <input id="lngInput" type="number" step="any" min="-180" max="180" name="longitude" placeholder="Longitude" required>
+            </div>
+            <div class="exifBtns">
+                <button type="button" id="btnReadExif" class="btn-sm" title="Ambil GPS & tanggal pemotretan dari metadata EXIF gambar JPEG">🛰 Baca GPS &amp; Tanggal (EXIF)</button>
+                <button type="button" id="btnUseExif" class="btn-sm btnUseExif hidden" title="Terapkan koordinat & tanggal hasil baca EXIF ke form">📥 Gunakan Koordinat &amp; Tanggal Gambar</button>
+            </div>
+        </div>
+        <div id="exifHint" class="hint"></div>
         <div id="exifSource" class="hint hidden"></div>
-
-        <input id="sceneId" name="sceneId" type="text" placeholder="Scene ID" required>
-
-        <input id="area" name="area" type="text" placeholder="Area">
-
-        <!-- Coordinates Inputs -->
-        <input id="latInput" type="number" step="any" min="-90" max="90" name="latitude" placeholder="Latitude" required>
-        <input id="lngInput" type="number" step="any" min="-180" max="180" name="longitude" placeholder="Longitude" required>
 
         <!-- Leaflet Map Container -->
         <div id="coordinatePickerMap"></div>
 
-        <input type="datetime-local" id="captureDateTime" name="captureDateTime">
+        <div class="formRow">
+            <div class="formCol">
+                <label for="captureDateTime">Tanggal &amp; Waktu Captur</label>
+                <input type="datetime-local" id="captureDateTime" name="captureDateTime">
+            </div>
+            <div class="formCol">
+                <label for="hfovInput">H.FOV (°)</label>
+                <input type="number" step="any" min="1" max="180" name="hfov" id="hfovInput" placeholder="H.FOV">
+            </div>
+        </div>
 
         <!-- Default Yaw, Pitch & tombol ambil arah pandang dari viewer -->
         <div class="formRow">
@@ -60,8 +85,6 @@
                 🎯 Atur dari Viewer
             </button>
         </div>
-
-        <input type="number" step="any" min="1" max="180" name="hfov" placeholder="H.FOV">
 
         <!-- North Offset -->
         <div class="field northOffsetField">

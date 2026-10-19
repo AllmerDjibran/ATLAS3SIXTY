@@ -15,10 +15,6 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
             <div class="te-toolbar-left">
                 <h4 id="dmSectionTitle">👁️ Observations</h4>
             </div>
-            <div class="te-toolbar-right">
-                <button type="button" id="dmBtnAdd" class="btn-sm hidden">+ Baru</button>
-                <button type="button" id="dmBtnPiSettings" class="btn-sm hidden">⚙️ Pengaturan PI</button>
-            </div>
         </div>
 
         <div class="te-toolbar dm-filterbar">
@@ -41,12 +37,18 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
             </div>
             <div class="te-toolbar-right">
                 <button type="button" id="dmBtnSaveAll" class="obs-save hidden">💾 Save All Changes</button>
-                <button type="button" id="dmBtnDiscard" class="btn-sm hidden">↩ Discard Changes</button>
-                <button type="button" id="dmBtnCsv" class="btn-sm">⬇ Download CSV</button>
+                <button type="button" id="dmBtnDiscard" class="obs-save obs-save-secondary hidden">↩ Discard Changes</button>
+                <button type="button" id="dmBtnCsv" class="obs-save obs-save-secondary">⬇ Download CSV</button>
             </div>
         </div>
 
         <div id="dmUnsavedBanner" class="te-unsaved-banner hidden">⚠ Anda memiliki perubahan yang belum disimpan.</div>
+
+        <!-- Tombol tambah/PI duduk di baris tepat di atas tabel (bukan di pojok kartu) -->
+        <div class="dm-table-actions">
+            <button type="button" id="dmBtnAdd" class="btn-sm hidden">+ Baru</button>
+            <button type="button" id="dmBtnPiSettings" class="btn-sm hidden">⚙️ Pengaturan PI</button>
+        </div>
 
         <div class="te-table-wrap">
             <table class="te-table">

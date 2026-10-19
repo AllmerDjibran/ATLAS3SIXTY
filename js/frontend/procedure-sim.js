@@ -165,6 +165,7 @@ async function _psLoadUsers() {
 function _psInitWiring() {
   document.querySelectorAll('.ps-tab-btn').forEach(btn =>
     btn.addEventListener('click', () => _psShowTab(btn.dataset.tab)));
+  _psEl('psScenarioSearch')?.addEventListener('input', renderPsScenarioList);
 
   if (_psIsAdmin()) _psEl('psTabManageBtn')?.classList.remove('hidden');
 
@@ -254,13 +255,24 @@ function renderPsScenarioList() {
 
   const me = _psMe();
 
-  const visible = Object.values(_psScenarios);
-  if (!visible.length) {
+  const all = Object.values(_psScenarios);
+  const q = (_psEl('psScenarioSearch')?.value || '').trim().toLowerCase();
+  const visible = q
+      ? all.filter(sc => ((sc.title || '') + ' ' + (sc.description || '')).toLowerCase().includes(q))
+      : all;
+  if (!all.length) {
     grid.innerHTML = `<div class="ps-empty">
       <div class="ps-empty-icon">🧪</div>
       <p>${_psIsAdmin()
         ? 'No scenarios yet. Create one in the <strong>Manage Scenarios</strong> tab.'
         : 'You have not been enrolled in any procedure scenarios yet. Ask an admin to enroll you.'}</p>
+    </div>`;
+    return;
+  }
+  if (!visible.length) {
+    grid.innerHTML = `<div class="ps-empty">
+      <div class="ps-empty-icon">🔍</div>
+      <p>Tidak ada skenario yang cocok dengan “${escapeHtml(q)}”.</p>
     </div>`;
     return;
   }

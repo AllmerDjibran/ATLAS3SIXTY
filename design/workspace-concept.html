@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATLAS 3SIXTY — Konsep Desain Workspace v3 (Semua Fitur)</title>
+<style>
+/* ==========================================================================
+   KONSEP DESAIN "WORKSPACE" v3 — navbar atas (ala AssetVerse, dirapikan),
+   pencarian KONTEKSTUAL di dalam tiap halaman, demo semua modul.
+   Prototipe mandiri — bukan aplikasi.
+   ========================================================================== */
+
+:root {
+    --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+    --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+    --r-sm: 8px; --r: 14px; --r-lg: 20px;
+    --ease: cubic-bezier(.2,.6,.2,1);
+    --nav-h: 62px;
+    --dock-w: 340px;
+}
+
+html[data-theme="light"] {
+    --canvas:   #e8edf1;
+    --surface:  #ffffff;
+    --surface-2:#f4f7f9;
+    --line:     #d7e0e6;
+    --line-soft:#e6ecf0;
+    --ink:      #172933;
+    --ink-2:    #4c606c;
+    --ink-3:    #8195a1;
+    --brand:    #1f6f78;
+    --brand-2:  #144954;
+    --brand-tint:#dcefef;
+    --amber:    #b9791f;  --amber-tint:#fbf0dc;
+    --danger:   #b83a3a;  --danger-tint:#fbe9e9;
+    --success:  #2f7d5b;  --success-tint:#e4f3ec;
+    --accent:   #e94560;
+    --nav-bg:   linear-gradient(90deg,#123039 0%,#1a4a52 55%,#1f6f78 100%);
+    --nav-ink:  #d7eaec;
+    --shadow-sm:0 1px 2px rgba(16,42,52,.07);
+    --shadow:   0 6px 24px rgba(16,42,52,.10);
+    --shadow-float: 0 10px 34px rgba(16,42,52,.16);
+}
+html[data-theme="dark"] {
+    --canvas:   #0e1a22;
+    --surface:  #15242e;
+    --surface-2:#1a2c37;
+    --line:     #27404c;
+    --line-soft:#20343e;
+    --ink:      #e6f0f2;
+    --ink-2:    #a7bcc4;
+    --ink-3:    #6f8892;
+    --brand:    #37a7b0;
+    --brand-2:  #7cd6dc;
+    --brand-tint:#1b353c;
+    --amber:    #e3b268;  --amber-tint:#3a2f1d;
+    --danger:   #e07a7a;  --danger-tint:#3c2426;
+    --success:  #63c295;  --success-tint:#1d3629;
+    --accent:   #ff7a92;
+    --nav-bg:   linear-gradient(90deg,#0a161d 0%,#10262e 55%,#153a42 100%);
+    --nav-ink:  #a9c8cf;
+    --shadow-sm:0 1px 2px rgba(0,0,0,.3);
+    --shadow:   0 6px 24px rgba(0,0,0,.35);
+    --shadow-float: 0 10px 34px rgba(0,0,0,.5);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+    font-family:"Segoe UI",system-ui,-apple-system,Inter,Roboto,Arial,sans-serif;
+    font-size:15px; line-height:1.55; color:var(--ink); background:var(--canvas);
+    display:grid; grid-template-rows:var(--nav-h) 1fr; overflow:hidden;
+}
+.hidden{display:none !important}
+
+/* ═══════════ NAVBAR ATAS (tanpa searchbar global) ═══════════ */
+.nav{
+    display:flex; align-items:stretch; gap:var(--sp-4);
+    padding:0 var(--sp-5); background:var(--nav-bg); color:var(--nav-ink);
+    box-shadow:var(--shadow); z-index:30; min-width:0;
+}
+.nav-brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.4px;
+    color:#fff;font-size:15.5px;white-space:nowrap;padding-right:var(--sp-3)}
+.nav-brand .glyph{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;
+    font-size:19px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+.nav-tabs{display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-sep{width:1px;height:26px;background:rgba(255,255,255,.16);margin:0 8px;flex:0 0 1px}
+.nav-tab{
+    appearance:none;border:0;background:transparent;color:var(--nav-ink);
+    font:inherit;font-size:13px;white-space:nowrap;cursor:pointer;
+    padding:8px 12px;border-radius:999px;display:flex;align-items:center;gap:6px;
+    transition:background .15s var(--ease),color .15s;
+}
+.nav-tab .ico{font-size:14px;opacity:.85}
+.nav-tab:hover{background:rgba(255,255,255,.10);color:#fff}
+.nav-tab.active{background:rgba(255,255,255,.92);color:#123039;font-weight:650;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:var(--sp-3);flex:0 0 auto}
+.chip-session{font-size:12px;font-weight:600;background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:5px 11px;white-space:nowrap}
+.seg{display:flex;border:1px solid rgba(255,255,255,.18);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--nav-ink);padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+.seg button.on{background:rgba(255,255,255,.92);color:#123039;font-weight:650}
+.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+    background:#fff;color:#123039;font-weight:750;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+
+/* ═══════════ MAIN & BOARD ═══════════ */
+.main{overflow:hidden;position:relative}
+.view{display:none;height:100%;overflow:auto}
+.view.active{display:block}
+.board{padding:var(--sp-5) var(--sp-6) var(--sp-7)}
+.board-head{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap}
+.board-head h2{margin:0;font-size:19px;letter-spacing:.2px}
+.board-head .sub{color:var(--ink-3);font-size:13px}
+.spacer{flex:1}
+
+/* pencarian kontekstual per halaman */
+.page-search{
+    display:flex;align-items:center;gap:10px;width:min(420px,100%);
+    background:var(--surface);border:1px solid var(--line);border-radius:999px;
+    padding:9px 18px;color:var(--ink-3);font-size:13.5px;box-shadow:var(--shadow-sm);
+}
+.page-search:focus-within{outline:2px solid var(--brand);outline-offset:0}
+.page-search input{border:0;background:transparent;font:inherit;font-size:14px;color:var(--ink);width:100%;outline:0}
+.toolbar{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.tool{
+    border:1px solid var(--line); background:var(--surface); color:var(--ink-2);
+    border-radius:999px; padding:7px 15px; font:inherit; font-size:13px; cursor:pointer;
+}
+.tool:hover{border-color:var(--brand);color:var(--brand)}
+.tool.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.tool.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+
+/* ═══════════ VIEWER ═══════════ */
+.stage{position:relative;height:100%;overflow:hidden;
+    background:
+      radial-gradient(1200px 500px at 70% 20%, rgba(55,167,176,.20), transparent 60%),
+      repeating-linear-gradient(90deg, transparent 0 119px, rgba(23,41,51,.10) 119px 120px),
+      repeating-linear-gradient(0deg, transparent 0 119px, rgba(23,41,51,.08) 119px 120px),
+      linear-gradient(140deg,#7fa3ae,#3e6470 55%,#28495a);
+}
+html[data-theme="dark"] .stage{
+    background:
+      radial-gradient(1200px 500px at 70% 20%, rgba(55,167,176,.14), transparent 60%),
+      repeating-linear-gradient(90deg, transparent 0 119px, rgba(0,0,0,.22) 119px 120px),
+      repeating-linear-gradient(0deg, transparent 0 119px, rgba(0,0,0,.18) 119px 120px),
+      linear-gradient(140deg,#24424e,#132b35 55%,#0a1a22);
+}
+.stage-tag{position:absolute;width:34px;height:34px;border-radius:50%;background:var(--accent);
+    color:#fff;display:grid;place-items:center;font-size:15px;
+    box-shadow:0 0 0 6px rgba(233,69,96,.25);cursor:pointer}
+.float-card{position:absolute;background:var(--surface);border:1px solid var(--line-soft);
+    border-radius:var(--r);box-shadow:var(--shadow-float);padding:var(--sp-3) var(--sp-4)}
+.scene-switch{top:var(--sp-4);left:50%;transform:translateX(-50%);display:flex;align-items:center;
+    gap:var(--sp-2);padding:8px 18px;border-radius:999px;font-size:14px;font-weight:600}
+.viewer-search{top:var(--sp-4);left:var(--sp-4);width:min(300px,42%)}
+.viewer-search .page-search{box-shadow:none;border-color:transparent;background:var(--surface-2)}
+.viewer-results{margin-top:8px;font-size:12.5px;color:var(--ink-2)}
+.viewer-results div{padding:5px 8px;border-radius:7px;cursor:pointer}
+.viewer-results div:hover{background:var(--brand-tint)}
+.minimap{left:var(--sp-4);bottom:calc(var(--sp-4) + 30px);width:230px}
+.minimap .mp{height:120px;border-radius:10px;position:relative;overflow:hidden;
+    background:linear-gradient(140deg, rgba(31,111,120,.35), rgba(31,111,120,.12)), var(--surface-2);
+    border:1px solid var(--line-soft)}
+.minimap .mp::after{content:"";position:absolute;left:38%;bottom:30%;border:14px solid transparent;
+    border-bottom-color:var(--accent);transform:rotate(200deg)}
+.minimap small{display:block;margin-top:6px;color:var(--ink-3)}
+.tag-pop{right:calc(var(--dock-w) + var(--sp-7));bottom:calc(var(--sp-4) + 30px);width:270px}
+.tag-pop h4{margin:0 0 2px;font-size:14.5px}
+.tag-pop .sub{color:var(--ink-3);font-size:12px;margin-bottom:var(--sp-2)}
+.pi-line{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--surface-2);
+    border:1px solid var(--line-soft);border-radius:8px;padding:6px 10px;font-size:12.5px}
+.pi-line b{color:var(--brand);white-space:nowrap}
+
+/* ═══════════ SPLIT + DOCK ═══════════ */
+.split{display:grid;grid-template-columns:1fr auto var(--dock-w);height:100%;overflow:hidden}
+.split .pane{min-width:0;overflow:auto}
+.grip{width:9px;flex:0 0 9px;cursor:col-resize;background:var(--line-soft);
+    display:flex;align-items:center;justify-content:center}
+.grip::after{content:"";width:3px;height:44px;border-radius:3px;background:var(--ink-3);opacity:.5}
+.grip:hover{background:var(--brand-tint)}
+.dock{background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:auto;min-width:0}
+.dock-head{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-4) var(--sp-4) var(--sp-3)}
+.dock-head h3{margin:0;font-size:15px}
+.dock-sec{padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--line-soft)}
+.dock-sec h5{margin:0 0 var(--sp-2);font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--ink-3)}
+
+.f{display:block;margin-bottom:var(--sp-3)}
+.f span{display:block;font-size:11.5px;color:var(--ink-3);margin-bottom:4px;letter-spacing:.02em}
+.f input,.f select,.f textarea{
+    width:100%;font:inherit;font-size:14px;color:var(--ink);
+    background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 12px;
+}
+.f input:focus,.f select:focus,.f textarea:focus{outline:2px solid var(--brand);outline-offset:0;border-color:transparent}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 var(--sp-4)}
+
+/* ═══════════ KARTU & TABEL ═══════════ */
+.card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r-lg);
+    box-shadow:var(--shadow-sm);padding:var(--sp-4) var(--sp-5)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp-4)}
+.mini-card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r);
+    padding:var(--sp-4);box-shadow:var(--shadow-sm);cursor:pointer;transition:transform .15s var(--ease),box-shadow .15s}
+.mini-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.mini-card h4{margin:0 0 4px;font-size:14.5px}
+.mini-card .meta{font-size:12.5px;color:var(--ink-3)}
+table.wide{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+table.wide th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);
+    padding:10px var(--sp-3);border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:2}
+table.wide td{padding:14px var(--sp-3);border-bottom:1px solid var(--line-soft);vertical-align:middle}
+table.wide tbody tr{background:var(--surface);cursor:pointer;transition:background .12s}
+table.wide tbody tr:hover td{background:var(--surface-2)}
+table.wide tbody tr.sel td{background:var(--brand-tint)}
+table.wide tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.dot.open{background:var(--danger)} .dot.prog{background:var(--amber)} .dot.closed{background:var(--success)}
+.badge{font-size:11.5px;font-weight:600;border-radius:6px;padding:3px 9px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.badge.dirty{background:var(--amber-tint);border-color:var(--amber);color:var(--amber)}
+.badge.ok{background:var(--success-tint);border-color:var(--success);color:var(--success)}
+.badge.warn{background:var(--danger-tint);border-color:var(--danger);color:var(--danger)}
+.pill{font-size:11.5px;font-weight:650;border-radius:999px;padding:4px 11px}
+.pill.admin{background:var(--brand-tint);color:var(--brand-2)}
+.pill.contrib{background:var(--amber-tint);color:var(--amber)}
+.pill.visitor{background:var(--surface-2);color:var(--ink-2)}
+.row-actions{display:flex;gap:6px;justify-content:flex-end}
+.mini-btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 9px;font-size:12.5px;cursor:pointer;color:var(--ink-2)}
+.mini-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* daftar scene (Config) */
+.two-col{display:grid;grid-template-columns:320px 1fr;gap:var(--sp-4);align-items:start}
+.scene-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.scene-item{display:flex;align-items:center;gap:var(--sp-3);background:var(--surface);border:1px solid var(--line-soft);
+    border-radius:var(--r);padding:10px 14px;cursor:pointer;transition:border-color .15s}
+.scene-item:hover{border-color:var(--brand)}
+.scene-item.sel{border-color:var(--brand);background:var(--brand-tint);box-shadow:inset 3px 0 0 var(--brand)}
+.scene-item .thumb{width:56px;height:38px;border-radius:8px;flex:0 0 auto;
+    background:linear-gradient(140deg,#7fa3ae,#28495a)}
+.scene-item b{font-size:14px;display:block}
+.scene-item small{color:var(--ink-3);font-size:12px}
+.drop-zone{border:2px dashed var(--line);border-radius:var(--r);padding:var(--sp-5);text-align:center;
+    color:var(--ink-3);font-size:13px;background:var(--surface-2)}
+
+/* sub-tab (Reports) */
+.subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:var(--sp-4)}
+.subtab{border:0;background:transparent;font:inherit;font-size:14px;color:var(--ink-2);cursor:pointer;
+    padding:10px 18px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.subtab:hover{color:var(--brand)}
+.subtab.on{color:var(--brand);font-weight:650;border-bottom-color:var(--brand)}
+
+/* simulator (Procedures) */
+.sim-steps{display:flex;flex-direction:column;gap:var(--sp-2)}
+.sim-step{display:flex;align-items:center;gap:var(--sp-3);padding:11px 14px;border-radius:var(--r-sm);
+    border:1px solid var(--line-soft);background:var(--surface);font-size:13.5px}
+.sim-step .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;
+    background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.sim-step.done{border-color:var(--success);background:var(--success-tint)}
+.sim-step.done .n{background:var(--success);border-color:var(--success);color:#fff}
+.sim-step.now{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-tint)}
+.sim-step.now .n{background:var(--brand);border-color:var(--brand);color:#fff}
+.meter{height:10px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line-soft);overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
+
+/* ═══════════ DASHBOARD ═══════════ */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.kpi{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--r-lg);
+    padding:var(--sp-4) var(--sp-5);box-shadow:var(--shadow-sm)}
+.kpi .lbl{font-size:12px;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase}
+.kpi .num{font-size:34px;font-weight:750;letter-spacing:-.5px;margin:2px 0 0}
+.kpi .delta{font-size:12.5px;font-weight:600}
+.kpi .delta.up{color:var(--success)} .kpi .delta.down{color:var(--danger)}
+.kpi.accent{border-left:4px solid var(--brand)}
+.grid2{display:grid;grid-template-columns:2fr 1fr;gap:var(--sp-4)}
+.spark{height:120px;border-radius:10px;border-bottom:2px solid var(--brand);
+    background:linear-gradient(180deg,var(--brand-tint),transparent),
+    repeating-linear-gradient(90deg,transparent 0 79px,var(--line-soft) 79px 80px)}
+.feed ul{margin:0;padding:0}
+.feed li{list-style:none;display:flex;gap:var(--sp-3);padding:10px 0;border-bottom:1px dashed var(--line-soft);font-size:13.5px}
+.feed li .t{color:var(--ink-3);white-space:nowrap;margin-left:auto;font-size:12px}
+
+/* status bar */
+.statusbar{position:absolute;left:0;right:0;bottom:0;height:26px;z-index:5;display:flex;align-items:center;
+    gap:var(--sp-4);padding:0 var(--sp-5);font-size:11.5px;color:var(--ink-3);
+    background:color-mix(in srgb,var(--surface) 84%, transparent);
+    border-top:1px solid var(--line-soft);backdrop-filter:blur(6px);pointer-events:none}
+
+/* catatan desain */
+.notes{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+    background:rgba(10,22,30,.55);backdrop-filter:blur(3px);padding:var(--sp-5)}
+.notes.show{display:flex}
+.notes-card{max-width:720px;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-float);padding:var(--sp-6)}
+.notes-card h2{margin:0 0 var(--sp-2)}
+.notes-card ol{margin:0;padding-left:22px;font-size:14.5px;color:var(--ink-2)}
+.notes-card li{margin-bottom:10px}
+.notes-card li b{color:var(--ink)}
+
+@media (max-width:1100px){
+    .split{grid-template-columns:1fr}
+    .grip,.dock{display:none}
+    .grid2,.two-col{grid-template-columns:1fr}
+    .tag-pop{right:var(--sp-4);bottom:calc(var(--sp-4) + 190px)}
+}
+@media (max-width:760px){
+    .nav{padding:0 var(--sp-3)}
+    .nav-brand .word{display:none}
+    .chip-session{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ NAVBAR ATAS — tanpa searchbar global ═══ -->
+<header class="nav">
+    <div class="nav-brand"><span class="glyph">🌐</span><span class="word">ATLAS 3SIXTY</span></div>
+    <nav class="nav-tabs">
+        <button class="nav-tab active" data-view="viewer"><span class="ico">🧭</span>Viewer</button>
+        <button class="nav-tab" data-view="dash"><span class="ico">📊</span>Dashboard</button>
+        <span class="nav-sep"></span>
+        <button class="nav-tab" data-view="config"><span class="ico">⚙️</span>Config</button>
+        <button class="nav-tab" data-view="navlinks"><span class="ico">🔗</span>Nav Links</button>
+        <button class="nav-tab" data-view="tags"><span class="ico">📌</span>Tag Editor</button>
+        <button class="nav-tab" data-view="obs"><span class="ico">👁️</span>Observations</button>
+        <button class="nav-tab" data-view="dm"><span class="ico">🗂️</span>Data Manager</button>
+        <span class="nav-sep"></span>
+        <button class="nav-tab" data-view="reports"><span class="ico">📋</span>Reports</button>
+        <button class="nav-tab" data-view="proc"><span class="ico">🎯</span>Procedures</button>
+        <button class="nav-tab" data-view="users"><span class="ico">👥</span>Users</button>
+    </nav>
+    <div class="nav-right">
+        <button class="tool" id="btnNotes" style="background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.16);color:var(--nav-ink)">💡 Catatan</button>
+        <span class="chip-session">⏱ 12:40</span>
+        <div class="seg"><button class="on" id="thLight">Terang</button><button id="thDark">Gelap</button></div>
+        <div class="avatar" title="a · admin">A</div>
+    </div>
+</header>
+
+<div class="main">
+
+<!-- ═══ 1. VIEWER — pencarian tag/observation di dalam kanvas ═══ -->
+<section class="view active" id="view-viewer">
+    <div class="split">
+        <div class="pane stage">
+            <div class="float-card scene-switch">📍&nbsp; Scene: Flare Stack 01 &nbsp; ▾</div>
+
+            <div class="float-card viewer-search">
+                <div class="page-search">🔍<input placeholder="Cari tag / observation di scene ini…"></div>
+                <div class="viewer-results">
+                    <div>📌 Pump P-101A — Rotating Equipment</div>
+                    <div>👁️ Korosi railing — deck unit 2 <span class="badge">Open</span></div>
+                </div>
+            </div>
+
+            <span class="stage-tag" style="top:34%;left:38%">📌</span>
+            <span class="stage-tag" style="top:58%;left:52%">🔥</span>
+            <span class="stage-tag" style="top:26%;left:70%">🛠️</span>
+
+            <div class="float-card minimap">
+                <div class="mp"></div>
+                <small>Minimap + sektor FOV · klik untuk navigasi</small>
+            </div>
+            <div class="float-card tag-pop">
+                <h4>Pump P-101A</h4>
+                <div class="sub">Rotating Equipment · Area 2</div>
+                <div class="pi-line"><span>\\RUVB\PUMP101A.WORKING_VALUE</span><b>87.4 %</b></div>
+            </div>
+        </div>
+
+        <div class="grip" title="Geser untuk mengubah lebar Inspector"></div>
+        <aside class="dock">
+            <div class="dock-head"><h3>🔧 Inspector</h3><div class="spacer"></div><button class="mini-btn">Tutup</button></div>
+            <div class="dock-sec">
+                <h5>Tag terpilih</h5>
+                <label class="f"><span>Label</span><input value="Pump P-101A"></label>
+                <label class="f"><span>Pitch / Yaw</span><input value="-4.5° / 132.0°"></label>
+            </div>
+            <div class="dock-sec">
+                <h5>PI Historian</h5>
+                <label class="f"><span>Tag</span><input value="\\RUVB\PUMP101A.WORKING_VALUE"></label>
+                <div class="pi-line"><span>Nilai terakhir</span><b>87.4 % · 09:41</b></div>
+            </div>
+            <div class="dock-sec"><button class="tool primary">💾 Simpan</button>&nbsp;<button class="tool">Discard</button></div>
+        </aside>
+        <div class="statusbar"><span>Viewer · flare-stack-01</span><span>3 tag · 1 observation terbuka</span><span style="margin-left:auto">UTC+7 · admin</span></div>
+    </div>
+</section>
+
+<!-- ═══ 2. CONFIG — pencarian scene ═══ -->
+<section class="view" id="view-config">
+    <div class="board">
+        <div class="board-head">
+            <h2>Config Scene</h2><span class="sub">— data panorama</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari scene: judul, area, koordinat…"></div>
+        </div>
+        <div class="two-col">
+            <div class="scene-list">
+                <div class="scene-item sel"><div class="thumb"></div><div><b>Flare Stack 01</b><small>Area 1 · -0.612, 116.845</small></div></div>
+                <div class="scene-item"><div class="thumb"></div><div><b>Tank Farm</b><small>Area 2 · -0.615, 116.849</small></div></div>
+                <div class="scene-item"><div class="thumb"></div><div><b>Pump House</b><small>Area 3 · -0.610, 116.842</small></div></div>
+                <button class="tool" style="margin-top:6px">＋ Scene baru</button>
+            </div>
+            <div class="card">
+                <div class="form-grid">
+                    <label class="f"><span>Judul scene</span><input value="Flare Stack 01"></label>
+                    <label class="f"><span>Area</span><input value="Area 1"></label>
+                    <label class="f"><span>Latitude</span><input value="-0.612345"></label>
+                    <label class="f"><span>Longitude</span><input value="116.845678"></label>
+                    <label class="f"><span>Tanggal capture</span><input value="2026-10-15"></label>
+                    <label class="f"><span>Default yaw / pitch / FOV</span><input value="132° / -4° / 75°"></label>
+                </div>
+                <div class="drop-zone">🖼️ flare-stack-01.jpg (1.7 MB) — klik untuk ganti panorama · EXIF terbaca ✔</div>
+                <div style="display:flex;gap:10px;margin-top:16px">
+                    <button class="tool primary">💾 Simpan scene</button>
+                    <button class="tool">📥 Atur dari Viewer</button>
+                    <button class="tool">🗑 Hapus</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 3. NAV LINKS — pencarian nav link ═══ -->
+<section class="view" id="view-navlinks">
+    <div class="board">
+        <div class="board-head">
+            <h2>Nav Links</h2><span class="sub">— panah antar scene</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari nav link: label, scene tujuan…"></div>
+        </div>
+        <div class="toolbar" style="margin-bottom:16px">
+            <button class="tool on">Semua scene</button><button class="tool">Flare Stack 01</button>
+            <button class="tool">Tank Farm</button><div class="spacer"></div>
+            <button class="tool primary">＋ Nav link</button><button class="tool">💾 Simpan semua</button>
+        </div>
+        <div class="cards">
+            <div class="mini-card"><h4>➡️ Ke Tank Farm</h4><div class="meta">Flare Stack 01 → Tank Farm · pin 12° / -3°</div><div style="margin-top:8px"><span class="badge ok">aktif</span></div></div>
+            <div class="mini-card"><h4>➡️ Ke Pump House</h4><div class="meta">Tank Farm → Pump House · pin 210° / 1°</div><div style="margin-top:8px"><span class="badge ok">aktif</span></div></div>
+            <div class="mini-card"><h4>➡️ Kembali ke Flare</h4><div class="meta">Pump House → Flare Stack 01 · orientasi 95°</div><div style="margin-top:8px"><span class="badge dirty">belum disimpan</span></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 4. TAG EDITOR — pencarian tag ═══ -->
+<section class="view" id="view-tags">
+    <div class="board">
+        <div class="board-head">
+            <h2>Tag Editor</h2><span class="sub">— penanda peralatan + PI Historian</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari tag: label, equipment ID, PI tag…"></div>
+        </div>
+        <div class="toolbar" style="margin-bottom:16px">
+            <button class="tool on">Semua scene</button><button class="tool">Punya nilai PI</button>
+            <div class="spacer"></div>
+            <button class="tool primary">＋ Tag</button><button class="tool">Ekspor CSV</button>
+        </div>
+        <table class="wide">
+            <thead><tr><th>Tag</th><th>Peralatan</th><th>Scene</th><th>PI Historian</th><th>Nilai</th><th></th></tr></thead>
+            <tbody>
+                <tr class="sel"><td>📌 <b>Pump P-101A</b></td><td>EQ-2026-0117 · Howmet MT80</td><td>Flare Stack 01</td><td class="mono">\\RUVB\PUMP101A.WV</td><td><b style="color:var(--brand)">87.4 %</b> · 09:41</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                <tr><td>🔥 <b>Flare Tip T-300</b></td><td>EQ-2026-0201 · Fives</td><td>Flare Stack 01</td><td class="mono">\\RUVB\FLARE300.TEMP</td><td><b style="color:var(--brand)">912 °C</b> · 09:41</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                <tr><td>🛠️ <b>Compressor C-205</b></td><td>EQ-2026-0305 · Nuovo Pignone</td><td>Tank Farm</td><td><span class="badge">belum terhubung</span></td><td>—</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- ═══ 5. OBSERVATIONS — pencarian temuan ═══ -->
+<section class="view" id="view-obs">
+    <div class="board">
+        <div class="board-head">
+            <h2>Observations</h2><span class="sub">— catatan lapangan</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari observation: judul, PIC, deskripsi…"></div>
+        </div>
+        <div class="toolbar" style="margin-bottom:16px">
+            <button class="tool on">Semua</button><button class="tool">Open</button>
+            <button class="tool">In Progress</button><button class="tool">Closed</button>
+            <div class="spacer"></div><button class="tool primary">＋ Observation</button>
+        </div>
+        <div class="cards">
+            <div class="mini-card"><h4><span class="dot open"></span>Korosi ringan pada railing</h4>
+                <div class="meta">Flare Stack 01 · PIC Budi · due 21 Okt</div>
+                <div style="margin-top:8px"><span class="badge">📷 1</span> <span class="badge">🎞 0</span></div></div>
+            <div class="mini-card"><h4><span class="dot prog"></span>Access control gap pintu area 3</h4>
+                <div class="meta">Tank Farm · PIC Sari · due 19 Okt</div>
+                <div style="margin-top:8px"><span class="badge">📷 2</span> <span class="badge">🎞 1</span></div></div>
+            <div class="mini-card"><h4><span class="dot closed"></span>Genangan air dekat pump</h4>
+                <div class="meta">Pump House · PIC Joko · closed 15 Okt</div>
+                <div style="margin-top:8px"><span class="badge ok">selesai</span></div></div>
+            <div class="mini-card"><h4><span class="dot open"></span>Leak / spill oli basement exchanger</h4>
+                <div class="meta">Exchanger Bay · PIC Wati · due 24 Okt</div>
+                <div style="margin-top:8px"><span class="badge warn">overdue? dicek</span></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 6. DATA MANAGER — pencarian baris ═══ -->
+<section class="view" id="view-dm">
+    <div class="split">
+        <div class="pane">
+            <div class="board">
+                <div class="board-head">
+                    <h2>Data Manager</h2><span class="sub">— Observations · staging</span>
+                    <div class="spacer"></div>
+                    <div class="page-search">🔍<input placeholder="Cari baris: judul, scene, PIC…"></div>
+                </div>
+                <div class="subtabs">
+                    <button class="subtab">Nav Links</button><button class="subtab">Tags</button><button class="subtab on">Observations</button>
+                </div>
+                <div class="toolbar" style="margin-bottom:14px">
+                    <button class="tool on">Semua scene</button><button class="tool">Open</button>
+                    <button class="tool">In Progress</button><button class="tool">Closed</button>
+                    <div class="spacer"></div><button class="tool">Ekspor CSV</button>
+                    <button class="tool primary">💾 Save All (1)</button><button class="tool">Discard</button>
+                </div>
+                <table class="wide">
+                    <thead><tr><th>Status</th><th>Judul temuan</th><th>Scene</th><th>PIC</th><th>Due</th><th></th></tr></thead>
+                    <tbody>
+                        <tr><td><span class="dot open"></span>Open</td><td><b>Korosi ringan pada railing</b> deck unit 2</td><td>Flare Stack 01</td><td>Budi</td><td>21 Okt</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                        <tr class="sel"><td><span class="dot prog"></span>In Progress</td><td><b>Access control</b> gap pintu masuk area 3 <span class="badge dirty">belum disimpan</span></td><td>Tank Farm</td><td>Sari</td><td>19 Okt</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                        <tr><td><span class="dot closed"></span>Closed</td><td><b>Housekeeping</b> genangan air dekat pump</td><td>Pump House</td><td>Joko</td><td>15 Okt</td><td class="row-actions"><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="grip"></div>
+        <aside class="dock">
+            <div class="dock-head"><h3>🧾 Baris terpilih</h3><div class="spacer"></div><button class="mini-btn">Tutup</button></div>
+            <div class="dock-sec">
+                <h5>Observation</h5>
+                <label class="f"><span>Judul</span><input value="Access control gap pada pintu masuk area 3"></label>
+                <label class="f"><span>Status</span><select><option>In Progress</option><option>Open</option><option>Closed</option></select></label>
+                <label class="f"><span>Deskripsi</span><textarea rows="4">Pintu masuk tidak terkunci saat shift malam.</textarea></label>
+            </div>
+            <div class="dock-sec"><h5>Lampiran</h5><div class="pi-line"><span>📷 foto_gap.jpg</span><b>buka</b></div></div>
+        </aside>
+        <div class="statusbar"><span>Data Manager · Observations</span><span>3 baris · 1 dirty</span><span style="margin-left:auto">staging aktif</span></div>
+    </div>
+</section>
+
+<!-- ═══ 7. REPORTS — pencarian snippet/template/laporan ═══ -->
+<section class="view" id="view-reports">
+    <div class="board">
+        <div class="board-head">
+            <h2>Reports</h2><span class="sub">— snippet, template, dokumen, history</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari snippet / template / laporan…"></div>
+        </div>
+        <div class="subtabs">
+            <button class="subtab on">Snippet</button><button class="subtab">Template</button>
+            <button class="subtab">Dokumen</button><button class="subtab">History</button>
+        </div>
+        <div class="two-col" style="grid-template-columns:1fr 380px">
+            <div class="cards">
+                <div class="mini-card"><h4>🧩 Ringkasan temuan mingguan</h4><div class="meta">dipakai di 2 template · diperbarui 12 Okt</div></div>
+                <div class="mini-card"><h4>🧩 Status PI tag kritis</h4><div class="meta">dipakai di 1 template · diperbarui 09 Okt</div></div>
+                <div class="mini-card"><h4>🧩 Header inspeksi HSC</h4><div class="meta">dipakai di 3 template</div></div>
+                <div class="mini-card"><h4>📄 Template: Inspection Report</h4><div class="meta">PDF · widget: KPI + peta + tabel</div><div style="margin-top:8px"><button class="tool primary" style="padding:5px 12px">▶ Buat PDF</button></div></div>
+            </div>
+            <div class="card">
+                <h3 style="margin:0 0 12px;font-size:15px">📜 History laporan</h3>
+                <table class="wide">
+                    <thead><tr><th>Aksi</th><th>Judul</th><th>Oleh</th><th>Waktu</th></tr></thead>
+                    <tbody>
+                        <tr><td>💾 save</td><td>Inspection Report 18 Okt</td><td>a</td><td>04:00</td></tr>
+                        <tr><td>✉️ email</td><td>Inspection Report 17 Okt</td><td>contributor</td><td>kemarin</td></tr>
+                    </tbody>
+                </table>
+                <small style="color:var(--ink-3)">Kolom Recipients hanya tampil untuk admin.</small>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 8. PROCEDURES — pencarian skenario + simulator ═══ -->
+<section class="view" id="view-proc">
+    <div class="board">
+        <div class="board-head">
+            <h2>Procedures</h2><span class="sub">— simulator prosedur operator</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari skenario prosedur…"></div>
+        </div>
+        <div class="two-col">
+            <div class="scene-list">
+                <div class="scene-item sel"><div class="thumb" style="background:linear-gradient(140deg,#1f6f78,#144954);display:grid;place-items:center;color:#fff">🎯</div><div><b>Start-up Pump P-101A</b><small>8 langkah · skor rata-rata 82%</small></div></div>
+                <div class="scene-item"><div class="thumb" style="background:linear-gradient(140deg,#b9791f,#7c5114);display:grid;place-items:center;color:#fff">🔥</div><div><b>Inspeksi Flare Tip</b><small>5 langkah · skor rata-rata 91%</small></div></div>
+                <button class="tool" style="margin-top:6px">＋ Skenario baru</button>
+            </div>
+            <div class="card">
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+                    <h3 style="margin:0;font-size:15px">▶ Start-up Pump P-101A</h3>
+                    <div class="spacer"></div><span class="badge">langkah 3 / 8</span><span class="badge ok">skor 74%</span>
+                </div>
+                <div class="meter" style="margin-bottom:16px"><i style="width:37%"></i></div>
+                <div class="sim-steps">
+                    <div class="sim-step done"><span class="n">✓</span> Pastikan area bebas dari personel</div>
+                    <div class="sim-step done"><span class="n">✓</span> Buka valve discharge 25%</div>
+                    <div class="sim-step now"><span class="n">3</span> Nyalakan sistem lube oil — <b>pilih: mana dulu?</b></div>
+                    <div class="sim-step"><span class="n">4</span> Start motor pompa</div>
+                    <div class="sim-step"><span class="n">5</span> Atur tekanan discharge ke 42 bar</div>
+                </div>
+                <div style="display:flex;gap:10px;margin-top:18px">
+                    <button class="tool primary">Jawab langkah</button>
+                    <button class="tool">⏭ Lewati</button>
+                    <button class="tool">🛑 Akhiri & simpan hasil</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 9. DASHBOARD ═══ -->
+<section class="view" id="view-dash">
+    <div class="board">
+        <div class="board-head"><h2>Dashboard</h2><span class="sub">— ringkasan operasional</span>
+            <div class="toolbar"><button class="tool on">7 hari</button><button class="tool">30 hari</button><button class="tool">Semua</button></div>
+        </div>
+        <div class="kpis">
+            <div class="kpi accent"><div class="lbl">Scenes</div><div class="num">3</div><div class="delta up">＋1 bulan ini</div></div>
+            <div class="kpi"><div class="lbl">Tags</div><div class="num">128</div><div class="delta up">＋12</div></div>
+            <div class="kpi"><div class="lbl">Observation terbuka</div><div class="num">7</div><div class="delta down">＋2 ⚠</div></div>
+            <div class="kpi"><div class="lbl">User aktif</div><div class="num">4 / 5</div><div class="delta">ring pending: 0</div></div>
+            <div class="kpi"><div class="lbl">Avg Sim Score</div><div class="num">82%</div><div class="delta up">＋4%</div></div>
+        </div>
+        <div class="grid2">
+            <div class="card"><h3 style="margin:0 0 12px;font-size:15px">Simulation Performance</h3><div class="spark"></div></div>
+            <div class="card"><h3 style="margin:0 0 12px;font-size:15px">Aktivitas terbaru</h3><div class="feed"><ul>
+                <li>📌 Tag <b>Pump P-101A</b> diperbarui <span class="t">09:41</span></li>
+                <li>🔧 Observation #12 → In Progress <span class="t">kemarin</span></li>
+                <li>📄 Report PDF disimpan <span class="t">17 Okt</span></li>
+                <li>👤 Akun <b>contributor</b> disetujui <span class="t">16 Okt</span></li>
+            </ul></div></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══ 10. USERS — pencarian akun ═══ -->
+<section class="view" id="view-users">
+    <div class="board">
+        <div class="board-head">
+            <h2>Users</h2><span class="sub">— manajemen akun (admin)</span>
+            <div class="spacer"></div>
+            <div class="page-search">🔍<input placeholder="Cari akun: username, role, status…"></div>
+        </div>
+        <div class="toolbar" style="margin-bottom:14px">
+            <button class="tool on">Semua status</button><button class="tool">Approved</button><button class="tool">Pending</button>
+            <div class="spacer"></div><button class="tool primary">＋ Tambah akun</button>
+        </div>
+        <table class="wide">
+            <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Terakhir aktif</th><th>Dibuat</th><th></th></tr></thead>
+            <tbody>
+                <tr><td><b>a</b></td><td><span class="pill admin">admin</span></td><td><span class="badge ok">approved</span></td><td>hari ini 09:41</td><td>10 Okt</td><td class="row-actions"><button class="mini-btn">🔑</button><button class="mini-btn">✏️</button></td></tr>
+                <tr><td><b>contributor</b></td><td><span class="pill contrib">contributor</span></td><td><span class="badge ok">approved</span></td><td>hari ini 08:02</td><td>11 Okt</td><td class="row-actions"><button class="mini-btn">🔑</button><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                <tr><td><b>user</b></td><td><span class="pill visitor">visitor</span></td><td><span class="badge ok">approved</span></td><td>kemarin 21:15</td><td>12 Okt</td><td class="row-actions"><button class="mini-btn">🔑</button><button class="mini-btn">✏️</button><button class="mini-btn">🗑</button></td></tr>
+                <tr><td><b>baru</b></td><td><span class="pill visitor">visitor</span></td><td><span class="badge dirty">pending</span></td><td>—</td><td>hari ini</td><td class="row-actions"><button class="mini-btn">✔ Terima</button><button class="mini-btn">✖ Tolak</button></td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+</div>
+
+<!-- ═══ CATATAN DESAIN ═══ -->
+<div class="notes" id="notes">
+    <div class="notes-card">
+        <h2>Aturan desain v3</h2>
+        <ol>
+            <li><b>Navbar atas ala AssetVerse, dirapikan:</b> tab ber-ikon + pemisah grup (Utama | Data | Operasi+Admin); tab aktif = pil putih. <b>Tanpa searchbar global.</b></li>
+            <li><b>Pencarian kontekstual di dalam halaman:</b> halaman Tag mencari tag, Observation mencari observation, Users mencari akun, Viewer mencari tag/observation <i>di scene itu</i> (kartu melayang di kanvas).</li>
+            <li><b>Kanvas full-bleed</b> dengan padding longgar — konten melebar ke tepi layar.</li>
+            <li><b>Inspector kanan bisa di-drag</b> (Viewer & Data Manager) — pengganti modal terkunci.</li>
+            <li><b>Pola kartu konsisten</b> untuk entitas (nav link, snippet, skenario, observation) dan tabel lapang untuk data massal; status memakai titik warna + badge.</li>
+            <li><b>Dua tema:</b> Terang &amp; Gelap "ruang kendali"; <b>status bar</b> tipis di halaman kerja.</li>
+        </ol>
+        <p style="margin-top:18px"><button class="tool primary" id="btnCloseNotes">Tutup</button></p>
+    </div>
+</div>
+
+<script>
+const tabs = document.querySelectorAll('.nav-tab');
+tabs.forEach(b => b.onclick = () => {
+    tabs.forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + b.dataset.view).classList.add('active');
+});
+
+const setTheme = t => {
+    document.documentElement.dataset.theme = t;
+    thLight.classList.toggle('on', t === 'light');
+    thDark.classList.toggle('on', t === 'dark');
+};
+thLight.onclick = () => setTheme('light');
+thDark.onclick  = () => setTheme('dark');
+
+document.querySelectorAll('.grip').forEach(g => {
+    g.addEventListener('pointerdown', e => {
+        const split = g.closest('.split');
+        const dock = split.querySelector('.dock');
+        const startX = e.clientX, startW = dock.getBoundingClientRect().width;
+        g.setPointerCapture(e.pointerId);
+        const move = ev => {
+            const w = Math.min(560, Math.max(240, startW - (ev.clientX - startX)));
+            split.style.gridTemplateColumns = `1fr auto ${w}px`;
+            document.documentElement.style.setProperty('--dock-w', w + 'px');
+        };
+        const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); };
+        g.addEventListener('pointermove', move);
+        g.addEventListener('pointerup', up);
+    });
+});
+
+document.querySelectorAll('table.wide tbody tr').forEach(r => r.onclick = e => {
+    if (e.target.closest('button')) return;
+    r.parentElement.querySelectorAll('tr').forEach(x => x.classList.toggle('sel', x === r));
+});
+document.querySelectorAll('.scene-item').forEach(r => r.onclick = () => {
+    r.parentElement.querySelectorAll('.scene-item').forEach(x => x.classList.toggle('sel', x === r));
+});
+
+btnNotes.onclick = () => notes.classList.add('show');
+btnCloseNotes.onclick = () => notes.classList.remove('show');
+notes.onclick = e => { if (e.target === notes) notes.classList.remove('show'); };
+</script>
+</body>
+</html>
