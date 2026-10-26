@@ -71,7 +71,7 @@ function obsStatusClass(status) {
 
 // Warna dari database hanya dipakai jika formatnya hex yang valid
 function obsSafeColor(color) {
-    return (typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color)) ? color : '#7b8b96';
+    return (typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color)) ? color : '#75879c';
 }
 
 function obsPickerActive() {

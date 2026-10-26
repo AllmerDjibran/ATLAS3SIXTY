@@ -73,7 +73,7 @@ function atlasSafeUrl(url) {
 // ==========================================
 const atlasPinSvg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="40" viewBox="0 0 26 40">' +
-    '<path d="M13 .8C6.3.8.8 6.3.8 13c0 9.2 12.2 26.2 12.2 26.2S25.2 22.2 25.2 13C25.2 6.3 19.7.8 13 .8z" fill="#1f6f78" stroke="#16303b" stroke-width="1.4"/>' +
+    '<path d="M13 .8C6.3.8.8 6.3.8 13c0 9.2 12.2 26.2 12.2 26.2S25.2 22.2 25.2 13C25.2 6.3 19.7.8 13 .8z" fill="#1d6fb8" stroke="#12283f" stroke-width="1.4"/>' +
     '<circle cx="13" cy="12.8" r="4.8" fill="#fff"/></svg>'
 );
 const atlasMarkerIcon = (window.L && L.icon) ? L.icon({

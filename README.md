@@ -19,6 +19,7 @@ status akun (pending / approved / rejected).
 | Frontend | Vanilla JS (tanpa build step), dimuat sebagai script biasa |
 | Panorama | Pannellum (lokal di `lib/`) |
 | Peta | Leaflet (lokal di `lib/`) + tile OpenStreetMap |
+| Email laporan | PHPMailer v7.1.1 (lokal di `lib/phpmailer/`, tanpa Composer) |
 | Data industri | PI Web API lewat curl (`piController.php`) |
 
 Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
@@ -60,7 +61,7 @@ rebuildFromZero/
 ├── partials/                 potongan HTML tiap halaman + navbar + head
 ├── js/frontend/              logika browser per modul (utils.js dimuat lebih dulu)
 ├── css/                      style.css (design token) + responsive.css (paling akhir)
-├── lib/                      Pannellum dan Leaflet lokal
+├── lib/                      Pannellum, Leaflet, dan phpmailer/ lokal
 ├── database/                 database.db (jangan diakses lewat HTTP)
 └── uploads/                  panos/ dan observations/
 ```
@@ -113,6 +114,75 @@ Skema dan tabel dibuat otomatis saat koneksi pertama, jadi folder kosong pun lan
 
 ---
 
+## Email laporan (SMTP)
+
+Reports → tombol **Email Setup** (khusus admin) menyimpan konfigurasi SMTP di tabel
+`settings`; setelah tersimpan, semua akun admin/contributor bisa mengirim laporan
+lewat **Send Email** (dan dokumen bisa ikut dilampirkan).
+
+### Satu format dokumen untuk semua jalur
+
+Pratinjau/cetak, PDF yang disimpan ke Document Library, dan isi email kini memakai
+SATU template HTML yang sama (`rpBuildReportDoc()` → `rpReportDocBody()` di
+`js/frontend/reporting.js`). Konsekuensinya yang terlihat pengguna:
+
+- **Print / Save PDF**: halaman cetak disusun dari body dokumen yang sama, hanya
+  lebar area disamakan (`190mm` = lebar konten PDF A4 dengan margin sisi 10mm), jadi
+  hasil cetak identik dengan PDF di Library. Bar judul/strip footer cetak digambar
+  sebagai HTML khusus `@media print`, dan pada PDF digambar vector oleh jsPDF.
+- **Save as PDF to Library** dan **⬇ Download PDF**: kedua tombol memakai pipeline
+  render yang sama (`rpRenderReportPDF()`); yang satu mengunggah ke Library, yang
+  satu menyimpan ke disk komputer tanpa menyimpan apa pun di server.
+- **Send Email**: badan email memakai body dokumen yang sama (semua style inline,
+  tanpa `<style>`, tanpa flex, pakai `float`+`clear` agar aman di klien email) plus
+  baris statis berisi tombol **⬇ Download PDF**.
+
+| Opsi pada baris email | Efek |
+| --- | --- |
+| ✔ 📎 Lampirkan PDF + tautan unduh | PDF dokumen yang sama jadi lampiran email, DAN tombol/link unduh di badan email |
+| ✖ (tidak dicentang) | Email terkirim tanpa lampiran dan tanpa tombol unduh |
+
+Tautan unduh di email memakai token acak di tabel `rp_share` (`?action=share&token=…`),
+berlaku **30 hari** (`RP_SHARE_DAYS`), dan dapat dibuka penerima tanpa login. Karena
+tokenlah kredensialnya, endpoint `share` dievaluasi sebelum guard sesi. File yang
+dilampirkan/dibagikan divalidasi ulang lewat `rpSafeDocPath()` (harus benar-benar ada
+di dalam `data/reports/`, ekstensi wajib PDF).
+
+Agar tautan itu bisa dibuka dari luar, isikan **Public base URL** di Email Setup
+(mis. `https://atlas.example.com/balikpapan`). Bila kosong, alamat diturunkan dari
+request yang sedang dibuka — cukup untuk uji lokal, tapi tidak boleh dipakai di
+produksi karena penerima email akan mendapat link ke host internal.
+
+Catatan:
+
+| Field | Isi |
+| --- | --- |
+| Host | `smtp.gmail.com` |
+| Port | `587` (STARTTLS) atau `465` (implicit SSL/SMTPS) |
+| Username | alamat Gmail pengirim |
+| Password | **App Password** 16 karakter (bukan password akun; butuh 2FA aktif) |
+| From | alamat pengirim; kosong = sama dengan Username |
+| Use TLS | centang untuk port 587; port 465 otomatis SMTPS |
+
+Catatan:
+
+- **Host kosong** → sistem memakai `mail()` bawaan PHP (umumnya tidak jalan tanpa
+  mail server lokal). Jadi isi Host lalu klik **Save Settings**, baru **Test Connection**.
+- **Gmail**: aktifkan 2-Step Verification lalu buat App Password di
+  https://myaccount.google.com/apppasswords. Password akun biasa selalu ditolak.
+- Password disimpan hanya di server: endpoint `email_config` membalas `hasPassword`
+  (boolean), nilai password tidak pernah dikirim ke browser.
+- **SMTPAuth hanya aktif bila Username DAN Password diisi.** Server SMTP internal yang
+  tidak minta login (relay lokal) cukup diisi Host+Port; dulu syaratnya `OR` sehingga
+  relay tanpa password tetap mencoba AUTH dan gagal.
+- Baris **email** di tab History kini menampilkan penerima beserta nama file lampirannya
+  (`recipients · file_name`); email tanpa lampiran ditandai "Lampiran: tidak ada".
+- Guard: menyimpan konfigurasi = admin; pengiriman = admin/contributor berstatus approved.
+- Gagal kirim → toast berisi pesan SMTP dari PHPMailer (mis. login ditolak, timeout,
+  sertifikat), tanpa membocorkan kredensial.
+
+---
+
 ## Keamanan
 
 Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
@@ -135,6 +205,9 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 - **Path aman**: URL datasheet/tag hanya `http(s)` atau path relatif (`atlasSafeUrl()`
   di JS, `tagSafeUrl()` di PHP); penghapusan lampiran observation memakai `realpath`
   supaya tidak bisa keluar dari folder tujuan.
+- **Tautan unduh laporan**: hanya file di dalam `data/reports/` dengan ekstensi PDF yang
+  bisa dilayani, dan hanya lewat token acak 32 karakter dari tabel `rp_share` yang
+  kedaluwarsa dalam 30 hari — tidak ada enumerasi nama file.
 - **Tanpa JavaScript inline** pada paginasi daftar akun (celah XSS), dan iframe pratinjau
   Reports memakai `sandbox`.
 - **Pesan error** tidak membocorkan detail internal; penyebab asli dicatat ke `error_log`.
@@ -160,6 +233,10 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   berhasil → "{Entitas} berhasil diperbarui / ditambahkan / dihapus" dari backend.
 - Seluruh aturan tampilan perangkat ada di `css/responsive.css` yang dimuat paling akhir;
   tabel berubah menjadi kartu pada layar sempit lewat atribut `data-label`.
+- Skema warna = biru (tema terang dan gelap). Sumber kebenaran HANYA design token di blok
+  `:root` / `html[data-theme="dark"]` pada `css/style.css` — jangan menambah hex warna baru
+  di file CSS/JS lain; warna status (`--amber`/`--danger`/`--success`/`--info`) dan penanda
+  posisi (`--accent`) sengaja dipertahankan agar maknanya tidak ikut berubah.
 
 ---
 
@@ -330,3 +407,37 @@ version 14.0.0
 - "↩ Discard Changes" dan "⬇ Download CSV" kini memakai kotak yang sama persis dengan "💾 Save All Changes" (varian `.obs-save` + `.obs-save-secondary` bertint, dipisah pakai inset ring agar tinggi tidak bertambah 2px; terukur 30px bertiga di densitas desktop)
 - bug login diperbaiki hasil scan UI: padding kiri/kanan input login (42/44px ruang ikon) selama ini dikalahkan oleh band densitas/coarse di `responsive.css` sehingga placeholder "Username"/"Password" tergeser ke bawah ikon 👤/🔒; selector dinaikkan jadi `#loginOverlay .loginField input` (spesifisitas ID) — terverifikasi aman di 1600px dan 390px
 - hasil scan UI seluruh halaman (Viewer, Config, 3 tab Data Manager, Reports, Procedures, Dashboard, Users, login 1600/390px): tidak ada lagi elemen tumpang-tindih; ikon toggle password Users & field lain sudah aman
+
+version 14.1.0
+- pengiriman email laporan di Reports kini memakai SMTP nyata lewat PHPMailer v7.1.1 (non-Composer, dipasang lokal di `lib/phpmailer/`): kredensial dibaca dari tabel `settings` hasil form Email Setup, port 465 otomatis SMTPS, port lain ikut centang "Use TLS" untuk STARTTLS
+- menambahkan panduan "Email laporan (SMTP)" (Gmail: smtp.gmail.com:587 + App Password 16 karakter) dan memperbaiki hint modal Email Setup agar menyebut langkah Save Settings sebelum Test Connection
+- Host SMTP kosong → fallback ke `mail()` bawaan PHP dengan pesan yang mengarahkan ke Email Setup; password SMTP tidak pernah dikirim ke browser (hanya `hasPassword`) dan endpoint dijaga guard role (save config = admin, kirim = admin/contributor approved)
+- alur kirim diuji end-to-end terhadap SMTP server lokal: sukses kirim dan kegagalan auth tampil sebagai satu toast rapi, bukan fatal error PHP
+
+version 14.1.1
+- membetulkan bug "Preview & Send tidak stabil" (kirim/preview hanya jalan pertama kali): modal dulu memakai SATU iframe bersama (`rpPreviewIframe` di `#rpPreviewArea`) yang dipindah-pindah antar modal lalu diparkir ke area `display:none` saat ditutup — iframe hasil pindah tersebut tidak selalu tampil/ter-render ulang pada pembukaan berikutnya. Sekarang tiap modal membuat iframe preview BARU di dalam slotnya sendiri (`rpShowPreview`) dan ikut hancur bersama modal, tanpa elemen bersama yang bisa basi
+- efek ikutan: tombol Generate Preview / Print / Save to Library / Send Email di kedua modal (Preview global dan Generate Report template) selalu bekerja pada HTML yang benar-benar terlihat, tidak ada lagi keadaan "tombol mati tapi modal terbuka"; `#rpPreviewArea` + aturan `.rp-preview-area` dihapus dari partial dan CSS
+- terverifikasi di browser: siklus buka-tutup 3x modal Preview dan modal Template, Generate ulang (jumlah iframe tetap 1, tanpa duplikat), baris email buka/tutup, sisa overlay 0, konsol bersih
+
+version 14.1.2
+- History Reports tidak lagi mencatat aktivitas email dua kali: backend (`send_email`) adalah satu-satunya penulis log email, pemanggilan `rpLogAction('email', …)` di sisi browser dihapus (aksi lain seperti simpan PDF tetap dicatat dari browser karena backend tidak melakukannya)
+- "Print / Save PDF" kini membuka dialog print langsung di tab yang sama — tidak lagi `window.open()` tab baru lalu print di sana; HTML laporan dialirkan ke iframe tersembunyi seukuran A4 (794×1123px, `.rp-print-frame`) dan `contentWindow.print()` dipanggil setelah `load`, iframe dibersihkan saat fokus kembali ke halaman atau setelah 2 menit
+- iframe print memakai `sandbox="allow-same-origin allow-modals allow-popups"`: tanpa `allow-same-origin` browser memblokir `print()` pada iframe srcdoc (terbukti saat pengujian), sementara `allow-scripts` sengaja TIDAK diberikan sehingga dokumen laporan tetap tanpa JavaScript; iframe pratinjau di modal tetap `sandbox` penuh
+- terverifikasi di browser terhadap DB uji: satu kali kirim email → tepat satu baris `email` di History (AUTH OK di SMTP sink lokal), dialog print muncul di atas tab yang sama tanpa tab baru, dan iframe print hilang sendiri setelah dialog ditutup
+
+version 14.2.0
+- **satu template dokumen untuk tiga jalur**: builder baru `rpBuildReportDoc()` + `rpReportDocBody()` menghasilkan SATU blok HTML (semua style inline) yang ditanam apa adanya ke halaman print/preview, ke capture html2canvas untuk PDF Library, dan ke badan email — jadi hasil Print/Save PDF, file di Library, dan email tidak bisa lagi berbeda bentuk. Lebar konten disamakan fisiknya (`.rp-doc{width:190mm}` ≈ 718px @96dpi = lebar wrap capture = lebar A4 jsPDF dikurangi margin sisi 10mm). `rpRenderWidgetFull()` dihapus dan varian PDF-nya dijadikan satu-satunya renderer isi widget (`rpRenderWidgetDoc`), dengan chip statistik memakai `inline-block` (bukan flex) agar email tetap rapi di klien mail
+- **opsi unduh pada Send Email** (permintaan: "beri opsi untuk mendownload dokumen, dan dokumen yang di-download identik dengan hasil Save as PDF to Library"): baris email kini punya ✔ "📎 Lampirkan PDF + tautan unduh di email" dan tombol "⬇ Download PDF". Bila dicentang, PDF dokumen yang sama dibuat di browser, diunggah ke server lewat endpoint baru `POST action=save_report_pdf` (guard admin/contributor, hanya PDF, ukuran maks sama dengan unggahan Library), dijadikan lampiran email, sekaligus disimpan di `data/reports/<folder>` dan dapat diunduh penerima lewat tombol di badan email
+- **tautan unduh ber-token**: tabel `rp_share` + endpoint publik `GET reportController.php?action=share&token=…` (token 32 karakter hex, kedaluwarsa 30 hari via `RP_SHARE_DAYS`, tidak butuh login karena token = kredensial; path file divalidasi ulang dengan `rpSafeDocPath` + wajib ekstensi pdf). Field **Public base URL** (`settings.rp_public_base`) menentukan prefix link; kosong = diturunkan dari alamat yang sedang dibuka
+- bila pembuatan/penyimpanan lampiran gagal, user hanya mendapat satu toast peringatan ("email tetap dikirim tanpa lampiran") dan email tetap terkirim — bukan error ganda; fallback `mail()` juga mengirim lampiran lewat MIME `multipart/mixed` manual
+- bug nyata SMTP ikut dibereskan: `$mail->SMTPAuth` tadinya memakai syarat `username !== '' || password !== ''` sehingga relay lokal tanpa password tetap mencoba AUTH dan gagal; sekarang wajib keduanya terisi
+- perbaikan state modal: dokumen tidak lagi disnapshot saat modal dibuka. Fungsi `makeDoc()` membaca judul/template/group pada saat tombol ditekan, dan perubahan di ketiga kontrol langsung memicu ulang pratinjau — dulu judul yang diketik setelah preview otomatis pertama kali terabaikan (email terkirim dengan judul lama dan isi kosong bila data belum selesai dimuat), guard "Generate preview terlebih dahulu." yang jadi mati dihapus
+- kolom "Recipients / File" di tab History untuk aksi email kini menampilkan penerima DAN nama file lampiran
+- terverifikasi byte-per-byte di server uji terisolasi (DB `_scratch`, SMTP sink lokal): PDF lampiran email == file di `data/reports/` == hasil `action=share` (md5 sama), PDF tombol Download == file Library (ukuran sama), badan email memuat body dokumen yang identik dengan halaman print (pencocokan string, tanpa `<style>`/flex), token asing → 404 JSON, tanpa lampiran → email bersih tanpa CTA
+
+version 14.3.0
+- **skema warna aplikasi diganti dari teal ke biru** (alasan: biru mendukung fokus/produktivitas kerja). Seluruhnya lewat design token di `css/style.css` — tema terang (`:root`) dan tema gelap (`html[data-theme="dark"]`) sama-sama dipindah ke keluarga biru: `--brand #1d6fb8`, `--brand-deep #12283f`, `--brand-hover #185c99`, `--brand-tint #e2eef9`, `--bg #eef3f8`, `--ink #17293c`; tema gelap `--brand #4a9ede` di atas `--bg #0b1622`. Navbar jadi gradien biru navy → biru, `--focus-ring` dan `--shadow*` ikut turunan biru.
+- warna semantik SENGAJA dipertahankan agar makna status tidak berubah: `--amber`, `--danger`, `--success`, `--info` (sudah biru), dan `--accent` merah-pink untuk crosshair pemilih posisi & sektor FOV — tetap kontras di atas latar biru. Palet kategorikal tipe observation di `observationController.php` (`OBS_TYPES`) juga tidak diubah karena berfungsi sebagai pembeda kategori, bukan tema.
+- literal warna di luar token ikut dipetakan supaya tidak ada sisa teal: ikon pin SVG navigasi + minimap EXIF (`utils.js`, `image-preview.js`), overlay/tooltip Viewer (`nav-link-management.js`, `observation-management.js`), warna aksen kartu KPI Dashboard (sekarang memakai token), latar redup modal & simulator (`procedures.css`), scrim modal Reports (`reports.css`), dan palet dokumen laporan di `reporting.js` (header/tabel/chip + `RP_PRESET_COLORS`, tombol CTA email `#185c99`).
+- tidak ada perubahan struktur CSS/HTML: hanya nilai warna, jadi aturan perangkat di `css/responsive.css` dan komponen lain tetap utuh.
+- terverifikasi di browser pada DB uji terisolasi: token terkomputasi benar di tema terang & gelap (`--brand`, `--bg`, gradien navbar), Dashboard tampil biru di kedua tema, toggle tema masih bolak-balik dengan mulus.

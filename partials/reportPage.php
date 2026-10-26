@@ -92,9 +92,5 @@ $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
 
     </div>
 
-    <div id="rpPreviewArea" class="rp-preview-area hidden">
-        <iframe id="rpPreviewIframe" class="rp-preview-iframe" title="Report preview" sandbox></iframe>
-    </div>
-
     <div id="rpModalMount"></div>
 </div>

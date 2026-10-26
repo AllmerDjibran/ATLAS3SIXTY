@@ -3,9 +3,11 @@
 // REPORT CONTROLLER (modul Reports ATLAS)
 // GET  ?what=snippets|templates|groups|log|docs|email_config
 // GET  ?action=download&name=&folder=  -> unduh dokumen (attachment, anti traversal)
+// GET  ?action=share&token=            -> tautan publik PDF laporan email (tanpa login, ber-kedaluwarsa)
 // POST JSON {action: upsert_snippet|delete_snippet|upsert_template|delete_template|
 //            upsert_group|delete_group|log|save_email_config|send_email|delete_doc}
 // POST multipart {action:upload_doc, folder} + file 'file' -> unggah dokumen (admin)
+// POST multipart {action:save_report_pdf, folder, display_name} -> PDF siap-lampirkan + token unduh
 // ==========================================
 require_once __DIR__ . '/databaseConnection.php';
 
@@ -17,6 +19,7 @@ header('Content-Type: application/json; charset=utf-8');
 // HTML sengaja tidak diizinkan: file .html bisa menjalankan script di origin aplikasi
 const RP_DOC_EXT = ['pdf', 'csv', 'xlsx', 'txt', 'docx'];
 const RP_DOC_MAX_BYTES = 20 * 1024 * 1024;
+const RP_SHARE_DAYS = 30;
 const RP_MIME = [
     'pdf'  => 'application/pdf',
     'csv'  => 'text/csv; charset=utf-8',
@@ -53,6 +56,8 @@ function rpEnsureSchema(PDO $pdo) {
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_templates (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_groups (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_report_log (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, report_title TEXT, recipients TEXT, file_name TEXT, user TEXT, timestamp TEXT)");
+    // Tautan unduh untuk penerima email: token acak -> file PDF di data/reports, berlaku terbatas waktu
+    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_share (token TEXT PRIMARY KEY, file_name TEXT NOT NULL, folder TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT, expires_at TEXT)");
 }
 
 // Baris disimpan sebagai JSON penuh di kolom data; urutan = urutan insert (rowid)
@@ -187,6 +192,64 @@ function rpDownload($name, $folder) {
     exit;
 }
 
+// ---------- Tautan unduh laporan (token acak, kedaluwarsa, hanya PDF di data/reports) ----------
+
+// URL absolut aplikasi: override lewat setting rp_public_base, selain itu turunkan dari request
+function rpBaseUrl(PDO $pdo): string {
+    $override = rtrim(trim((string) rpSetting($pdo, 'rp_public_base')), '/');
+    if ($override !== '') return $override . '/';
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $host = preg_replace('/[^A-Za-z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if ($host === '') return '';
+    $path = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
+    return ($https ? 'https' : 'http') . '://' . $host . rtrim($path, '/') . '/';
+}
+
+function rpShareCreate(PDO $pdo, string $stored, string $folder): string {
+    // Bersihkan token lama sekalian agar tabel tidak tumbuh tanpa batas
+    $pdo->prepare('DELETE FROM rp_share WHERE expires_at < ?')->execute([gmdate('c', time() - 86400)]);
+    $token = bin2hex(random_bytes(16));
+    $stmt = $pdo->prepare('INSERT INTO rp_share (token, file_name, folder, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt->execute([$token, $stored, $folder, (string) ($_SESSION['user'] ?? 'Unknown'), gmdate('c'), gmdate('c', time() + RP_SHARE_DAYS * 86400)]);
+    return $token;
+}
+
+function rpShareGet(PDO $pdo, string $token): ?array {
+    if (!preg_match('/\A[a-f0-9]{32}\z/', $token)) return null;
+    $stmt = $pdo->prepare('SELECT * FROM rp_share WHERE token = ?');
+    $stmt->execute([$token]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row || strtotime((string) $row['expires_at']) < time()) return null;
+    return $row;
+}
+
+function rpShareUrl(PDO $pdo, string $token): string {
+    $base = rpBaseUrl($pdo);
+    return $base === '' ? '' : $base . 'reportController.php?action=share&token=' . $token;
+}
+
+// Titik masuk tautan email: tanpa login (token = kredensial), disajikan inline agar bisa dibaca di browser
+function rpServeShare(PDO $pdo) {
+    $row = rpShareGet($pdo, (string) ($_GET['token'] ?? ''));
+    if (!$row) {
+        rpRespond(['status' => 'error', 'message' => 'Tautan unduh tidak valid atau sudah kedaluwarsa.'], 404);
+    }
+    $real = rpSafeDocPath((string) $row['file_name'], (string) $row['folder']);
+    if (!$real || strtolower(pathinfo($real, PATHINFO_EXTENSION)) !== 'pdf') {
+        rpRespond(['status' => 'error', 'message' => 'Dokumen tidak ditemukan.'], 404);
+    }
+    while (ob_get_level()) ob_end_clean();
+    $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($real));
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . $ascii . '"');
+    header('Content-Length: ' . filesize($real));
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Security-Policy: default-src \'none\'; style-src \'unsafe-inline\'');
+    readfile($real);
+    exit;
+}
+
 function rpInsertLog(PDO $pdo, $action, $reportTitle, $recipients, $fileName) {
     $rec = is_array($recipients) ? implode(', ', $recipients) : (string) $recipients;
     $stmt = $pdo->prepare('INSERT INTO rp_report_log (action, report_title, recipients, file_name, user, timestamp)
@@ -213,21 +276,94 @@ function rpSendEmail(PDO $pdo) {
         rpRespond(['status' => 'error', 'message' => 'Tidak ada penerima email.'], 400);
     }
 
-    $from = rpSetting($pdo, 'rp_smtp_from') ?: rpSetting($pdo, 'rp_smtp_user');
+    $host = trim(rpSetting($pdo, 'rp_smtp_host'));
+    $user = trim(rpSetting($pdo, 'rp_smtp_user'));
+    $pass = rpSetting($pdo, 'rp_smtp_password');
+    $port = intval(rpSetting($pdo, 'rp_smtp_port', '587')) ?: 587;
+    $from = trim(rpSetting($pdo, 'rp_smtp_from')) ?: $user;
+    $useTls = rpSetting($pdo, 'rp_use_tls', '1') === '1';
+
     if ($from === '') {
         rpRespond(['status' => 'error', 'message' => 'Alamat "From" belum dikonfigurasi — buka Email Setup (admin).'], 400);
     }
 
-    $headers = 'From: ' . $from . "\r\n"
-        . 'MIME-Version: 1.0' . "\r\n"
-        . 'Content-Type: text/html; charset=UTF-8';
-
-    $sent = @mail(implode(', ', $to), $subject, $html, $headers);
-    rpInsertLog($pdo, 'email', $subject, $to, '');
-    if (!$sent) {
-        rpRespond(['status' => 'error', 'message' => 'mail() gagal — cek konfigurasi SMTP server PHP']);
+    // Lampiran hanya diterima bila benar-benar PDF di dalam data/reports (nama file dari klien, jadi divalidasi ulang)
+    $attach = null;
+    $req = $body['attachment'] ?? null;
+    if (is_array($req) && !empty($req['name'])) {
+        $real = rpSafeDocPath((string) $req['name'], (string) ($req['folder'] ?? ''));
+        if ($real && strtolower(pathinfo($real, PATHINFO_EXTENSION)) === 'pdf' && filesize($real) <= RP_DOC_MAX_BYTES) {
+            $attach = ['path' => $real, 'name' => rpSanitizedName((string) ($req['display_name'] ?? basename($real)))];
+        }
     }
-    rpRespond(['status' => 'success', 'message' => 'Email berhasil dikirim ke ' . count($to) . ' penerima.', 'data' => ['sent' => count($to)]]);
+
+    $sent = false;
+    $smtpError = '';
+
+    if ($host === '') {
+        // Tanpa host SMTP: fallback ke mail() bawaan PHP (perilaku lama)
+        $headers = 'From: ' . $from . "\r\n" . 'MIME-Version: 1.0' . "\r\n";
+        if ($attach) {
+            $boundary = 'ATLAS' . bin2hex(random_bytes(8));
+            $headers .= 'Content-Type: multipart/mixed; boundary="' . $boundary . '"' . "\r\n";
+            $message = '--' . $boundary . "\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n" . $html . "\r\n"
+                . '--' . $boundary . "\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n"
+                . 'Content-Disposition: attachment; filename="' . $attach['name'] . '"' . "\r\n\r\n"
+                . chunk_split(base64_encode((string) file_get_contents($attach['path'])))
+                . '--' . $boundary . "--\r\n";
+        } else {
+            $headers .= 'Content-Type: text/html; charset=UTF-8';
+            $message = $html;
+        }
+        $sent = @mail(implode(', ', $to), $subject, $message, $headers);
+        $smtpError = 'mail() gagal — isi SMTP Host di Email Setup (mis. smtp.gmail.com) agar kirim lewat SMTP.';
+    } else {
+        require_once __DIR__ . '/lib/phpmailer/src/Exception.php';
+        require_once __DIR__ . '/lib/phpmailer/src/PHPMailer.php';
+        require_once __DIR__ . '/lib/phpmailer/src/SMTP.php';
+
+        $mail = new PHPMailer\PHPMailer\PHPMailer(true);
+        try {
+            $mail->isSMTP();
+            $mail->Host       = $host;
+            $mail->Port       = $port;
+            $mail->SMTPAuth   = ($user !== '' && $pass !== '');
+            $mail->Username   = $user;
+            $mail->Password   = $pass;
+            if ($port === 465) {
+                $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
+            } elseif ($useTls) {
+                $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+            } else {
+                $mail->SMTPSecure = '';
+                $mail->SMTPAutoTLS = false;
+            }
+            $mail->CharSet = 'UTF-8';
+            $mail->Timeout = 20;
+            $mail->setFrom($from, 'ATLAS 3SIXTY');
+            foreach ($to as $addr) $mail->addAddress($addr);
+            $mail->isHTML(true);
+            $mail->Subject = $subject;
+            $mail->Body    = $html;
+            if ($attach) {
+                $mail->addAttachment($attach['path'], $attach['name']);
+            }
+            $mail->send();
+            $sent = true;
+        } catch (Throwable $e) {
+            $smtpError = $mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage();
+        }
+    }
+
+    rpInsertLog($pdo, 'email', $subject, $to, $attach ? $attach['name'] : '');
+    if (!$sent) {
+        // Gmail menolak password akun — harus App Password (lihat README bagian Email)
+        $hint = stripos($smtpError, 'Username and Password not accepted') !== false
+            ? ' — Gmail mewajibkan App Password (bukan password akun).' : '';
+        rpRespond(['status' => 'error', 'message' => 'Email gagal dikirim: ' . preg_replace('/\s+/', ' ', $smtpError) . $hint]);
+    }
+    rpRespond(['status' => 'success', 'message' => 'Email berhasil dikirim ke ' . count($to) . ' penerima'
+        . ($attach ? ' (dengan lampiran ' . $attach['name'] . ')' : '') . '.', 'data' => ['sent' => count($to)]]);
 }
 
 function rpSaveEmailConfig(PDO $pdo) {
@@ -238,6 +374,8 @@ function rpSaveEmailConfig(PDO $pdo) {
     rpSetSetting($pdo, 'rp_smtp_user', trim((string) ($cfg['smtp_user'] ?? '')));
     rpSetSetting($pdo, 'rp_smtp_from', trim((string) ($cfg['smtp_from'] ?? '')));
     rpSetSetting($pdo, 'rp_use_tls', !array_key_exists('use_tls', $cfg) || $cfg['use_tls'] ? '1' : '0');
+    // Basis URL publik untuk tautan unduh di email — kosong berarti ikuti host request saat ini
+    rpSetSetting($pdo, 'rp_public_base', trim((string) ($cfg['public_base'] ?? '')));
     $pass = (string) ($cfg['smtp_password'] ?? '');
     if ($pass !== '') {
         rpSetSetting($pdo, 'rp_smtp_password', $pass);
@@ -254,13 +392,8 @@ function rpDocLooksValid(string $tmp, string $ext): bool {
     return strpos($head, "\0") === false && mb_check_encoding($head, 'UTF-8');
 }
 
-function rpUploadDoc(PDO $pdo) {
-    if (($_POST['action'] ?? '') !== 'upload_doc') {
-        rpRespond(['status' => 'error', 'message' => 'Aksi POST tidak dikenal.'], 400);
-    }
-    if (!rpIsAdmin()) {
-        rpRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat mengunggah dokumen.'], 403);
-    }
+// Validasi $_FILES['file'] sesuai kebijakan dokumen; rpRespond() keluar bila ada pelanggaran
+function rpValidatedUpload(): array {
     $file = $_FILES['file'] ?? null;
     if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
         rpRespond(['status' => 'error', 'message' => 'File tidak diterima (kode error ' . ($file['error'] ?? '-') . ').'], 400);
@@ -275,21 +408,56 @@ function rpUploadDoc(PDO $pdo) {
     if (!rpDocLooksValid($file['tmp_name'], $ext)) {
         rpRespond(['status' => 'error', 'message' => 'Isi file tidak sesuai dengan ekstensinya.'], 400);
     }
+    return ['file' => $file, 'ext' => $ext, 'name' => rpSanitizedName($file['name'])];
+}
 
-    $folder = rpSanitizedFolder($_POST['folder'] ?? '');
-    $name = rpSanitizedName($file['name']);
-    // Prefix milidetik agar nama tidak bertabrakan
-    $stored = (string) (int) (microtime(true) * 1000) . '_' . $name;
-
+// Simpan ke data/reports[/folder] dengan prefix waktu → nama file tersimpan
+function rpStoreUpload(array $info, string $folder): string {
+    $stored = (string) (int) (microtime(true) * 1000) . '_' . $info['name'];
     $dir = rpReportsDir();
     if ($folder !== '') {
         $dir .= DIRECTORY_SEPARATOR . $folder;
         if (!is_dir($dir)) mkdir($dir, 0755, true);
     }
-    if (!move_uploaded_file($file['tmp_name'], $dir . DIRECTORY_SEPARATOR . $stored)) {
+    if (!move_uploaded_file($info['file']['tmp_name'], $dir . DIRECTORY_SEPARATOR . $stored)) {
         rpRespond(['status' => 'error', 'message' => 'Gagal menyimpan file.'], 500);
     }
-    rpRespond(['status' => 'success', 'message' => 'Dokumen "' . $name . '" berhasil diunggah.', 'data' => ['name' => $stored, 'folder' => $folder]]);
+    return $stored;
+}
+
+function rpUploadDoc(PDO $pdo) {
+    if (($_POST['action'] ?? '') !== 'upload_doc') {
+        rpRespond(['status' => 'error', 'message' => 'Aksi POST tidak dikenal.'], 400);
+    }
+    if (!rpIsAdmin()) {
+        rpRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat mengunggah dokumen.'], 403);
+    }
+    $info = rpValidatedUpload();
+    $folder = rpSanitizedFolder($_POST['folder'] ?? '');
+    $stored = rpStoreUpload($info, $folder);
+    rpRespond(['status' => 'success', 'message' => 'Dokumen "' . $info['name'] . '" berhasil diunggah.', 'data' => ['name' => $stored, 'folder' => $folder]]);
+}
+
+// PDF laporan yang akan dilampirkan ke email: disimpan di server + diberi token unduh
+function rpSaveReportPDF(PDO $pdo) {
+    if (($_POST['action'] ?? '') !== 'save_report_pdf') {
+        rpRespond(['status' => 'error', 'message' => 'Aksi POST tidak dikenal.'], 400);
+    }
+    $info = rpValidatedUpload();
+    if ($info['ext'] !== 'pdf') {
+        rpRespond(['status' => 'error', 'message' => 'Lampiran email harus berkas PDF.'], 400);
+    }
+    $folder = rpSanitizedFolder($_POST['folder'] ?? '');
+    $stored = rpStoreUpload($info, $folder);
+    $displayName = rpSanitizedName($_POST['display_name'] ?? $info['name']);
+    $token = rpShareCreate($pdo, $stored, $folder);
+    rpRespond(['status' => 'success', 'message' => 'PDF laporan siap dilampirkan.', 'data' => [
+        'name' => $stored,
+        'folder' => $folder,
+        'display_name' => $displayName,
+        'download_url' => rpShareUrl($pdo, $token),
+        'expires' => gmdate('c', time() + RP_SHARE_DAYS * 86400)
+    ]]);
 }
 
 $pdo = getDBConnection();
@@ -298,6 +466,11 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 try {
     if ($method === 'GET') {
+        // Tautan share dibuka dari email: token acak berperan sebagai kredensial, jadi tidak butuh sesi login
+        if (($_GET['action'] ?? '') === 'share') {
+            rpServeShare($pdo);
+        }
+
         if (!rpApproved()) {
             rpRespond(['status' => 'error', 'message' => 'Anda tidak punya akses ke Reports.'], 403);
         }
@@ -332,6 +505,7 @@ try {
                     'smtp_port'  => intval(rpSetting($pdo, 'rp_smtp_port', '587')),
                     'smtp_user'  => rpSetting($pdo, 'rp_smtp_user'),
                     'smtp_from'  => rpSetting($pdo, 'rp_smtp_from'),
+                    'public_base' => rpSetting($pdo, 'rp_public_base'),
                     'use_tls'    => rpSetting($pdo, 'rp_use_tls', '1') === '1',
                     'hasPassword' => rpSetting($pdo, 'rp_smtp_password') !== ''
                 ]]);
@@ -341,8 +515,15 @@ try {
     }
 
     if ($method === 'POST') {
-        // Multipart hanya untuk upload dokumen
+        // Multipart hanya untuk dokumen (unggah ke Library / PDF lampiran email)
         if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === false) {
+            if (($_POST['action'] ?? '') === 'save_report_pdf') {
+                // Admin & contributor: PDF hasil report yang akan dilampirkan ke email
+                if (!rpCanWrite()) {
+                    rpRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat menyiapkan lampiran laporan.'], 403);
+                }
+                rpSaveReportPDF($pdo);
+            }
             rpUploadDoc($pdo);
         }
 

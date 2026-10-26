@@ -82,10 +82,10 @@ function dashActivityFeed(title, list) {
 function dashRenderKpis(k) {
     const cards = [
         dashKpiCard('🌐', 'Pano Scenes', k.scenes, `${k.scenesWithGps} with GPS · ${k.areas} area`, 'var(--brand-deep)'),
-        dashKpiCard('📌', 'Info Tags', k.tags, `di ${k.tagScenes} scene`, '#7c3aed'),
+        dashKpiCard('📌', 'Info Tags', k.tags, `di ${k.tagScenes} scene`, 'var(--brand)'),
         dashKpiCard('👁️', 'Observations', k.observations, `${k.openObs} open, ${k.overdueObs} overdue`, 'var(--danger)'),
         dashKpiCard('🟢', 'Active Users', k.activeUsers ?? '—', `aktif dalam ${k.idleMinutes} menit terakhir`, 'var(--success)'),
-        dashKpiCard('📄', 'Saved Documents', k.savedDocuments ?? '—', 'di library Reports', '#2563eb'),
+        dashKpiCard('📄', 'Saved Documents', k.savedDocuments ?? '—', 'di library Reports', 'var(--brand-hover)'),
     ];
     if (k.scenarios !== null && k.scenarios !== undefined) {
         cards.push(dashKpiCard('🧭', 'Scenarios', k.scenarios, `${k.simRuns ?? 0} total runs`, 'var(--amber)'));
@@ -99,7 +99,7 @@ function dashRenderKpis(k) {
     }
     if (k.rpTemplates !== null && k.rpTemplates !== undefined) {
         cards.push(dashKpiCard('📊', 'Report Items', k.rpTemplates + (k.rpSnippets ?? 0),
-            `${k.rpTemplates} templates · ${k.rpSnippets ?? 0} snippets`, '#0891b2'));
+            `${k.rpTemplates} templates · ${k.rpSnippets ?? 0} snippets`, 'var(--info)'));
     }
     dashEl('dashKpiRow').innerHTML = cards.join('');
 }

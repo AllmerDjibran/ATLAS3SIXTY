@@ -753,7 +753,7 @@ function injectNavLinkStyles() {
         .navlink-hotspot-label {
             margin-top: 4px;
             padding: 2px 8px;
-            background: rgba(26, 26, 46, 0.85);
+            background: rgba(15, 30, 48, 0.85);
             color: #fff;
             font-size: 11px;
             border-radius: 4px;

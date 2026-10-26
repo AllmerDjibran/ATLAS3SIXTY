@@ -372,7 +372,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         exifModal.classList.remove('hidden');
-        buildMiniMap(document.getElementById('exifMapCur'), curLat, curLng, '#16303b');
+        buildMiniMap(document.getElementById('exifMapCur'), curLat, curLng, '#12283f');
         buildMiniMap(document.getElementById('exifMapImg'), hasGeo ? exif.lat : NaN, hasGeo ? exif.lon : NaN, '#e94560');
     }
 

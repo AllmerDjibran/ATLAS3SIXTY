@@ -7,7 +7,7 @@
 // ==========================================
 
 const RP_API = 'reportController.php';
-const RP_PRESET_COLORS = ['#16303b', '#1f6f78', '#b9791f', '#b83a3a', '#2f7d5b', '#5b8db8', '#6a5acd', '#ec4899'];
+const RP_PRESET_COLORS = ['#12283f', '#1d6fb8', '#b9791f', '#b83a3a', '#2f7d5b', '#5b8db8', '#6a5acd', '#ec4899'];
 const RP_TYPE_LABELS = { obs_list: 'Obs List', obs_stats: 'Obs Stats', tag_summary: 'Tag Summary', text_note: 'Text Note' };
 const RP_FULL_TYPE_LABELS = { obs_list: 'Observation List', obs_stats: 'Observation Stats', tag_summary: 'Tag Summary', text_note: 'Text Note' };
 const RP_OBS_TYPES_FALLBACK = ['Asset Integrity Issue', 'Scaffolding', 'Access Control', 'Safety Hazard',
@@ -266,7 +266,7 @@ function rpRenderSnippets() {
         const typeLabel = RP_TYPE_LABELS[snip.widgetType] || snip.widgetType;
         const card = document.createElement('div');
         card.className = 'rp-snippet-card';
-        card.style.setProperty('--snip-color', snip.color || '#16303b');
+        card.style.setProperty('--snip-color', snip.color || '#12283f');
         card.innerHTML = `
             <div class="rp-snippet-header">
               <span class="rp-snippet-title">${rpEsc(snip.title)}</span>
@@ -409,7 +409,7 @@ function rpRenderTemplates() {
         const tplSnips = rpSnippets.filter(s => (tpl.snippetIds || []).includes(s.id));
         const card = document.createElement('div');
         card.className = 'rp-group-card';
-        card.style.setProperty('--grp-color', tpl.color || '#1f6f78');
+        card.style.setProperty('--grp-color', tpl.color || '#1d6fb8');
         const snipChips = tplSnips.map(s => `<span class="rp-scene-chip">${rpEsc(s.title)}</span>`).join('')
             || '<span class="rp-none">No snippets assigned</span>';
         card.innerHTML = `
@@ -534,7 +534,7 @@ function rpRenderGroups() {
 
         const card = document.createElement('div');
         card.className = 'rp-group-card';
-        card.style.setProperty('--grp-color', grp.color || '#1f6f78');
+        card.style.setProperty('--grp-color', grp.color || '#1d6fb8');
         card.innerHTML = `
             <div class="rp-group-header">
               <span class="rp-group-name">${rpEsc(grp.name)}</span>
@@ -732,158 +732,110 @@ async function rpUploadDocs(files, folder = '') {
     rpLoadDocs();
 }
 
-// ---------- Report HTML builder (dokumen self-contained) ----------
-function rpBuildReportHTML(snippets, title, generatedBy, groupFilter, accent) {
-    const now = new Date().toLocaleString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const groupName = groupFilter ? rpEsc(rpGroups.find(g => g.id === groupFilter)?.name || groupFilter) : 'All Areas';
-    const acc = accent || '#16303b';
+// ---------- Dokumen laporan: SATU template untuk print/Save PDF, isi email, dan PDF Library ----------
+// Semua gaya ditulis inline agar hasil identik di tiga jalur keluaran: dialog print browser,
+// capture html2canvas/jsPDF, dan klien email (yang mengabaikan <style> maupun position:fixed).
+const RP_DOC_FONT = "font-family:'Segoe UI',Arial,Helvetica,sans-serif";
+const RP_DOC_WIDTH = '190mm';   // lebar area A4 dengan margin sisi 10mm
 
-    const snippetSections = snippets.map(snip => `
-        <div class="rp-section">
-          <div class="rp-section-head" style="background:${rpEsc(snip.color || acc)}">
-            <strong>${rpEsc(snip.title)}</strong>
-            <span class="rp-section-type">${rpEsc(RP_FULL_TYPE_LABELS[snip.widgetType] || snip.widgetType)}</span>
+// Sumber tunggal semua keluaran: print, email, dan PDF dibuat dari doc yang sama
+function rpBuildReportDoc(snips, title, generatedBy, groupFilter, accent, templateId) {
+    return {
+        snips,
+        title: title || 'Report',
+        generatedBy: generatedBy || 'Unknown',
+        groupId: groupFilter || '',
+        templateId: templateId || null,
+        groupName: groupFilter ? (rpGroups.find(g => g.id === groupFilter)?.name || groupFilter) : 'All Areas',
+        acc: accent || '#12283f',
+        now: new Date().toLocaleString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    };
+}
+
+// Blok judul + meta, lalu satu kartu per snippet
+function rpReportDocBody(doc) {
+    const head = `<div style="margin-bottom:18px;padding-bottom:12px;border-bottom:2px solid ${doc.acc}">
+      <div style="font-size:20px;font-weight:700;color:${doc.acc};margin-bottom:4px">${rpEsc(doc.title)}</div>
+      <div style="font-size:11px;color:#6b7280">Area: <strong>${rpEsc(doc.groupName)}</strong> &nbsp;·&nbsp; By: <strong>${rpEsc(doc.generatedBy)}</strong> &nbsp;·&nbsp; ${rpEsc(doc.now)}</div>
+    </div>`;
+    if (!doc.snips.length) {
+        return head + '<div style="border:1px solid #d7e2ec;border-radius:7px;padding:16px;font-size:12px;color:#6b7280">No snippets selected for this report.</div>';
+    }
+    return head + doc.snips.map(snip => `
+        <div style="margin-bottom:18px;border:1px solid #d7e2ec;border-radius:7px;overflow:hidden;page-break-inside:avoid">
+          <div style="background:${rpEsc(snip.color || doc.acc)};color:#ffffff;padding:7px 12px">
+            <strong style="font-size:13px">${rpEsc(snip.title)}</strong>
+            <span style="font-size:10px;opacity:.75;margin-left:8px">[${rpEsc(RP_FULL_TYPE_LABELS[snip.widgetType] || snip.widgetType)}]</span>
           </div>
-          <div class="rp-section-body">${rpRenderWidgetFull(snip)}</div>
+          <div style="padding:10px 12px">${rpRenderWidgetDoc(snip)}</div>
         </div>`).join('');
+}
 
+// Dokumen untuk preview & dialog print: bar judul/footer ditampilkan di tiap halaman
+function rpBuildReportHTML(doc) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${rpEsc(title)}</title>
+<title>${rpEsc(doc.title)}</title>
 <style>
-  @page{margin:22mm 10mm 18mm 10mm}
-  body{font-family:'Segoe UI',Arial,sans-serif;margin:0;padding:0 8px 8px;color:#1c2b36;background:#fff}
-  h1{margin:0 0 4px;font-size:22px;color:${acc}}
-  .rp-meta{font-size:12px;color:#6b7280;margin-bottom:20px}
-  table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:6px}
-  th{background:#e1f0f1;color:#374151;text-align:left;padding:7px 10px;border-bottom:2px solid #b8d4d6}
-  td{padding:6px 10px;border-bottom:1px solid #e6ecee}
-  tr:last-child td{border-bottom:none}
-  .rp-section{margin-bottom:28px;border:1px solid #d9e1e5;border-radius:10px;overflow:hidden;page-break-inside:avoid}
-  .rp-section-head{color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px}
-  .rp-section-head strong{font-size:15px}
-  .rp-section-type{font-size:11px;opacity:.8;background:rgba(255,255,255,.18);padding:2px 8px;border-radius:20px}
-  .rp-section-body{padding:14px 16px}
-  .chip{display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:600}
-  .chip-open{background:#fbe9e9;color:#b83a3a}
-  .chip-inprogress{background:#fbf0dc;color:#b9791f}
-  .chip-closed{background:#e4f3ec;color:#2f7d5b}
-  .stat-row{display:flex;gap:14px;flex-wrap:wrap}
-  .stat-chip{flex:1 1 80px;min-width:80px;text-align:center;padding:12px 8px;border-radius:10px;background:#f6f8f9}
-  .stat-chip span{display:block;font-size:26px;font-weight:700;color:${acc}}
-  .stat-chip small{font-size:11px;color:#6b7280}
-  #print-header{display:none;position:fixed;top:0;left:0;right:0;height:14mm;background:${acc};color:#fff;padding:0 10mm;align-items:center;justify-content:space-between;font-family:'Segoe UI',Arial,sans-serif;z-index:9999}
+  @page{size:A4;margin:22mm 10mm 18mm 10mm}
+  html,body{margin:0;padding:0;background:#ffffff;color:#17293c;${RP_DOC_FONT};font-size:12px;line-height:1.5}
+  .rp-doc{width:${RP_DOC_WIDTH};margin:0 auto;padding-top:6px}
+  #print-header{display:none;position:fixed;top:0;left:0;right:0;height:14mm;background:${doc.acc};color:#ffffff;padding:0 10mm;align-items:center;justify-content:space-between;z-index:9999}
   #print-header .ph-title{font-size:13pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%}
   #print-header .ph-right{font-size:9pt;opacity:.9;white-space:nowrap}
-  #print-footer{display:none;position:fixed;bottom:0;left:0;right:0;height:10mm;color:#7b8b96;font-size:8pt;font-family:'Segoe UI',Arial,sans-serif;padding:0 10mm;align-items:center;justify-content:center;border-top:1px solid #d9e1e5;z-index:9999}
+  #print-footer{display:none;position:fixed;bottom:0;left:0;right:0;height:10mm;color:#75879c;font-size:8pt;padding:0 10mm;align-items:center;justify-content:center;border-top:1px solid #d7e2ec;z-index:9999}
   #print-footer .pf-right{position:absolute;right:10mm}
-  @media print{body{padding:0}.no-print{display:none!important}#print-header{display:flex!important}#print-footer{display:flex!important}}
+  @media print{.no-print{display:none!important}#print-header{display:flex!important}#print-footer{display:flex!important}}
 </style>
 </head><body>
   <div id="print-header">
-    <span class="ph-title">${rpEsc(title)}</span>
+    <span class="ph-title">${rpEsc(doc.title)}</span>
     <span class="ph-right">ATLAS 3SIXTY | Reporting</span>
   </div>
   <div id="print-footer">
-    <span>Generated ${rpEsc(now)} &nbsp;·&nbsp; By: ${rpEsc(generatedBy)}</span>
+    <span>Generated ${rpEsc(doc.now)} &nbsp;·&nbsp; By: ${rpEsc(doc.generatedBy)}</span>
     <span class="pf-right">Powered by ATLAS 3SIXTY</span>
   </div>
-
-  <h1>${rpEsc(title)}</h1>
-  <div class="rp-meta">
-    Area / Group: <strong>${groupName}</strong> &nbsp;·&nbsp;
-    Generated by: <strong>${rpEsc(generatedBy)}</strong> &nbsp;·&nbsp;
-    Date: <strong>${rpEsc(now)}</strong>
-  </div>
-  ${snippetSections}
+  <div class="rp-doc">${rpReportDocBody(doc)}</div>
 </body></html>`;
 }
 
-// Versi penuh (tabel tanpa batas baris) untuk isi report
-function rpRenderWidgetFull(snip) {
-    function chipFull(obs) {
-        const k = rpStatusKey(obs.status) || 'open';
-        return `<span class="chip chip-${k}">${rpEsc(rpNormStatus(obs.status))}</span>`;
-    }
-    switch (snip.widgetType) {
-        case 'obs_stats': {
-            const rows = rpObsRows(snip, false);
-            let o = 0, ip = 0, c = 0;
-            rows.forEach(({ obs }) => {
-                const k = rpStatusKey(obs.status);
-                if (k === 'open') o++; else if (k === 'inprogress') ip++; else if (k === 'closed') c++;
-            });
-            const detailTable = rows.length ? `
-                <table style="margin-top:10px;width:100%;border-collapse:collapse">
-                  <thead><tr><th>#</th><th>Scene</th><th>Title</th><th>Type</th><th>Status</th><th>Due Date</th><th>Assigned</th></tr></thead>
-                  <tbody>${rows.map(({ sceneTitle, obs }, i) => `<tr>
-                    <td>${i + 1}</td>
-                    <td>${rpEsc(sceneTitle)}</td>
-                    <td>${rpEsc(obs.title || '—')}</td>
-                    <td>${rpEsc(obs.type || '—')}</td>
-                    <td>${chipFull(obs)}</td>
-                    <td>${rpEsc(obs.due_date || '—')}</td>
-                    <td>${rpEsc(obs.pic || '—')}</td>
-                  </tr>`).join('')}</tbody>
-                </table>
-                <p style="font-size:12px;color:#6b7280;margin:4px 0 0">${rows.length} record(s)</p>` : '';
-            return `<div class="stat-row">
-                <div class="stat-chip"><span>${rows.length}</span><small>Total</small></div>
-                <div class="stat-chip"><span style="color:#b83a3a">${o}</span><small>Open</small></div>
-                <div class="stat-chip"><span style="color:#b9791f">${ip}</span><small>In Progress</small></div>
-                <div class="stat-chip"><span style="color:#2f7d5b">${c}</span><small>Closed</small></div>
-              </div>${detailTable}`;
-        }
-        case 'obs_list': {
-            const rows = rpObsRows(snip, true);
-            if (!rows.length) return '<em style="color:#7b8b96">No observations match the filters.</em>';
-            return `<table>
-                <thead><tr><th>#</th><th>Scene</th><th>Title</th><th>Type</th><th>Status</th><th>Due Date</th><th>Assigned</th></tr></thead>
-                <tbody>${rows.map(({ sceneTitle, obs }, i) => `<tr>
-                  <td>${i + 1}</td>
-                  <td>${rpEsc(sceneTitle)}</td>
-                  <td>${rpEsc(obs.title || '—')}</td>
-                  <td>${rpEsc(obs.type || '—')}</td>
-                  <td>${chipFull(obs)}</td>
-                  <td>${rpEsc(obs.due_date || '—')}</td>
-                  <td>${rpEsc(obs.pic || '—')}</td>
-                </tr>`).join('')}</tbody>
-              </table><p style="font-size:12px;color:#6b7280;margin:4px 0 0">${rows.length} record(s)</p>`;
-        }
-        case 'tag_summary': {
-            const rows = rpScenes
-                .filter(s => !snip.filterScene || String(s.id) === String(snip.filterScene))
-                .map(s => ({
-                    title: s.title || '—',
-                    tags: rpTags.filter(t => String(t.scene_id) === String(s.id)).length,
-                    obs: rpObs.filter(o => String(o.scene_id) === String(s.id)).length
-                }));
-            if (!rows.length) return '<em style="color:#7b8b96">No scenes available.</em>';
-            return `<table>
-                <thead><tr><th>Scene</th><th>Info Tags</th><th>Observations</th></tr></thead>
-                <tbody>${rows.map(r => `<tr>
-                  <td>${rpEsc(r.title)}</td>
-                  <td style="text-align:center">${r.tags}</td>
-                  <td style="text-align:center">${r.obs}</td>
-                </tr>`).join('')}</tbody>
-              </table>`;
-        }
-        case 'text_note':
-            return `<div style="background:#f6f8f9;padding:12px 14px;border-radius:8px;font-size:13px;line-height:1.6">${rpEsc(snip.textBody || '').replace(/\n/g, '<br>')}</div>`;
-        default:
-            return '<em style="color:#7b8b96">Unknown widget type.</em>';
-    }
+// Badan email: bar judul & footer menjadi blok statis, plus tombol unduh PDF
+function rpBuildEmailHTML(doc, downloadUrl, expiresLabel, pdfName) {
+    const bar = `<div style="background:${doc.acc};color:#ffffff;padding:11px 16px">
+      <span style="font-size:15px;font-weight:700">${rpEsc(doc.title)}</span>
+      <span style="float:right;font-size:11px;color:#cfe0f0">ATLAS 3SIXTY | Reporting</span>
+      <div style="clear:both"></div>
+    </div>`;
+    const cta = downloadUrl ? `<div style="padding:14px 16px;background:#f5f8fb;border-bottom:1px solid #e5edf5">
+        <a href="${rpEsc(downloadUrl)}" style="display:inline-block;background:#185c99;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 18px;border-radius:6px">⬇ Download PDF</a>
+        <div style="font-size:11px;color:#6b7280;margin-top:10px">Dokumen juga terlampir pada email ini (${rpEsc(pdfName || 'PDF')}). Tautan berlaku sampai ${rpEsc(expiresLabel || '30 hari ke depan')}.</div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px">Jika tombol tidak berfungsi, salin tautan ini: <a href="${rpEsc(downloadUrl)}" style="color:#185c99">${rpEsc(downloadUrl)}</a></div>
+      </div>` : '';
+    const ftr = `<div style="border-top:1px solid #d7e2ec;padding:10px 16px;color:#75879c;font-size:11px">
+      <span>Generated ${rpEsc(doc.now)} &nbsp;·&nbsp; By: ${rpEsc(doc.generatedBy)}</span>
+      <span style="float:right">Powered by ATLAS 3SIXTY</span>
+      <div style="clear:both"></div>
+    </div>`;
+    return `<div style="background:#eef3f8;padding:16px;${RP_DOC_FONT}">
+  <div style="max-width:794px;margin:0 auto;background:#ffffff;color:#17293c;font-size:12px;line-height:1.5;border:1px solid #d7e2ec;border-radius:6px;overflow:hidden">
+    ${bar}
+    ${cta}
+    <div style="padding:16px">${rpReportDocBody(doc)}</div>
+    ${ftr}
+  </div>
+</div>`;
 }
 
-// Versi inline-style untuk capture html2canvas
-function rpRenderWidgetPDF(snip) {
-    const th = 'padding:6px 8px;background:#e1f0f1;color:#374151;text-align:left;border-bottom:2px solid #b8d4d6;font-size:11px;font-weight:600';
-    const td = 'padding:5px 8px;border-bottom:1px solid #e6ecee;font-size:11px;vertical-align:top';
+// Satu-satunya renderer isi widget — inline style, dipakai print, email, dan capture PDF
+function rpRenderWidgetDoc(snip) {
+    const th = 'padding:6px 8px;background:#e2eef9;color:#374151;text-align:left;border-bottom:2px solid #a9c8e8;font-size:11px;font-weight:600';
+    const td = 'padding:5px 8px;border-bottom:1px solid #e5edf5;font-size:11px;vertical-align:top';
     const sBg = { open: '#fbe9e9', inprogress: '#fbf0dc', closed: '#e4f3ec' };
     const sClr = { open: '#b83a3a', inprogress: '#b9791f', closed: '#2f7d5b' };
     function chipPdf(obs) {
         const k = rpStatusKey(obs.status) || 'open';
-        return `<span style="display:inline-block;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;background:${sBg[k] || '#f6f8f9'};color:${sClr[k] || '#374151'}">${rpEsc(rpNormStatus(obs.status))}</span>`;
+        return `<span style="display:inline-block;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;background:${sBg[k] || '#f5f8fb'};color:${sClr[k] || '#374151'}">${rpEsc(rpNormStatus(obs.status))}</span>`;
     }
     function obsTable(rows) {
         return `<table style="width:100%;border-collapse:collapse">
@@ -910,11 +862,12 @@ function rpRenderWidgetPDF(snip) {
                 const k = rpStatusKey(obs.status);
                 if (k === 'open') o++; else if (k === 'inprogress') ip++; else if (k === 'closed') c++;
             });
+            // inline-block (bukan flex) agar blok statistik tetap rapi di klien email
             const stat = (n, bg, clr, label) =>
-                `<div style="flex:1;min-width:70px;text-align:center;padding:12px 8px;border-radius:8px;background:${bg}">
+                `<div style="display:inline-block;vertical-align:top;width:23%;min-width:64px;text-align:center;padding:12px 6px;margin-right:1%;border-radius:8px;background:${bg}">
                   <div style="font-size:26px;font-weight:700;color:${clr}">${n}</div><div style="font-size:11px;color:#6b7280">${label}</div></div>`;
-            return `<div style="display:flex;gap:12px;flex-wrap:wrap;padding:4px 0">
-                ${stat(rows.length, '#f6f8f9', '#16303b', 'Total')}
+            return `<div style="padding:4px 0;font-size:0">
+                ${stat(rows.length, '#f5f8fb', '#12283f', 'Total')}
                 ${stat(o, '#fbe9e9', '#b83a3a', 'Open')}
                 ${stat(ip, '#fbf0dc', '#b9791f', 'In Progress')}
                 ${stat(c, '#e4f3ec', '#2f7d5b', 'Closed')}
@@ -922,14 +875,14 @@ function rpRenderWidgetPDF(snip) {
         }
         case 'obs_list': {
             const rows = rpObsRows(snip, true);
-            if (!rows.length) return '<em style="color:#7b8b96;font-size:11px">No observations match the filters.</em>';
+            if (!rows.length) return '<em style="color:#75879c;font-size:11px">No observations match the filters.</em>';
             return obsTable(rows);
         }
         case 'tag_summary': {
             const rows = rpScenes
                 .filter(s => !snip.filterScene || String(s.id) === String(snip.filterScene))
                 .map(s => ({ title: s.title || '—', tags: rpTags.filter(t => String(t.scene_id) === String(s.id)).length, obs: rpObs.filter(o => String(o.scene_id) === String(s.id)).length }));
-            if (!rows.length) return '<em style="color:#7b8b96;font-size:11px">No scenes.</em>';
+            if (!rows.length) return '<em style="color:#75879c;font-size:11px">No scenes.</em>';
             return `<table style="width:100%;border-collapse:collapse">
                 <thead><tr>
                   <th style="${th}">Scene</th>
@@ -944,25 +897,23 @@ function rpRenderWidgetPDF(snip) {
               </table>`;
         }
         case 'text_note':
-            return `<div style="background:#f6f8f9;padding:10px 12px;border-radius:6px;font-size:12px;line-height:1.6">${rpEsc(snip.textBody || '').replace(/\n/g, '<br>')}</div>`;
+            return `<div style="background:#f5f8fb;padding:10px 12px;border-radius:6px;font-size:12px;line-height:1.6">${rpEsc(snip.textBody || '').replace(/\n/g, '<br>')}</div>`;
         default:
-            return '<em style="color:#7b8b96">Unknown type.</em>';
+            return '<em style="color:#75879c">Unknown type.</em>';
     }
 }
 
-// ---------- Preview iframe (satu elemen, dipindah antar modal) ----------
-function rpMountPreview(slotId) {
+// ---------- Preview iframe (iframe baru per modal, tidak ada elemen bersama) ----------
+function rpShowPreview(slotId, html) {
     const slot = rpEl(slotId);
-    slot.appendChild(rpEl('rpPreviewIframe'));
-    rpEl('rpPreviewArea').classList.remove('hidden');
-    return rpEl('rpPreviewIframe');
-}
-function rpParkPreview() {
-    const iframe = rpEl('rpPreviewIframe');
-    iframe.removeAttribute('srcdoc');
-    const area = rpEl('rpPreviewArea');
-    if (iframe.parentElement !== area) area.appendChild(iframe);
-    area.classList.add('hidden');
+    slot.innerHTML = '';
+    const frame = document.createElement('iframe');
+    frame.className = 'rp-preview-iframe';
+    frame.setAttribute('title', 'Report preview');
+    frame.setAttribute('sandbox', '');
+    frame.srcdoc = html;
+    slot.appendChild(frame);
+    return frame;
 }
 
 function rpFilterSnips(snips, grpId) {
@@ -972,23 +923,42 @@ function rpFilterSnips(snips, grpId) {
     return snips.filter(s => !s.filterScene || (grp.sceneIds || []).some(x => String(x) === String(s.filterScene)));
 }
 
+let rpPrintFrame = null;
 function rpPrintHTML(html) {
     if (!html) { atlasToast.warning('Generate preview terlebih dahulu.'); return; }
-    const win = window.open('', '_blank');
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    win.print();
+    if (rpPrintFrame) rpPrintFrame.remove();
+    const frame = document.createElement('iframe');
+    frame.className = 'rp-print-frame';
+    frame.setAttribute('title', 'Report print');
+    // allow-same-origin diperlukan agar browser mengizinkan print(); tanpa allow-scripts dokumen ini tetap tanpa JS
+    frame.setAttribute('sandbox', 'allow-same-origin allow-modals allow-popups');
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+    rpPrintFrame = frame;
+
+    frame.addEventListener('load', () => {
+        frame.contentWindow.print();
+        // Dialog print lintas-origin tidak memberi event: bersihkan saat fokus kembali atau setelah batas waktu
+        const cleanup = () => {
+            clearTimeout(timer);
+            window.removeEventListener('focus', cleanup);
+            if (rpPrintFrame === frame) { frame.remove(); rpPrintFrame = null; }
+        };
+        const timer = setTimeout(cleanup, 120000);
+        setTimeout(() => window.addEventListener('focus', cleanup, { once: true }), 800);
+    }, { once: true });
 }
 
-async function rpSendEmail(currentHTML, title, emails, statusEl, afterSent) {
+async function rpSendEmail(currentHTML, title, emails, statusEl, afterSent, attachment) {
     if (statusEl) statusEl.textContent = 'Mengirim email…';
     try {
-        const result = await rpPost({ action: 'send_email', to: emails, subject: title, html: currentHTML });
+        const body = { action: 'send_email', to: emails, subject: title, html: currentHTML };
+        if (attachment) body.attachment = attachment;
+        const result = await rpPost(body);
         if (statusEl) statusEl.textContent = '';
         atlasToast.respond(result, 'Email gagal dikirim.');
         if (result.status === 'success') {
-            rpLogAction('email', title, emails, '');
+            // Riwayat email dicatat backend (action send_email) — jangan catat lagi di sini agar tidak dobel
             if (afterSent) afterSent();
         }
     } catch (e) {
@@ -997,9 +967,32 @@ async function rpSendEmail(currentHTML, title, emails, statusEl, afterSent) {
     }
 }
 
-function rpWireEmailRow(emailBtnId, rowId, btnsId, toId, doSendId, cancelId, getHtml, getTitle, statusId) {
+// Kirim email dengan PDF dokumen yang sama: lampiran otomatis + tautan unduh di badan email
+async function rpSendReportEmail(doc, emails, statusEl, withAttachment, afterSent) {
+    let attachment = null;
+    let downloadUrl = '';
+    let expiresLabel = '';
+    let pdfName = '';
+
+    if (withAttachment) {
+        try {
+            const staged = await rpStageReportPDF(doc, statusEl);
+            attachment = { name: staged.name, folder: staged.folder, display_name: staged.display_name };
+            downloadUrl = staged.download_url || '';
+            pdfName = staged.display_name || '';
+            expiresLabel = staged.expires ? new Date(staged.expires).toLocaleString() : '';
+        } catch (e) {
+            if (statusEl) statusEl.textContent = '';
+            atlasToast.warning('Lampiran PDF gagal disiapkan (' + e.message + ') — email tetap dikirim tanpa lampiran.');
+        }
+    }
+
+    const html = rpBuildEmailHTML(doc, downloadUrl, expiresLabel, pdfName);
+    await rpSendEmail(html, doc.title, emails, statusEl, afterSent, attachment);
+}
+
+function rpWireEmailRow(emailBtnId, rowId, btnsId, toId, doSendId, cancelId, getDoc, statusId, attachId, downloadId) {
     rpEl(emailBtnId).addEventListener('click', () => {
-        if (!getHtml()) { atlasToast.warning('Generate preview terlebih dahulu.'); return; }
         const row = rpEl(rowId);
         row.style.display = row.style.display === 'none' ? 'flex' : 'none';
         const btns = rpEl(btnsId);
@@ -1018,10 +1011,18 @@ function rpWireEmailRow(emailBtnId, rowId, btnsId, toId, doSendId, cancelId, get
         });
     });
     rpEl(cancelId).addEventListener('click', () => { rpEl(rowId).style.display = 'none'; });
-    rpEl(doSendId).addEventListener('click', () => {
+    rpEl(doSendId).addEventListener('click', async () => {
         const to = rpEl(toId).value.trim().split(',').map(e => e.trim()).filter(Boolean);
         if (!to.length) { atlasToast.warning('Isi minimal satu alamat email penerima.'); return; }
-        rpSendEmail(getHtml(), getTitle() || 'Report', to, rpEl(statusId), () => { rpEl(rowId).style.display = 'none'; });
+        await rpSendReportEmail(getDoc(), to, rpEl(statusId), rpEl(attachId).checked, () => { rpEl(rowId).style.display = 'none'; });
+    });
+    rpEl(downloadId)?.addEventListener('click', async () => {
+        const doc = getDoc();
+        try {
+            const fname = await rpDownloadReportPDF(doc, rpEl(statusId));
+            atlasToast.success('PDF laporan berhasil diunduh.');
+            rpLogAction('print', doc.title, [], fname);
+        } catch (e) { /* toast sudah menampilkan penyebabnya */ }
     });
 }
 
@@ -1042,43 +1043,48 @@ async function rpLoadPdfLibs() {
     });
 }
 
-async function rpGenerateAndSavePDF(reportTitle, groupId, username, statusEl, templateId = null) {
-    statusEl.textContent = 'Membuat PDF…';
+async function rpPostForm(fd) {
+    let j = null;
+    try {
+        const res = await fetch(RP_API, { method: 'POST', body: fd });
+        try { j = await res.json(); } catch (e) { /* respons non-JSON */ }
+    } catch (e) { /* koneksi */ }
+    return j || { status: 'error', message: 'Koneksi ke server laporan gagal.' };
+}
+
+// Nama file & folder tujuan dokumen (dipakai unduhan, Library, dan lampiran email)
+function rpReportFileNames(doc, templateId) {
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const safeGrp = doc.groupName !== 'All Areas' ? doc.groupName.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20) + '_' : '';
+    const safeTtl = doc.title.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
+    let folderName = '';
+    if (templateId) {
+        const tpl = rpTemplates.find(t => t.id === templateId);
+        if (tpl) folderName = tpl.name.replace(/[^a-zA-Z0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    }
+    if (!folderName && doc.title) {
+        folderName = doc.title.replace(/[^a-zA-Z0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    }
+    return { filename: safeGrp + safeTtl + '_' + dateStr + '.pdf', folderName };
+}
+
+// Render dokumen yang sama menjadi PDF A4: konten via html2canvas, header/footer digambar vector
+async function rpRenderReportPDF(doc, statusEl) {
+    if (statusEl) statusEl.textContent = 'Membuat PDF…';
     try {
         await rpLoadPdfLibs();
     } catch (e) {
-        statusEl.textContent = '';
+        if (statusEl) statusEl.textContent = '';
         atlasToast.error('Gagal memuat pustaka PDF: ' + e.message);
         e.toastShown = true;
         throw e;
     }
 
-    let snips = rpSnippets.slice();
-    if (templateId) {
-        const tpl = rpTemplates.find(t => t.id === templateId);
-        if (tpl) snips = snips.filter(s => (tpl.snippetIds || []).includes(s.id));
-    }
-    snips = rpFilterSnips(snips, groupId);
-    const groupName = groupId ? (rpGroups.find(g => g.id === groupId)?.name || groupId) : 'All Areas';
-    const now = new Date().toLocaleString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
+    // Lebar 718px = 190mm @96dpi, sama dengan .rp-doc pada halaman print
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;left:-9999px;top:0;width:780px;background:#fff;padding:20px 32px 28px;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#1c2b36;line-height:1.5';
-    wrap.innerHTML = `
-        <div style="margin-bottom:18px;padding-bottom:12px;border-bottom:2px solid #16303b">
-          <div style="font-size:20px;font-weight:700;color:#16303b;margin-bottom:4px">${rpEsc(reportTitle)}</div>
-          <div style="font-size:11px;color:#6b7280">Area: <strong>${rpEsc(groupName)}</strong> &nbsp;·&nbsp; By: <strong>${rpEsc(username)}</strong> &nbsp;·&nbsp; ${rpEsc(now)}</div>
-        </div>
-        ${snips.map(snip => {
-            const lbl = RP_FULL_TYPE_LABELS[snip.widgetType] || snip.widgetType;
-            return `<div style="margin-bottom:18px;border:1px solid #d9e1e5;border-radius:7px;overflow:hidden">
-              <div style="background:${rpEsc(snip.color || '#16303b')};color:#fff;padding:7px 12px;display:flex;gap:8px;align-items:center">
-                <strong style="font-size:13px">${rpEsc(snip.title)}</strong>
-                <span style="font-size:10px;opacity:.75">[${rpEsc(lbl)}]</span>
-              </div>
-              <div style="padding:10px 12px">${rpRenderWidgetPDF(snip)}</div>
-            </div>`;
-        }).join('')}`;
+    wrap.style.cssText = 'position:fixed;left:-9999px;top:0;width:718px;box-sizing:border-box;background:#ffffff;padding:16px 0 22px;'
+        + RP_DOC_FONT + ';font-size:12px;color:#17293c;line-height:1.5';
+    wrap.innerHTML = rpReportDocBody(doc);
 
     document.body.appendChild(wrap);
     await new Promise(r => setTimeout(r, 200));
@@ -1120,54 +1126,65 @@ async function rpGenerateAndSavePDF(reportTitle, groupId, username, statusEl, te
             pdf.setFillColor(22, 48, 59);
             pdf.rect(0, 0, W, HDR_H, 'F');
             pdf.setFontSize(13); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(255, 255, 255);
-            pdf.text(reportTitle, MARGIN_X, 9.5);
+            pdf.text(doc.title, MARGIN_X, 9.5);
             pdf.setFontSize(9); pdf.setFont('helvetica', 'normal');
             pdf.text('ATLAS 3SIXTY | Reporting', W - MARGIN_X, 9.5, { align: 'right' });
 
             pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(123, 139, 150);
-            pdf.text(`Page ${p} of ${pageCount}  |  Generated ${new Date().toLocaleString()}`, W / 2, FTR_Y, { align: 'center' });
+            pdf.text(`Page ${p} of ${pageCount}  |  Generated ${doc.now}`, W / 2, FTR_Y, { align: 'center' });
             pdf.text('Powered by ATLAS 3SIXTY', W - MARGIN_X, FTR_Y, { align: 'right' });
         }
 
-        const dateStr = new Date().toISOString().slice(0, 10);
-        const safeGrp = groupName !== 'All Areas' ? groupName.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 20) + '_' : '';
-        const safeTtl = reportTitle.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 40);
-        const filename = safeGrp + safeTtl + '_' + dateStr + '.pdf';
-
-        let folderName = '';
-        if (templateId) {
-            const tpl = rpTemplates.find(t => t.id === templateId);
-            if (tpl) folderName = tpl.name.replace(/[^a-zA-Z0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-        }
-        if (!folderName && reportTitle) {
-            folderName = reportTitle.replace(/[^a-zA-Z0-9 \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-        }
-
-        const fd = new FormData();
-        fd.append('action', 'upload_doc');
-        fd.append('folder', folderName);
-        fd.append('file', pdf.output('blob'), filename);
-        let j = null;
-        try {
-            const res = await fetch(RP_API, { method: 'POST', body: fd });
-            try { j = await res.json(); } catch (err) { /* respons non-JSON */ }
-        } catch (err) { /* koneksi — j tetap null */ }
-        statusEl.textContent = '';
-        atlasToast.respond(j, 'PDF gagal disimpan ke Document Library.');
-        if (!j || j.status !== 'success') {
-            const err = new Error((j && j.message) || 'Dokumen gagal diunggah.');
-            err.toastShown = true;
-            throw err;
-        }
-
-        return j.data.name;
+        return { pdf, ...rpReportFileNames(doc, doc.templateId) };
     } catch (e) {
-        statusEl.textContent = '';
+        if (statusEl) statusEl.textContent = '';
         if (!e.toastShown) atlasToast.error('PDF gagal dibuat: ' + e.message);
         throw e;
     } finally {
         wrap.remove();
     }
+}
+
+// Unduh PDF ke perangkat pengguna — tanpa menyimpan apa pun di server
+async function rpDownloadReportPDF(doc, statusEl) {
+    const { pdf, filename } = await rpRenderReportPDF(doc, statusEl);
+    pdf.save(filename);
+    if (statusEl) statusEl.textContent = '';
+    return filename;
+}
+
+// Simpan PDF ke Document Library (endpoint upload_doc — hanya admin)
+async function rpSavePDFToLibrary(doc, statusEl) {
+    const { pdf, filename, folderName } = await rpRenderReportPDF(doc, statusEl);
+    if (statusEl) statusEl.textContent = 'Menyimpan ke Document Library…';
+    const fd = new FormData();
+    fd.append('action', 'upload_doc');
+    fd.append('folder', folderName);
+    fd.append('file', pdf.output('blob'), filename);
+    const j = await rpPostForm(fd);
+    if (statusEl) statusEl.textContent = '';
+    atlasToast.respond(j, 'PDF gagal disimpan ke Document Library.');
+    if (j.status !== 'success') return null;
+    return j.data.name;
+}
+
+// Simpan PDF di server khusus untuk lampiran email → {name, folder, display_name, download_url, expires}
+async function rpStageReportPDF(doc, statusEl) {
+    const { pdf, filename, folderName } = await rpRenderReportPDF(doc, statusEl);
+    if (statusEl) statusEl.textContent = 'Menyiapkan lampiran PDF…';
+    const fd = new FormData();
+    fd.append('action', 'save_report_pdf');
+    fd.append('folder', folderName);
+    fd.append('display_name', filename);
+    fd.append('file', pdf.output('blob'), filename);
+    const j = await rpPostForm(fd);
+    if (j.status !== 'success') {
+        const err = new Error(j.message || 'Lampiran PDF gagal disiapkan.');
+        err.toastShown = true;
+        atlasToast.error(err.message);
+        throw err;
+    }
+    return j.data;
 }
 
 // ---------- Preview & Send modal (global) ----------
@@ -1202,6 +1219,10 @@ function rpOpenPreviewModal() {
               <label>Send to (email addresses):</label>
               <div class="rp-email-group-btns" id="rpPrevGroupBtns"></div>
               <input type="text" id="rpPrevEmailTo" placeholder="or type comma-separated emails" />
+              <div class="rp-email-options">
+                <label class="rp-check-label"><input type="checkbox" id="rpPrevAttach" checked /> 📎 Lampirkan PDF + tautan unduh di email</label>
+                <button type="button" class="rp-btn-secondary" id="rpPrevDownload">⬇ Download PDF</button>
+              </div>
               <div class="rp-action-row">
                 <button type="button" class="rp-btn-primary" id="rpPrevDoSend">📤 Send Now</button>
                 <button type="button" class="rp-btn-secondary" id="rpPrevCancelSend">Cancel</button>
@@ -1213,13 +1234,13 @@ function rpOpenPreviewModal() {
         </div>`;
     rpEl('rpModalMount').appendChild(overlay);
 
-    const close = () => { overlay.remove(); rpParkPreview(); };
+    const close = () => overlay.remove();
     overlay.querySelector('.rp-modal-close').addEventListener('click', close);
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
-    let currentHTML = '';
-
-    function buildAndPreview() {
+    // makeDoc() membaca input saat tombol ditekan, jadi aksi selalu memakai
+    // judul/template/group terkini — bukan snapshot saat preview pertama dibuat.
+    function makeDoc() {
         const title = rpEl('rpPrevTitle').value.trim() || 'Report';
         const tplId = rpEl('rpPrevTemplate').value;
         const grpId = rpEl('rpPrevGroup').value;
@@ -1229,32 +1250,33 @@ function rpOpenPreviewModal() {
             if (tpl) snips = snips.filter(s => (tpl.snippetIds || []).includes(s.id));
         }
         snips = rpFilterSnips(snips, grpId);
+        return rpBuildReportDoc(snips, title, rpUser, grpId,
+            rpTemplates.find(t => t.id === tplId)?.color, tplId || null);
+    }
+
+    function buildAndPreview() {
+        const doc = makeDoc();
+        rpShowPreview('rpPrevFrame', rpBuildReportHTML(doc));
+        const tplId = rpEl('rpPrevTemplate').value;
         const tplLabel = tplId ? (rpTemplates.find(t => t.id === tplId)?.name || '') : '';
-        const tpl = rpTemplates.find(t => t.id === tplId);
-        currentHTML = rpBuildReportHTML(snips, title, rpUser, grpId, tpl?.color);
-        rpMountPreview('rpPrevFrame').srcdoc = currentHTML;
         const hint = tplLabel ? ` (template: ${tplLabel})` : '';
-        rpEl('rpPrevStatus').textContent = `Preview showing ${snips.length} snippet(s)${hint}.`;
+        rpEl('rpPrevStatus').textContent = `Preview showing ${doc.snips.length} snippet(s)${hint}.`;
     }
 
     rpEl('rpPrevGenerate').addEventListener('click', buildAndPreview);
+    ['rpPrevTitle', 'rpPrevTemplate', 'rpPrevGroup'].forEach(id => rpEl(id).addEventListener('change', buildAndPreview));
     buildAndPreview();
 
-    rpEl('rpPrevPrint').addEventListener('click', () => rpPrintHTML(currentHTML));
+    rpEl('rpPrevPrint').addEventListener('click', () => rpPrintHTML(rpBuildReportHTML(makeDoc())));
 
     rpEl('rpPrevSaveLib').addEventListener('click', async () => {
-        const title = rpEl('rpPrevTitle').value.trim() || 'Report';
-        const grpId = rpEl('rpPrevGroup').value;
-        const tplId = rpEl('rpPrevTemplate').value;
-        try {
-            const fname = await rpGenerateAndSavePDF(title, grpId, rpUser, rpEl('rpPrevStatus'), tplId);
-            rpLogAction('save', title, [], fname);
-        } catch (e) { /* toast sudah menampilkan penyebabnya */ }
+        const doc = makeDoc();
+        const fname = await rpSavePDFToLibrary(doc, rpEl('rpPrevStatus'));
+        if (fname) rpLogAction('save', doc.title, [], fname);
     });
 
     rpWireEmailRow('rpPrevSendEmail', 'rpPrevEmailRow', 'rpPrevGroupBtns', 'rpPrevEmailTo',
-        'rpPrevDoSend', 'rpPrevCancelSend',
-        () => currentHTML, () => rpEl('rpPrevTitle').value.trim(), 'rpPrevStatus');
+        'rpPrevDoSend', 'rpPrevCancelSend', makeDoc, 'rpPrevStatus', 'rpPrevAttach', 'rpPrevDownload');
 }
 
 // ---------- Template-specific report modal ----------
@@ -1262,7 +1284,7 @@ function rpOpenTemplateReportModal(tpl) {
     const tplSnips = rpSnippets.filter(s => (tpl.snippetIds || []).includes(s.id));
     const groupOpts = ['<option value="">All Areas</option>',
         ...rpGroups.map(g => `<option value="${rpEsc(g.id)}">${rpEsc(g.name)}</option>`)].join('');
-    const accentColor = tpl.color || '#1f6f78';
+    const accentColor = tpl.color || '#1d6fb8';
 
     const overlay = document.createElement('div');
     overlay.className = 'rp-modal-overlay rp-preview-overlay';
@@ -1294,6 +1316,10 @@ function rpOpenTemplateReportModal(tpl) {
               <label>Send to (email addresses):</label>
               <div class="rp-email-group-btns" id="rpTplRepGroupBtns"></div>
               <input type="text" id="rpTplRepEmailTo" placeholder="or type comma-separated emails" />
+              <div class="rp-email-options">
+                <label class="rp-check-label"><input type="checkbox" id="rpTplRepAttach" checked /> 📎 Lampirkan PDF + tautan unduh di email</label>
+                <button type="button" class="rp-btn-secondary" id="rpTplRepDownload">⬇ Download PDF</button>
+              </div>
               <div class="rp-action-row">
                 <button type="button" class="rp-btn-primary" id="rpTplRepDoSend">📤 Send Now</button>
                 <button type="button" class="rp-btn-secondary" id="rpTplRepCancelSend">Cancel</button>
@@ -1305,38 +1331,36 @@ function rpOpenTemplateReportModal(tpl) {
         </div>`;
     rpEl('rpModalMount').appendChild(overlay);
 
-    const close = () => { overlay.remove(); rpParkPreview(); };
+    const close = () => overlay.remove();
     overlay.querySelector('.rp-modal-close').addEventListener('click', close);
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 
-    let currentHTML = '';
-
-    function buildPreview() {
+    function makeDoc() {
         const title = rpEl('rpTplRepTitle').value.trim() || tpl.name;
         const grpId = rpEl('rpTplRepGroup').value;
-        const snips = rpFilterSnips(tplSnips.slice(), grpId);
-        currentHTML = rpBuildReportHTML(snips, title, rpUser, grpId, tpl.color);
-        rpMountPreview('rpTplRepFrame').srcdoc = currentHTML;
-        rpEl('rpTplRepStatus').textContent = `Preview: ${snips.length} snippet(s) · Template: ${tpl.name}`;
+        return rpBuildReportDoc(rpFilterSnips(tplSnips.slice(), grpId), title, rpUser, grpId, tpl.color, tpl.id);
+    }
+
+    function buildPreview() {
+        const doc = makeDoc();
+        rpShowPreview('rpTplRepFrame', rpBuildReportHTML(doc));
+        rpEl('rpTplRepStatus').textContent = `Preview: ${doc.snips.length} snippet(s) · Template: ${tpl.name}`;
     }
 
     rpEl('rpTplRepGenerate').addEventListener('click', buildPreview);
+    ['rpTplRepTitle', 'rpTplRepGroup'].forEach(id => rpEl(id).addEventListener('change', buildPreview));
     buildPreview();
 
-    rpEl('rpTplRepPrint').addEventListener('click', () => rpPrintHTML(currentHTML));
+    rpEl('rpTplRepPrint').addEventListener('click', () => rpPrintHTML(rpBuildReportHTML(makeDoc())));
 
     rpEl('rpTplRepSaveLib').addEventListener('click', async () => {
-        const title = rpEl('rpTplRepTitle').value.trim() || tpl.name;
-        const grpId = rpEl('rpTplRepGroup').value;
-        try {
-            const fname = await rpGenerateAndSavePDF(title, grpId, rpUser, rpEl('rpTplRepStatus'), tpl.id);
-            rpLogAction('save', title, [], fname);
-        } catch (e) { /* toast sudah menampilkan penyebabnya */ }
+        const doc = makeDoc();
+        const fname = await rpSavePDFToLibrary(doc, rpEl('rpTplRepStatus'));
+        if (fname) rpLogAction('save', doc.title, [], fname);
     });
 
     rpWireEmailRow('rpTplRepEmail', 'rpTplRepEmailRow', 'rpTplRepGroupBtns', 'rpTplRepEmailTo',
-        'rpTplRepDoSend', 'rpTplRepCancelSend',
-        () => currentHTML, () => rpEl('rpTplRepTitle').value.trim(), 'rpTplRepStatus');
+        'rpTplRepDoSend', 'rpTplRepCancelSend', makeDoc, 'rpTplRepStatus', 'rpTplRepAttach', 'rpTplRepDownload');
 }
 
 // ---------- Email config modal ----------
@@ -1355,7 +1379,7 @@ async function rpOpenEmailConfigModal() {
           </div>
           <div class="rp-modal-body">
             <p class="rp-hint">Configure SMTP to enable sending reports by email. Credentials are stored server-side only.
-            <em>Catatan: pengiriman memakai mail() PHP — pada lingkungan dev tanpa mail server, tes akan gagal.</em></p>
+            <em>Gmail: Host <code>smtp.gmail.com</code>, Port <code>587</code> (STARTTLS), Password = App Password 16 karakter (bukan password akun). Klik Save Settings sebelum Test Connection.</em></p>
             <div class="rp-form-row">
               <div class="rp-field"><label>SMTP Host</label><input type="text" id="cfgHost" value="${rpEsc(cfg.smtp_host || '')}" placeholder="smtp.gmail.com" /></div>
               <div class="rp-field rp-field-port"><label>Port</label><input type="number" id="cfgPort" value="${cfg.smtp_port || 587}" /></div>
@@ -1368,6 +1392,12 @@ async function rpOpenEmailConfigModal() {
               <div class="rp-field"><label>From Address</label><input type="text" id="cfgFrom" value="${rpEsc(cfg.smtp_from || '')}" placeholder="optional, defaults to username" /></div>
               <div class="rp-field rp-field-tls"><label class="rp-check-label"><input type="checkbox" id="cfgTls" ${cfg.use_tls !== false ? 'checked' : ''} /> Use STARTTLS</label></div>
             </div>
+            <div class="rp-form-row">
+              <div class="rp-field"><label>Public Base URL (untuk tautan unduh di email)</label>
+                <input type="text" id="cfgBase" value="${rpEsc(cfg.public_base || '')}" placeholder="kosong = ikut alamat yang dibuka sekarang" /></div>
+            </div>
+            <p class="rp-hint">Isi dengan alamat aplikasi yang bisa dijangkau penerima email, mis. <code>https://atlas.pertamina.local</code>.
+              Bila kosong, tautan memakai host dari request saat kirim (di server lokal link hanya berlaku di jaringan yang sama).</p>
             <div id="cfgStatus" class="rp-status-line"></div>
           </div>
           <div class="rp-modal-footer">
@@ -1390,6 +1420,7 @@ async function rpOpenEmailConfigModal() {
             smtp_user: rpEl('cfgUser').value.trim(),
             smtp_password: rpEl('cfgPass').value,
             smtp_from: rpEl('cfgFrom').value.trim(),
+            public_base: rpEl('cfgBase').value.trim(),
             use_tls: rpEl('cfgTls').checked
         };
     }
@@ -1443,7 +1474,9 @@ async function rpRenderHistory() {
     log.forEach(e => {
         const dt = new Date(e.timestamp).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         const icon = { save: '💾', email: '📧', print: '🖨' }[e.action] || '📋';
-        const dest = e.action === 'email' ? (e.recipients || '—') : (e.file_name || '—');
+        const dest = e.action === 'email'
+            ? [(e.recipients || ''), (e.file_name || 'Lampiran: tidak ada')].filter(x => x).join(' · ')
+            : (e.file_name || '—');
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td class="rp-hist-time">${rpEsc(dt)}</td>

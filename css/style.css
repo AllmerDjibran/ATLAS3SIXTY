@@ -1,28 +1,29 @@
 /* ==========================================================================
    ATLAS 3SIXTY — style.css
-   Palet: slate-teal industri yang tenang, latar abu kebiruan lembut,
-   aksen amber hanya untuk penanda/peringatan.
+   Palet: biru industri yang tenang (warna yang mendukung fokus & produktivitas),
+   latar abu kebiruan lembut, aksen amber hanya untuk penanda/peringatan,
+   aksen merah-pink untuk crosshair/FOV agar tetap kontras di atas biru.
    ========================================================================== */
 
 /* ---------- 1. Design tokens ---------- */
 :root {
     /* Permukaan */
-    --bg:          #eef2f4;
+    --bg:          #eef3f8;
     --surface:     #ffffff;
-    --surface-alt: #f6f8f9;
-    --border:      #d9e1e5;
-    --border-strong: #c3cfd6;
+    --surface-alt: #f5f8fb;
+    --border:      #d7e2ec;
+    --border-strong: #c1d2e0;
 
     /* Teks */
-    --ink:           #1c2b36;
-    --ink-soft:      #4a5c68;
-    --ink-faint:     #7b8b96;
+    --ink:           #17293c;
+    --ink-soft:      #46596e;
+    --ink-faint:     #75879c;
 
     /* Brand */
-    --brand-deep:    #16303b;
-    --brand:         #1f6f78;
-    --brand-hover:   #185a62;
-    --brand-tint:    #e1f0f1;
+    --brand-deep:    #12283f;
+    --brand:         #1d6fb8;
+    --brand-hover:   #185c99;
+    --brand-tint:    #e2eef9;
 
     /* Warna teks heading — ikut tema (gelap di terang, terang di gelap) */
     --heading:       var(--brand-deep);
@@ -43,7 +44,7 @@
     --on-solid:      #ffffff;
 
     /* Cincin fokus input — turunan --brand */
-    --focus-ring:    rgba(31, 111, 120, .18);
+    --focus-ring:    rgba(29, 111, 184, .20);
 
     /* Aksen penanda: crosshair pemilih posisi & sektor FOV di minimap */
     --accent:        #e94560;
@@ -53,17 +54,17 @@
     --radius-sm: 6px;
     --radius:    10px;
     --radius-lg: 16px;
-    --shadow-sm: 0 1px 2px rgba(22, 48, 59, .06);
-    --shadow:    0 4px 16px rgba(22, 48, 59, .08);
-    --shadow-lg: 0 16px 48px rgba(22, 48, 59, .16);
+    --shadow-sm: 0 1px 2px rgba(18, 40, 63, .06);
+    --shadow:    0 4px 16px rgba(18, 40, 63, .08);
+    --shadow-lg: 0 16px 48px rgba(18, 40, 63, .16);
 
     --nav-h: 62px;
     --font: "Segoe UI", system-ui, -apple-system, "Inter", Roboto, "Helvetica Neue", Arial, sans-serif;
     --ease: cubic-bezier(.2, .6, .2, 1);
 
     /* Navbar workspace (v14) */
-    --nav-bg: linear-gradient(90deg, #123039 0%, #1a4a52 55%, var(--brand) 100%);
-    --nav-ink: #d7eaec;
+    --nav-bg: linear-gradient(90deg, #0d2340 0%, #16406e 55%, var(--brand) 100%);
+    --nav-ink: #d6e6f5;
 
     /* Sasaran sentuh minimum (dipakai di layer responsive.css) */
     --tap: 40px;
@@ -79,23 +80,23 @@
 /* ---------- 1b. Tema gelap "ruang kendali" (html[data-theme=dark]) ---------- */
 html[data-theme="dark"] {
     /* Permukaan */
-    --bg:          #0e1a22;
-    --surface:     #15242e;
-    --surface-alt: #1a2c37;
-    --border:      #27404c;
-    --border-strong: #33525f;
+    --bg:          #0b1622;
+    --surface:     #12202f;
+    --surface-alt: #17293b;
+    --border:      #26405a;
+    --border-strong: #35536f;
 
     /* Teks */
-    --ink:       #e6f0f2;
-    --ink-soft:  #a7bcc4;
-    --ink-faint: #6f8892;
+    --ink:       #e6f0f8;
+    --ink-soft:  #a5bacd;
+    --ink-faint: #6f8598;
 
     /* Brand */
-    --brand-deep:    #0a161d;
-    --brand:         #37a7b0;
-    --brand-hover:   #4cc3cc;
-    --brand-tint:    #1b353c;
-    --heading:       #cfe9ec;
+    --brand-deep:    #08121e;
+    --brand:         #4a9ede;
+    --brand-hover:   #6ab6ef;
+    --brand-tint:    #1a3450;
+    --heading:       #cfe4f7;
 
     /* Status */
     --amber:       #e3b268;
@@ -110,13 +111,13 @@ html[data-theme="dark"] {
     --info-tint:   #1d3346;
 
     --on-solid:    #ffffff;
-    --focus-ring:  rgba(55, 167, 176, .28);
+    --focus-ring:  rgba(74, 158, 222, .28);
 
     --accent:       #ff7a92;
     --accent-hover: #e56a82;
 
-    --nav-bg: linear-gradient(90deg, #0a161d 0%, #10262e 55%, #153a42 100%);
-    --nav-ink: #a9c8cf;
+    --nav-bg: linear-gradient(90deg, #08121e 0%, #10293f 55%, #163a5c 100%);
+    --nav-ink: #a7c4dc;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .30);
     --shadow:    0 6px 24px rgba(0, 0, 0, .35);
@@ -271,7 +272,7 @@ button { font-family: inherit; }
     flex-direction: column;
     gap: 14px;
     padding: 48px clamp(28px, 5vw, 72px) 24px;
-    color: #dbe7ea;
+    color: #dbe8f5;
     font-size: 1rem;
 }
 #loginFeatures::before {
@@ -305,7 +306,7 @@ button { font-family: inherit; }
     grid-area: powered;
     padding: 16px clamp(28px, 5vw, 72px) 32px;
     font-size: .85rem;
-    color: #8fa9b2;
+    color: #8ea6bd;
 }
 
 #formPanel {
@@ -547,14 +548,14 @@ html[data-theme="dark"] #pendingUsers p { color: var(--amber); }
 .nav-menu button.active,
 .nav-menu button.tabActive,
 .nav-menu button[aria-selected="true"] {
-    color: #123039;
+    color: #0d2340;
     background: rgba(255, 255, 255, .92);
     font-weight: 650;
     box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
 }
 html[data-theme="dark"] .nav-menu button.active,
 html[data-theme="dark"] .nav-menu button.tabActive,
-html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d; background: #e8f4f5; }
+html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e; background: #e6f1fb; }
 
 .nav-user-info { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 12px; }
 
@@ -577,7 +578,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     align-items: center;
     gap: 14px;
     font-size: .9rem;
-    color: #dbe7ea;
+    color: #dbe8f5;
 }
 #userHeader strong { color: #fff; font-weight: 600; }
 #userHeader strong::first-letter { text-transform: uppercase; }
@@ -1376,7 +1377,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     line-height: 1.45;
     text-align: center;
     color: #fff;
-    background: rgba(22, 48, 59, .85);
+    background: rgba(18, 40, 63, .85);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     pointer-events: auto;
@@ -1410,7 +1411,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     display: flex;
     gap: 12px;
     padding: 12px 18px;
-    background: rgba(22, 48, 59, .9);
+    background: rgba(18, 40, 63, .9);
     border-radius: var(--radius);
     box-shadow: var(--shadow-lg);
     pointer-events: auto;
@@ -1775,7 +1776,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
 .obs-media-preview-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .obs-media-preview-list:empty { display: none; }
 .obs-media-preview-item { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 8px; font-size: .8rem; color: var(--ink); background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.obs-media-preview-item.obs-media-pending { border-color: var(--brand); background: rgba(31, 111, 120, .08); }
+.obs-media-preview-item.obs-media-pending { border-color: var(--brand); background: rgba(29, 111, 184, .08); }
 .obs-media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .obs-media-new-badge { padding: 1px 6px; font-size: .68rem; font-weight: 600; color: var(--on-solid); background: var(--brand); border-radius: 999px; }
 .obs-media-remove { margin-left: 2px; padding: 0 4px; font-size: .85rem; line-height: 1; color: var(--danger); background: none; border: 0; cursor: pointer; }
@@ -1857,7 +1858,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
-    background: rgba(26, 26, 46, .85);
+    background: rgba(15, 30, 48, .85);
     border-radius: var(--radius-sm);
     transform: translateX(-50%);
 }
@@ -2025,7 +2026,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     font-size: 12px;
     white-space: nowrap;
     color: #fff;
-    background: rgba(26, 26, 46, .88);
+    background: rgba(15, 30, 48, .88);
     border: 1px solid rgba(255, 255, 255, .35);
     border-radius: 999px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
@@ -2450,7 +2451,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
 .dm-media-tile { overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; transition: box-shadow .15s ease, transform .15s ease; }
 .dm-media-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
 .dm-media-thumb { display: block; width: 100%; height: 110px; object-fit: cover; background: var(--surface-alt); }
-.dm-media-thumb-video { position: relative; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, var(--brand-deep), #223b4a); }
+.dm-media-thumb-video { position: relative; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, var(--brand-deep), #27496b); }
 .dm-media-play { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; font-size: 1rem; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .45); border-radius: 50%; }
 .dm-media-tile:hover .dm-media-play { background: var(--brand); border-color: var(--brand); }
 .dm-media-caption { display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-top: 1px solid var(--border); }
@@ -2645,7 +2646,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     border: 1px solid var(--border);
     border-left: 4px solid var(--brand);
     border-radius: var(--radius-sm);
-    box-shadow: 0 10px 15px -3px rgba(22, 48, 59, .16), 0 4px 6px -4px rgba(22, 48, 59, .1);
+    box-shadow: 0 10px 15px -3px rgba(18, 40, 63, .16), 0 4px 6px -4px rgba(18, 40, 63, .1);
     cursor: pointer;
     animation: atlasToastIn .18s var(--ease);
     transition: opacity .22s ease, transform .22s ease;
@@ -2671,7 +2672,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #0a161d;
     cursor: pointer;
     opacity: .65;
 }
-.atlas-toast-close:hover { opacity: 1; background: rgba(22, 48, 59, .1); }
+.atlas-toast-close:hover { opacity: 1; background: rgba(18, 40, 63, .1); }
 
 .atlas-toast-success { color: var(--success); background: var(--success-tint); border-left-color: var(--success); }
 .atlas-toast-error   { color: var(--danger);  background: var(--danger-tint);  border-left-color: var(--danger); }
