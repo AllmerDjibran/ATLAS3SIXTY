@@ -195,6 +195,17 @@ function getDBConnection() {
             timestamp TEXT
         )");
 
+        // Jejak unggah/hapus file di uploads (panorama & media observation)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS upload_events (
+            id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            action TEXT NOT NULL,
+            category TEXT,
+            path TEXT NOT NULL,
+            bytes INTEGER,
+            username TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )");
+
         // Pengaturan aplikasi (mis. idle timeout)
         $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
             key TEXT NOT NULL PRIMARY KEY,
@@ -221,6 +232,31 @@ function getDBConnection() {
             attempted_at INTEGER NOT NULL
         )");
 
+        // Index untuk kolom yang sering dipakai filter/join. Idempoten agar aman
+        // dijalankan ulang setiap koneksi pada database lama.
+        $indexes = [
+            'idx_nav_links_scene'   => 'CREATE INDEX IF NOT EXISTS idx_nav_links_scene ON nav_links(scene_id)',
+            'idx_nav_links_target'  => 'CREATE INDEX IF NOT EXISTS idx_nav_links_target ON nav_links(target_scene_id)',
+            'idx_tags_scene'        => 'CREATE INDEX IF NOT EXISTS idx_tags_scene ON tags(scene_id)',
+            'idx_obs_scene'         => 'CREATE INDEX IF NOT EXISTS idx_obs_scene ON observations(scene_id)',
+            'idx_obs_status'        => 'CREATE INDEX IF NOT EXISTS idx_obs_status ON observations(status)',
+            'idx_obs_attach'        => 'CREATE INDEX IF NOT EXISTS idx_obs_attach ON observation_attachments(observation_id)',
+            'idx_obs_history'       => 'CREATE INDEX IF NOT EXISTS idx_obs_history ON observation_status_history(observation_id)',
+            'idx_login_ip'          => 'CREATE INDEX IF NOT EXISTS idx_login_ip ON login_attempts(ip, attempted_at)',
+            'idx_login_user'        => 'CREATE INDEX IF NOT EXISTS idx_login_user ON login_attempts(username COLLATE NOCASE, attempted_at)',
+            'idx_proc_runs_user'    => 'CREATE INDEX IF NOT EXISTS idx_proc_runs_user ON procedure_runs(username)',
+            'idx_upload_events_time' => 'CREATE INDEX IF NOT EXISTS idx_upload_events_time ON upload_events(created_at)',
+        ];
+        foreach ($indexes as $sql) {
+            try {
+                $pdo->exec($sql);
+            } catch (PDOException $e) {
+                // Index bisa gagal pada DB lama yang datanya belum konsisten;
+                // jangan gagalkan seluruh koneksi karena itu.
+                error_log('[databaseConnection] Index dilewati: ' . $e->getMessage());
+            }
+        }
+
         // Migrasi: username unik (tanpa membedakan huruf besar/kecil). Index baru
         // bisa dibuat setelah username duplikat yang sudah ada dibereskan admin.
         $hasDuplicate = $pdo->query("SELECT 1 FROM users GROUP BY username COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1")->fetchColumn();
@@ -233,6 +269,7 @@ function getDBConnection() {
     } catch (PDOException $e) {
         error_log('[databaseConnection] ' . $e->getMessage());
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
+            http_response_code(500);
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['status' => 'error', 'message' => 'Koneksi database gagal. Hubungi administrator.']);
             exit;

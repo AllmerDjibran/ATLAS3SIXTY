@@ -32,10 +32,8 @@ function rpCanWrite() {
     return rpApproved() && in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true);
 }
 
-function rpRespond($payload, $code = 200) {
-    http_response_code($code);
-    echo json_encode($payload);
-    exit;
+function rpRespond($payload, $code = null) {
+    httpRespond($payload, $code);
 }
 
 function rpApproved() {
@@ -360,7 +358,7 @@ function rpSendEmail(PDO $pdo) {
         // Gmail menolak password akun — harus App Password (lihat README bagian Email)
         $hint = stripos($smtpError, 'Username and Password not accepted') !== false
             ? ' — Gmail mewajibkan App Password (bukan password akun).' : '';
-        rpRespond(['status' => 'error', 'message' => 'Email gagal dikirim: ' . preg_replace('/\s+/', ' ', $smtpError) . $hint]);
+        rpRespond(['status' => 'error', 'message' => 'Email gagal dikirim: ' . preg_replace('/\s+/', ' ', $smtpError) . $hint], 502);
     }
     rpRespond(['status' => 'success', 'message' => 'Email berhasil dikirim ke ' . count($to) . ' penerima'
         . ($attach ? ' (dengan lampiran ' . $attach['name'] . ')' : '') . '.', 'data' => ['sent' => count($to)]]);
@@ -471,8 +469,11 @@ try {
             rpServeShare($pdo);
         }
 
+        if (!isset($_SESSION['user'])) {
+            rpRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        }
         if (!rpApproved()) {
-            rpRespond(['status' => 'error', 'message' => 'Anda tidak punya akses ke Reports.'], 403);
+            rpRespond(['status' => 'error', 'message' => 'Akun Anda belum disetujui.'], 403);
         }
 
         if (($_GET['action'] ?? '') === 'download') {
@@ -515,6 +516,13 @@ try {
     }
 
     if ($method === 'POST') {
+        if (!isset($_SESSION['user'])) {
+            rpRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        }
+        if (!rpApproved()) {
+            rpRespond(['status' => 'error', 'message' => 'Akun Anda belum disetujui.'], 403);
+        }
+
         // Multipart hanya untuk dokumen (unggah ke Library / PDF lampiran email)
         if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === false) {
             if (($_POST['action'] ?? '') === 'save_report_pdf') {

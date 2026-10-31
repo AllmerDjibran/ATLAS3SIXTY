@@ -9,13 +9,11 @@ header('Content-Type: application/json; charset=utf-8');
 
 try {
     // Daftar scene hanya untuk akun yang sudah disetujui (semua role, termasuk visitor)
-    if (($_SESSION['status'] ?? 'guest') !== 'approved' || !isset($_SESSION['user'])) {
-        http_response_code(403);
-        echo json_encode([
-            'status' => 'error',
-            'message' => 'Akses ditolak. Silakan login dengan akun yang sudah disetujui.'
-        ]);
-        exit;
+    if (!isset($_SESSION['user'])) {
+        jsonError('Silakan login terlebih dahulu.', 401);
+    }
+    if (($_SESSION['status'] ?? 'guest') !== 'approved') {
+        jsonError('Akses ditolak. Akun Anda belum disetujui.', 403);
     }
 
     $stmt =$pdo->query("SELECT * FROM scenes ORDER BY id DESC");

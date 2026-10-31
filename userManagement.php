@@ -7,11 +7,11 @@ const UM_ROLES = ['admin', 'contributor', 'visitor'];
 const UM_STATUSES = ['pending', 'approved', 'rejected'];
 
 // Pastikan hanya admin yang sudah approved yang dapat mengakses file ini
-if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    http_response_code(403);
-    header('Content-Type: application/json');
-    echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Silakan login terlebih dahulu.']);
-    exit;
+if (!isset($_SESSION['user'])) {
+    jsonError('Silakan login terlebih dahulu.', 401);
+}
+if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+    jsonError('Akses ditolak. Hanya admin yang dapat mengelola akun.', 403);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -26,20 +26,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $role     = $_POST['role'] ?? 'visitor';
 
                 if ($username === '' || $password === '') {
-                    throw new Exception('Username dan password wajib diisi.');
+                    throw new Exception('Username dan password wajib diisi.', 422);
                 }
                 if (!in_array($role, UM_ROLES, true)) {
-                    throw new Exception('Role tidak valid.');
+                    throw new Exception('Role tidak valid.', 422);
                 }
                 $passwordError = pv_passwordPolicyError($username, $password);
                 if ($passwordError !== null) {
-                    throw new Exception($passwordError);
+                    throw new Exception($passwordError, 422);
                 }
 
                 $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE");
                 $stmtCheck->execute([$username]);
                 if ($stmtCheck->fetchColumn() > 0) {
-                    throw new Exception('Username sudah digunakan.');
+                    throw new Exception('Username sudah digunakan.', 409);
                 }
 
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
@@ -58,21 +58,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $role     = $_POST['role'] ?? 'visitor';
 
                 if ($id <= 0 || $username === '') {
-                    throw new Exception('Data tidak valid.');
+                    throw new Exception('Data tidak valid.', 422);
                 }
                 if (!in_array($role, UM_ROLES, true) || !in_array($status, UM_STATUSES, true)) {
-                    throw new Exception('Role atau status tidak valid.');
+                    throw new Exception('Role atau status tidak valid.', 422);
                 }
 
                 // Cek apakah username sudah dipakai user lain
                 $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id != ?");
                 $stmtCheck->execute([$username, $id]);
                 if ($stmtCheck->fetchColumn() > 0) {
-                    throw new Exception('Username sudah digunakan oleh akun lain.');
+                    throw new Exception('Username sudah digunakan oleh akun lain.', 409);
                 }
 
                 $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = DATETIME('now') WHERE id = ?");
                 $stmtUpdate->execute([$username, $status, $role, $id]);
+                if ($stmtUpdate->rowCount() === 0) {
+                    throw new Exception('Akun tidak ditemukan.', 404);
+                }
 
                 echo json_encode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]);
                 exit;
@@ -82,17 +85,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newPass  = $_POST['new_password'] ?? '';
 
                 if ($id <= 0 || trim($newPass) === '') {
-                    throw new Exception('ID atau password baru tidak valid.');
+                    throw new Exception('ID atau password baru tidak valid.', 422);
                 }
                 $stmtName = $pdo->prepare("SELECT username FROM users WHERE id = ?");
                 $stmtName->execute([$id]);
                 $targetUsername = $stmtName->fetchColumn();
                 if ($targetUsername === false) {
-                    throw new Exception('Akun tidak ditemukan.');
+                    throw new Exception('Akun tidak ditemukan.', 404);
                 }
                 $passwordError = pv_passwordPolicyError((string) $targetUsername, $newPass);
                 if ($passwordError !== null) {
-                    throw new Exception($passwordError);
+                    throw new Exception($passwordError, 422);
                 }
 
                 $hashedPassword = password_hash($newPass, PASSWORD_DEFAULT);
@@ -106,31 +109,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $id = (int)($_POST['id'] ?? 0);
 
                 if ($id <= 0) {
-                    throw new Exception('ID user tidak valid.');
+                    throw new Exception('ID user tidak valid.', 422);
                 }
 
                 // Jangan biarkan admin menghapus akunnya sendiri yang sedang aktif
                 if ($id == ($_SESSION['user_id'] ?? 0)) {
-                    throw new Exception('Anda tidak dapat menghapus akun Anda sendiri.');
+                    throw new Exception('Anda tidak dapat menghapus akun Anda sendiri.', 409);
                 }
 
                 $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
                 $stmtDelete->execute([$id]);
+                if ($stmtDelete->rowCount() === 0) {
+                    throw new Exception('Akun tidak ditemukan.', 404);
+                }
 
                 echo json_encode(['status' => 'success', 'message' => "Akun berhasil dihapus."]);
                 exit;
 
             default:
-                throw new Exception('Aksi tidak dikenali.');
+                throw new Exception('Aksi tidak dikenali.', 405);
         }
     } catch (PDOException $e) {
         error_log('[userManagement] ' . $e->getMessage());
-        echo json_encode(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
-        exit;
+        jsonError('Terjadi kesalahan pada database.', 500);
     } catch (Exception $e) {
         // Exception biasa = pesan validasi yang memang ditujukan ke user
-        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
-        exit;
+        $code = (int) $e->getCode();
+        jsonError($e->getMessage(), ($code >= 400 && $code <= 599) ? $code : 422);
     }
 } else {
     header('Location: index.php');

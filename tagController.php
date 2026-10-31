@@ -18,10 +18,8 @@ const TAG_SELECT = "SELECT t.*, s.scene_id AS scene_code, s.title AS scene_title
     FROM tags t
     JOIN scenes s ON s.id = t.scene_id";
 
-function tagRespond($payload, $code = 200) {
-    http_response_code($code);
-    echo json_encode($payload);
-    exit;
+function tagRespond($payload, $code = null) {
+    httpRespond($payload, $code);
 }
 
 function tagCanRead() {
@@ -65,6 +63,9 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 try {
     if ($method === 'GET') {
+        if (!isset($_SESSION['user'])) {
+            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        }
         if (!tagCanRead()) {
             tagRespond(['status' => 'error', 'message' => 'Anda tidak punya akses untuk membaca tag.'], 403);
         }
@@ -76,7 +77,7 @@ try {
 
         $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;
         if ($sceneId <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'Scene ID tidak valid.']);
+            tagRespond(['status' => 'error', 'message' => 'Scene ID tidak valid.'], 422);
         }
 
         $stmt = $pdo->prepare(TAG_SELECT . ' WHERE t.scene_id = :scene_id ORDER BY t.id');
@@ -85,6 +86,9 @@ try {
     }
 
     if ($method === 'POST') {
+        if (!isset($_SESSION['user'])) {
+            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        }
         if (!tagCanWrite()) {
             tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat mengubah tag.'], 403);
         }
@@ -94,7 +98,7 @@ try {
             $payload = json_decode(file_get_contents('php://input'), true);
             $updates = $payload['updates'] ?? [];
             if (!is_array($updates) || !count($updates)) {
-                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.']);
+                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.'], 422);
             }
 
             $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
@@ -119,7 +123,7 @@ try {
                         $value = $value === '' ? null : $value;
                         if (in_array($field, ['link', 'datasheet_url'], true) && tagSafeUrl($value) === false) {
                             $pdo->rollBack();
-                            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR]);
+                            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR], 422);
                         }
                     }
                     $sets[] = "$field = :$field";
@@ -156,16 +160,16 @@ try {
         $yaw = isset($_POST['yaw']) && $_POST['yaw'] !== '' ? floatval($_POST['yaw']) : null;
 
         if ($sceneId <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'Scene tidak valid.']);
+            tagRespond(['status' => 'error', 'message' => 'Scene tidak valid.'], 422);
         }
         if ($label === null) {
-            tagRespond(['status' => 'error', 'message' => 'Label tag wajib diisi.']);
+            tagRespond(['status' => 'error', 'message' => 'Label tag wajib diisi.'], 422);
         }
         if ($pitch === null || $yaw === null) {
-            tagRespond(['status' => 'error', 'message' => 'Posisi pitch/yaw belum ditentukan. Atur posisi tag dari viewer terlebih dahulu.']);
+            tagRespond(['status' => 'error', 'message' => 'Posisi pitch/yaw belum ditentukan. Atur posisi tag dari viewer terlebih dahulu.'], 422);
         }
         if (!sceneExists($pdo, $sceneId)) {
-            tagRespond(['status' => 'error', 'message' => 'Scene tidak ditemukan (mungkin sudah dihapus).']);
+            tagRespond(['status' => 'error', 'message' => 'Scene tidak ditemukan (mungkin sudah dihapus).'], 404);
         }
 
         $fields = [
@@ -185,7 +189,7 @@ try {
         ];
 
         if (tagSafeUrl($fields['link']) === false || tagSafeUrl($fields['datasheet_url']) === false) {
-            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR]);
+            tagRespond(['status' => 'error', 'message' => TAG_URL_ERROR], 422);
         }
 
         $now = gmdate('Y-m-d H:i:s');
@@ -204,7 +208,7 @@ try {
                 $check = $pdo->prepare('SELECT scene_id FROM tags WHERE id = ?');
                 $check->execute([$id]);
                 if (!$check->fetch()) {
-                    tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).']);
+                    tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).'], 404);
                 }
             }
             tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui.']);
@@ -221,6 +225,9 @@ try {
     }
 
     if ($method === 'DELETE') {
+        if (!isset($_SESSION['user'])) {
+            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        }
         if (!tagCanWrite()) {
             tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat menghapus tag.'], 403);
         }
@@ -228,21 +235,21 @@ try {
         parse_str(file_get_contents('php://input'), $_DELETE);
         $id = isset($_DELETE['id']) ? intval($_DELETE['id']) : 0;
         if ($id <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.']);
+            tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.'], 422);
         }
 
         $stmt = $pdo->prepare('DELETE FROM tags WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
-            tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).']);
+            tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
         }
         tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus.']);
     }
 
-    tagRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.']);
+    tagRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.'], 405);
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('[tagController] ' . $e->getMessage());
-    tagRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
+    tagRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
 }

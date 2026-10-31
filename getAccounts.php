@@ -7,12 +7,15 @@ ini_set('display_errors', '0');
 require_once __DIR__ . '/sessionBootstrap.php';
 
 // Daftar akun hanya untuk admin yang approved
-if (!isset($_SESSION['user']) || ($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+if (!isset($_SESSION['user'])) {
     if (isset($_GET['ajax'])) {
-        http_response_code(403);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['status' => 'error', 'message' => 'Akses ditolak.']);
-        exit;
+        jsonError('Silakan login terlebih dahulu.', 401);
+    }
+    return; // di-include oleh halaman: jangan render apa pun
+}
+if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+    if (isset($_GET['ajax'])) {
+        jsonError('Akses ditolak.', 403);
     }
     return; // di-include oleh halaman: jangan render apa pun
 }

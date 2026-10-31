@@ -3,3 +3,4 @@
 RedirectMatch 403 "(?i)(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)"
 RedirectMatch 403 "(^|/)\."
 RedirectMatch 403 "(?i)\.(db|sqlite|sqlite3|md|log|bak)$"
+RedirectMatch 403 "(?i)(^|/)uploads/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$"

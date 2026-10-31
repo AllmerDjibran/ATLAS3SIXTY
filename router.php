@@ -25,6 +25,8 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
     if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;
     if (preg_match('#(^|/)\.#', $path)) return true;                        // dotfile / dotfolder
     if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', rtrim($path, '/. '))) return true;
+    // Folder uploads hanya untuk media; jangan pernah mengeksekusi skrip di sana.
+    if (preg_match('#^/?uploads/.*\.(php\d*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$#i', $path)) return true;
 
     // Cek ulang setelah path dinormalisasi filesystem (mis. "database./" di Windows)
     $real = realpath($root . $path);

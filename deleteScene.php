@@ -5,34 +5,34 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/uploadMaintenance.php';
 
 // Menghapus scene juga menghapus file panoramanya, jadi wajib admin/contributor.
+if (!isset($_SESSION['user'])) {
+    jsonError('Silakan login terlebih dahulu.', 401);
+}
 if (($_SESSION['status'] ?? 'guest') !== 'approved'
-    || !isset($_SESSION['user'])
     || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
-    http_response_code(403);
-    echo json_encode([
-        'status' => 'error',
-        'message' => 'Akses ditolak. Hanya admin dan contributor yang dapat menghapus scene.'
-    ]);
-    exit;
+    jsonError('Akses ditolak. Hanya admin dan contributor yang dapat menghapus scene.', 403);
 }
 
 // Hapus file hanya bila path relatifnya benar-benar berada di folder yang diizinkan.
-function deleteSceneFile(string $relativePath, string $allowedDir): void
+function deleteSceneFile(string $relativePath, string $allowedDir): bool
 {
-    if ($relativePath === '') return;
+    if ($relativePath === '') return false;
 
     $base = realpath(__DIR__ . '/' . $allowedDir);
     $real = realpath(__DIR__ . '/' . $relativePath);
     if ($base === false || $real === false || !is_file($real)
         || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
-        return;
+        return false;
     }
 
     if (!@unlink($real)) {
         error_log('[deleteScene] Gagal menghapus file: ' . $real);
+        return false;
     }
+    return true;
 }
 
 try {
@@ -88,9 +88,13 @@ try {
 
         // File baru dihapus setelah database benar-benar tersimpan, sehingga
         // kegagalan DELETE tidak lagi meninggalkan scene tanpa panorama.
-        deleteSceneFile((string) ($scene['panorama'] ?? ''), 'uploads/panos');
+        if (deleteSceneFile((string) ($scene['panorama'] ?? ''), 'uploads/panos')) {
+            uploadLogEvent($pdo, 'delete', (string) $scene['panorama']);
+        }
         foreach ($attachmentPaths as $path) {
-            deleteSceneFile((string) $path, 'uploads/observations');
+            if (deleteSceneFile((string) $path, 'uploads/observations')) {
+                uploadLogEvent($pdo, 'delete', (string) $path);
+            }
         }
 
         echo json_encode([

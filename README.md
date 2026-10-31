@@ -50,7 +50,9 @@ rebuildFromZero/
 ├── index.php                 front controller: pilih halaman lewat ?page=
 ├── auth.php                  login, register, logout, session_check
 ├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
-├── databaseConnection.php    koneksi SQLite + pembuatan skema
+├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespond)
+├── databaseConnection.php    koneksi SQLite + pembuatan skema + index
+├── uploadMaintenance.php     audit/pembersihan file uploads + kuota + log unggahan
 ├── router.php                penjaga path untuk server bawaan PHP
 ├── .htaccess                 padanan router.php untuk Apache
 ├── *Controller.php           endpoint JSON per modul (config, observation, tag, pi,
@@ -58,6 +60,8 @@ rebuildFromZero/
 ├── getAccounts.php           daftar akun (admin only)
 ├── userManagement.php        aksi tulis akun (admin only)
 ├── deleteScene.php           hapus scene + nav link/tag/observation terkait (transaksi)
+├── tools/audit_uploads.php   laporan/hapus file orphan dari CLI
+├── tests/                    unit test JS + tes integrasi API terisolasi
 ├── partials/                 potongan HTML tiap halaman + navbar + head
 ├── js/frontend/              logika browser per modul (utils.js dimuat lebih dulu)
 ├── css/                      style.css (design token) + responsive.css (paling akhir)
@@ -81,6 +85,20 @@ php -S localhost:8000 router.php
 ```
 
 Buka `http://localhost:8000/`.
+
+### Tes otomatis
+
+```bash
+bash tests/run.sh
+```
+
+`tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
+lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
+sedang berjalan tidak disentuh. Cakupannya: autentikasi/CSRF, scene & panorama, tag,
+nav link, observation & media, user management, PI/dashboard/reports/procedures,
+kuota/keamanan unggahan, serta tools audit uploads. `tests/js/utils.test.js` menguji
+fungsi murni frontend. Tes ini tidak membuka browser; checklist UI manual ada di
+`TESTING_REPORT.md`.
 
 ### Akses dari perangkat lain di jaringan lokal
 
@@ -109,6 +127,7 @@ Arahkan `DocumentRoot` ke folder ini dan pastikan `AllowOverride FileInfo` aktif
 | --- | --- |
 | `ATLAS_DB_PATH` | Pindahkan `database.db` ke luar web root, mis. `F:/atlas-data/database.db` |
 | `ATLAS_PI_PASSWORD` | Password PI Historian diambil dari environment, bukan dari tabel `settings` |
+| `ATLAS_UPLOAD_QUOTA_MB` | Batas total penyimpanan `uploads/` dalam MB (default `2048`) |
 
 Skema dan tabel dibuat otomatis saat koneksi pertama, jadi folder kosong pun langsung jalan.
 
@@ -191,6 +210,10 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   `js/frontend/utils.js` membungkus `fetch` sehingga header `X-CSRF-Token` terkirim
   otomatis; form native (login/register) memakai field `csrf` tersembunyi, dan logout
   menuntut `?csrf=` sehingga tidak bisa dipicu situs lain.
+- **Status HTTP konsisten**: `httpResponse.php` menjadi helper JSON terpusat; error
+  memakai 401 (belum login), 403 (peran/status/CSRF), 404 (data hilang), 409
+  (konflik), 422 (validasi), 405 (aksi/metode), 413 (kuota upload), 502 (SMTP/PI),
+  dan 500 (database) — bukan lagi 200 berisi `status:error`.
 - **Cookie sesi**: `HttpOnly`, `SameSite=Lax`, `Secure` otomatis saat HTTPS.
 - **Security header**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`.
@@ -200,8 +223,19 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   (tabel `login_attempts`).
 - **Kebijakan password**: minimal 10 karakter, tidak boleh sama dengan username,
   tidak boleh terlalu seragam; username unik tanpa peduli huruf besar/kecil.
-- **Validasi unggahan**: panorama harus JPEG/PNG asli (diperiksa dengan `getimagesize`)
-  dan maksimal 50 MB; dokumen Reports hanya PDF/CSV/XLSX/TXT/DOCX, `.html` ditolak.
+- **Validasi unggahan**: panorama harus JPEG/PNG asli (diperiksa dengan `getimagesize`
+  dan `finfo`), media observation harus gambar/video dengan tipe konten yang cocok,
+  dan ukuran per file dibatasi (panorama 50 MB, foto 8 MB, video 25 MB). Total
+  penyimpanan dibatasi kuota `ATLAS_UPLOAD_QUOTA_MB` (default 2048 MB) dan file baru
+  ditolak sebelum dipindahkan bila kuota terlampaui.
+- **Jejak & pembersihan uploads**: unggah/hapus panorama dan media dicatat di tabel
+  `upload_events` (aksi, path, ukuran, user, waktu). File orphan yang lebih dari 24 jam
+  dibersihkan otomatis saat ada unggahan berikutnya; `php tools/audit_uploads.php`
+  menampilkan laporan (tambah `--delete` untuk menghapus, `--older-than=24h` untuk
+  membatasi umur). File yang masih dirujuk database tidak pernah dihapus.
+- **Folder uploads tidak dapat mengeksekusi skrip**: `router.php` dan `.htaccess`
+  menolak request ke `uploads/**/*.php`, `.phtml`, `.phar`, `.cgi`, `.pl`, `.py`,
+  `.sh`, `.asp`, atau `.jsp`.
 - **Path aman**: URL datasheet/tag hanya `http(s)` atau path relatif (`atlasSafeUrl()`
   di JS, `tagSafeUrl()` di PHP); penghapusan lampiran observation memakai `realpath`
   supaya tidak bisa keluar dari folder tujuan.
@@ -447,3 +481,19 @@ version 14.3.1
 - dial North Offset di Config kini berfungsi: klik atau drag jarum kompas mengisi `#cfgNorthOffset` (0° = utara, searah jarum jam), dan jarum ikut berputar saat nilai diketik atau dimuat dari scene (sebelumnya hanya ada tooltip tanpa handler)
 - setelah menyimpan scene baru, Config langsung memilih scene yang baru dibuat (`configFormController.php` membalas `id` baris, bukan hanya `scene_id`) sehingga form tidak kembali menampilkan scene yang dipilih sebelumnya
 - orientasi kedatangan nav link (`target_pitch`/`target_yaw`) tidak lagi dipotong ke bilangan bulat: pembuatan, update tunggal, dan bulk update memakai `floatval`, sehingga posisi dari picker tersimpan apa adanya
+
+version 14.3.2
+- upload panorama tidak lagi meninggalkan file orphan saat simpan gagal: validasi `sceneId`/latitude/longitude dijalankan SEBELUM file dipindahkan, dan file baru dihapus kembali bila query database gagal
+- mengganti panorama scene kini menghapus file lama setelah perubahan database berhasil (dengan batas folder `uploads/panos`), sehingga tidak ada lagi panorama tak terpakai yang menumpuk
+- update scene dengan `id` yang sudah tidak ada (mis. tab lama setelah scene dihapus) dibalas HTTP 404 "Scene tidak ditemukan." dan file upload tidak disimpan, bukan lagi "success" palsu
+- status error `configFormController.php` mengikuti kode exception (404 untuk data hilang, 400 untuk validasi) tanpa mengubah kontrak JSON sukses
+- terverifikasi dengan 21 pemeriksaan pada DB salinan: validasi gagal/ID hilang tidak menambah file, penggantian panorama menghapus file lama, update tanpa file mempertahankan panorama, dan hapus scene membersihkan file terkait
+
+version 14.4.0
+- **kontrak status HTTP diseragamkan** lewat `httpResponse.php` (`httpRespond`/`jsonOk`/`jsonError`): seluruh controller kini membalas 401/403/404/409/422/405/413/502/500 sesuai penyebab, dan tidak ada lagi error yang dikirim sebagai HTTP 200. `sessionBootstrap.php` tetap menolak CSRF dengan 403; payload JSON sukses tidak berubah sehingga frontend lama tetap kompatibel
+- **audit dan pembersihan uploads**: helper baru `uploadMaintenance.php` membandingkan isi `uploads/panos` + `uploads/observations` dengan referensi `scenes.panorama` dan `observation_attachments.file_path`; file orphan yang lebih dari 24 jam dibersihkan otomatis saat unggahan berikutnya. CLI `tools/audit_uploads.php` menyediakan mode laporan (default), `--delete`, dan `--older-than=24h`, serta menolak menghapus file di luar folder uploads
+- **index database untuk query panas**: `databaseConnection.php` membuat 11 index idempoten (`CREATE INDEX IF NOT EXISTS`) untuk nav link, tag, observation + attachment/history, login attempt, procedure run, dan upload event. Diukur dengan `EXPLAIN QUERY PLAN`: query daftar observation/tag/nav link/login attempt berubah dari `SCAN` menjadi `SEARCH ... USING INDEX`; index dibuat setelah tabel sehingga database lama ikut termigrasi otomatis
+- **suite pengujian masuk repo**: `tests/run.sh` menjalankan 17 unit test JS (escape HTML, CSV/URL safety, tanggal UTC, dirty-form, wrapper CSRF) dan 125 pemeriksaan integrasi API. Tes API menyalin aplikasi + database + uploads ke folder sementara, memakai port khusus, dan menghapus semuanya saat selesai — database dan file asli tidak tersentuh
+- **penguatan keamanan unggahan**: kuota total `uploads/` lewat `ATLAS_UPLOAD_QUOTA_MB` (default 2048 MB) ditolak dengan HTTP 413 sebelum file dipindahkan; tipe konten gambar diverifikasi dengan `finfo` di samping `getimagesize`; setiap unggah/hapus panorama dan media dicatat ke tabel `upload_events`; `router.php` dan `.htaccess` memblokir eksekusi skrip di dalam `uploads/`
+- **bug ditemukan oleh suite**: menyimpan skenario Procedures dengan daftar langkah kosong memicu pelanggaran `NOT NULL` dan HTTP 500; kolom `steps` kini selalu menyimpan JSON `[]` minimal
+- verifikasi akhir: `bash tests/run.sh` lulus 17/17 unit JS dan 125/125 API; `php -l` bersih untuk seluruh file yang berubah; jumlah file di `uploads/panos` (13) dan `uploads/observations` (1) tidak berubah selama pengujian

@@ -15,10 +15,8 @@ header('Content-Type: application/json; charset=utf-8');
 
 const PI_PASS_PLACEHOLDER = '••••••••';
 
-function piRespond($payload, $code = 200) {
-    http_response_code($code);
-    echo json_encode($payload);
-    exit;
+function piRespond($payload, $code = null) {
+    httpRespond($payload, $code);
 }
 
 function piApproved() {
@@ -202,8 +200,11 @@ $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? ($_POST['action'] ?? '');
 
+if (!isset($_SESSION['user'])) {
+    piRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+}
 if (!piApproved()) {
-    piRespond(['status' => 'error', 'message' => 'Akses ditolak. Login terlebih dahulu.'], 403);
+    piRespond(['status' => 'error', 'message' => 'Akses ditolak. Akun Anda belum disetujui.'], 403);
 }
 
 try {
@@ -230,7 +231,7 @@ try {
 
         $baseUrl = trim($_POST['base_url'] ?? '');
         if ($baseUrl !== '' && !filter_var($baseUrl, FILTER_VALIDATE_URL)) {
-            piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus URL lengkap, mis. https://server/piwebapi).']);
+            piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus URL lengkap, mis. https://server/piwebapi).'], 422);
         }
 
         $poll = intval($_POST['poll_interval'] ?? 60);
@@ -256,7 +257,7 @@ try {
         $config = piConfig($pdo);
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . '/system/versions', $config);
         if (!$ok) {
-            piRespond(['status' => 'error', 'message' => $data]);
+            piRespond(['status' => 'error', 'message' => is_string($data) ? $data : 'Gagal menghubungi PI Web API.'], 502);
         }
         piRespond([
             'status' => 'success',
@@ -277,7 +278,7 @@ try {
             piRespond(['status' => 'success', 'data' => []]);
         }
         if (count($paths) > 100) {
-            piRespond(['status' => 'error', 'message' => 'Maksimal 100 tag per permintaan batch.']);
+            piRespond(['status' => 'error', 'message' => 'Maksimal 100 tag per permintaan batch.'], 422);
         }
 
         $config = piConfig($pdo);
@@ -332,11 +333,11 @@ try {
         piRespond(['status' => 'success', 'data' => $results]);
     }
 
-    piRespond(['status' => 'error', 'message' => 'Aksi PI tidak dikenal.']);
+    piRespond(['status' => 'error', 'message' => 'Aksi PI tidak dikenal.'], 405);
 
 } catch (PDOException $e) {
     error_log('[piController] ' . $e->getMessage());
-    piRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
+    piRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
 } catch (RuntimeException $e) {
-    piRespond(['status' => 'error', 'message' => $e->getMessage()]);
+    piRespond(['status' => 'error', 'message' => $e->getMessage()], 502);
 }

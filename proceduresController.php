@@ -13,10 +13,8 @@ require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function psRespond($payload, $code = 200) {
-    http_response_code($code);
-    echo json_encode($payload);
-    exit;
+function psRespond($payload, $code = null) {
+    httpRespond($payload, $code);
 }
 
 function psCanUse() {
@@ -72,6 +70,9 @@ $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
 
 try {
+    if (!isset($_SESSION['user'])) {
+        psRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+    }
     if (!psCanUse()) {
         psRespond(['status' => 'error', 'message' => 'Anda tidak punya akses ke modul procedures.'], 403);
     }
@@ -114,13 +115,13 @@ try {
             psRespond(['status' => 'success', 'data' => $out]);
         }
 
-        psRespond(['status' => 'error', 'message' => 'Parameter what tidak dikenal.']);
+        psRespond(['status' => 'error', 'message' => 'Parameter what tidak dikenal.'], 422);
     }
 
     if ($method === 'POST') {
         $payload = json_decode(file_get_contents('php://input'), true);
         if (!is_array($payload)) {
-            psRespond(['status' => 'error', 'message' => 'Body JSON tidak valid.']);
+            psRespond(['status' => 'error', 'message' => 'Body JSON tidak valid.'], 422);
         }
         $action = $payload['action'] ?? '';
 
@@ -130,12 +131,12 @@ try {
             }
             $sc = $payload['scenario'] ?? null;
             if (!is_array($sc)) {
-                psRespond(['status' => 'error', 'message' => 'Data skenario tidak dikirim.']);
+                psRespond(['status' => 'error', 'message' => 'Data skenario tidak dikirim.'], 422);
             }
             $id = trim((string) ($sc['id'] ?? ''));
             $title = trim((string) ($sc['title'] ?? ''));
             if ($id === '' || $title === '') {
-                psRespond(['status' => 'error', 'message' => 'ID dan judul skenario wajib diisi.']);
+                psRespond(['status' => 'error', 'message' => 'ID dan judul skenario wajib diisi.'], 422);
             }
             $description = trim((string) ($sc['description'] ?? ''));
             $steps = $sc['steps'] ?? [];
@@ -154,7 +155,7 @@ try {
                 ':id' => $id,
                 ':title' => $title,
                 ':description' => $description === '' ? null : $description,
-                ':steps' => psEncodeJson($steps),
+                ':steps' => psEncodeJson($steps) ?? '[]',
                 ':grading' => psEncodeJson($sc['grading'] ?? null),
                 ':timing' => psEncodeJson($sc['timing'] ?? null),
                 ':enrolled' => psEncodeJson(is_array($sc['enrolled'] ?? null) ? $sc['enrolled'] : []),
@@ -166,12 +167,12 @@ try {
         if ($action === 'save_run') {
             $run = $payload['run'] ?? null;
             if (!is_array($run)) {
-                psRespond(['status' => 'error', 'message' => 'Data run tidak dikirim.']);
+                psRespond(['status' => 'error', 'message' => 'Data run tidak dikirim.'], 422);
             }
             $id = trim((string) ($run['id'] ?? ''));
             $scenarioId = trim((string) ($run['scenarioId'] ?? ''));
             if ($id === '' || $scenarioId === '') {
-                psRespond(['status' => 'error', 'message' => 'ID run dan skenario wajib diisi.']);
+                psRespond(['status' => 'error', 'message' => 'ID run dan skenario wajib diisi.'], 422);
             }
             $stepResults = psEncodeJson(is_array($run['stepResults'] ?? null) ? $run['stepResults'] : []);
             $endTime = ($run['endTime'] ?? '') === '' ? null : (string) $run['endTime'];
@@ -216,24 +217,24 @@ try {
             }
             $id = trim((string) ($payload['id'] ?? ''));
             if ($id === '') {
-                psRespond(['status' => 'error', 'message' => 'ID tidak valid.']);
+                psRespond(['status' => 'error', 'message' => 'ID tidak valid.'], 422);
             }
             $table = $action === 'delete_scenario' ? 'procedures' : 'procedure_runs';
             $stmt = $pdo->prepare("DELETE FROM $table WHERE id = ?");
             $stmt->execute([$id]);
             if ($stmt->rowCount() === 0) {
-                psRespond(['status' => 'error', 'message' => 'Data tidak ditemukan (mungkin sudah dihapus).']);
+                psRespond(['status' => 'error', 'message' => 'Data tidak ditemukan (mungkin sudah dihapus).'], 404);
             }
             psRespond(['status' => 'success', 'message' => ($action === 'delete_scenario' ? 'Skenario' : 'Hasil simulasi') . ' berhasil dihapus.']);
         }
 
-        psRespond(['status' => 'error', 'message' => 'Action tidak dikenal.']);
+        psRespond(['status' => 'error', 'message' => 'Action tidak dikenal.'], 405);
     }
 
-    psRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.']);
+    psRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.'], 405);
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('[proceduresController] ' . $e->getMessage());
-    psRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.']);
+    psRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
 }

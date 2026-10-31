@@ -1,0 +1,189 @@
+<?php
+// Audit dan pembersihan file uploads yang tidak lagi direferensikan database.
+// Hanya menyentuh uploads/panos dan uploads/observations.
+
+require_once __DIR__ . '/databaseConnection.php';
+
+function uploadNormalizePath(string $path): string
+{
+    $path = str_replace('\\', '/', trim($path));
+    while (strpos($path, '//') !== false) {
+        $path = str_replace('//', '/', $path);
+    }
+    return ltrim($path, '/');
+}
+
+function uploadRootDirs(): array
+{
+    return [
+        'panos'        => __DIR__ . '/uploads/panos',
+        'observations' => __DIR__ . '/uploads/observations',
+    ];
+}
+
+function uploadCategoryForPath(string $path): ?string
+{
+    $path = uploadNormalizePath($path);
+    if (strpos($path, 'uploads/panos/') === 0) {
+        return 'panorama';
+    }
+    if (strpos($path, 'uploads/observations/') === 0) {
+        return 'observation_media';
+    }
+    return null;
+}
+
+/**
+ * Catat unggah/hapus file ke tabel upload_events. Kegagalan pencatatan tidak
+ * boleh menggagalkan operasi utama.
+ */
+function uploadLogEvent(PDO $pdo, string $action, string $path, ?int $bytes = null, ?string $username = null): void
+{
+    try {
+        $stmt = $pdo->prepare('INSERT INTO upload_events (action, category, path, bytes, username)
+            VALUES (:action, :category, :path, :bytes, :username)');
+        $stmt->execute([
+            ':action'   => $action,
+            ':category' => uploadCategoryForPath($path),
+            ':path'     => uploadNormalizePath($path),
+            ':bytes'    => $bytes,
+            ':username' => $username ?? ($_SESSION['user'] ?? null),
+        ]);
+    } catch (Throwable $e) {
+        error_log('[uploadMaintenance] Gagal mencatat upload event: ' . $e->getMessage());
+    }
+}
+
+/** Verifikasi tipe MIME sebenarnya. True bila fileinfo tidak tersedia (validasi lain tetap berlaku). */
+function uploadVerifyMime(string $tmpPath, array $allowedMimes): bool
+{
+    if (!function_exists('finfo_open')) {
+        return true;
+    }
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    if ($finfo === false) {
+        return true;
+    }
+    $mime = finfo_file($finfo, $tmpPath);
+    finfo_close($finfo);
+    return in_array(strtolower((string) $mime), $allowedMimes, true);
+}
+
+function uploadReferencedPaths(PDO $pdo): array
+{
+    $refs = [];
+
+    $stmt = $pdo->query("SELECT panorama FROM scenes WHERE panorama IS NOT NULL AND panorama <> ''");
+    foreach ($stmt as $row) {
+        $refs[uploadNormalizePath((string) $row['panorama'])] = true;
+    }
+
+    $stmt = $pdo->query("SELECT file_path FROM observation_attachments WHERE file_path IS NOT NULL AND file_path <> ''");
+    foreach ($stmt as $row) {
+        $refs[uploadNormalizePath((string) $row['file_path'])] = true;
+    }
+
+    return $refs;
+}
+
+/**
+ * Daftar file di disk yang tidak direferensikan scenes.panorama maupun
+ * observation_attachments.file_path.
+ */
+function uploadOrphanFiles(PDO $pdo, int $olderThanSeconds = 0, ?int $now = null): array
+{
+    $now = $now ?? time();
+    $refs = uploadReferencedPaths($pdo);
+    $orphans = [];
+
+    foreach (uploadRootDirs() as $category => $dir) {
+        if (!is_dir($dir)) {
+            continue;
+        }
+
+        foreach (new DirectoryIterator($dir) as $file) {
+            if (!$file->isFile() || $file->isDot()) {
+                continue;
+            }
+
+            $relative = 'uploads/' . $category . '/' . $file->getFilename();
+            if (isset($refs[$relative])) {
+                continue;
+            }
+
+            $mtime = $file->getMTime();
+            if ($olderThanSeconds > 0 && ($now - $mtime) < $olderThanSeconds) {
+                continue;
+            }
+
+            $orphans[] = [
+                'path'     => $relative,
+                'absolute' => $file->getPathname(),
+                'size'     => $file->getSize(),
+                'mtime'    => $mtime,
+                'category' => $category,
+            ];
+        }
+    }
+
+    usort($orphans, fn($a, $b) => strcmp($a['path'], $b['path']));
+    return $orphans;
+}
+
+function uploadDeleteOrphanFiles(PDO $pdo, int $olderThanSeconds = 0): array
+{
+    $deleted = [];
+
+    foreach (uploadOrphanFiles($pdo, $olderThanSeconds) as $orphan) {
+        $base = realpath(dirname($orphan['absolute']));
+        $real = realpath($orphan['absolute']);
+        if ($base === false || $real === false
+            || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+            continue;
+        }
+
+        if (@unlink($real)) {
+            uploadLogEvent($pdo, 'delete', $orphan['path'], $orphan['size']);
+            $deleted[] = $orphan;
+        } else {
+            error_log('[uploadMaintenance] Gagal menghapus file orphan: ' . $orphan['path']);
+        }
+    }
+
+    return $deleted;
+}
+
+function uploadStorageBytes(): int
+{
+    $total = 0;
+
+    foreach (uploadRootDirs() as $dir) {
+        if (!is_dir($dir)) {
+            continue;
+        }
+        foreach (new DirectoryIterator($dir) as $file) {
+            if ($file->isFile() && !$file->isDot()) {
+                $total += $file->getSize();
+            }
+        }
+    }
+
+    return $total;
+}
+
+function uploadQuotaBytes(): int
+{
+    $mb = (int) (getenv('ATLAS_UPLOAD_QUOTA_MB') ?: 2048);
+    if ($mb <= 0) {
+        $mb = 2048;
+    }
+    return $mb * 1024 * 1024;
+}
+
+function uploadQuotaExceeded(int $incomingBytes): bool
+{
+    if ($incomingBytes <= 0) {
+        return false;
+    }
+    return uploadStorageBytes() + $incomingBytes > uploadQuotaBytes();
+}

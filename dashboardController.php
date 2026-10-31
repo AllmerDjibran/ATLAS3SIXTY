@@ -12,14 +12,15 @@ require_once __DIR__ . '/sessionBootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-function dashRespond($payload, $code = 200) {
-    http_response_code($code);
-    echo json_encode($payload);
-    exit;
+function dashRespond($payload, $code = null) {
+    httpRespond($payload, $code);
 }
 
-if (!isset($_SESSION['user']) || ($_SESSION['status'] ?? 'guest') !== 'approved') {
-    dashRespond(['status' => 'error', 'message' => 'Unauthorized.'], 403);
+if (!isset($_SESSION['user'])) {
+    dashRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+}
+if (($_SESSION['status'] ?? 'guest') !== 'approved') {
+    dashRespond(['status' => 'error', 'message' => 'Akun Anda belum disetujui.'], 403);
 }
 
 $isAdmin = ($_SESSION['role'] ?? '') === 'admin';
