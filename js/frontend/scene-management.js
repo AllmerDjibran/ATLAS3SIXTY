@@ -82,7 +82,9 @@ async function submitPanoForm() {
         atlasToast.respond(result, 'Scene tersimpan.');
 
         if (result.status === "success") {
-            loadScenes(editingId);
+            // Scene baru: pilih baris yang baru dibuat, jangan kembali ke scene sebelumnya.
+            const savedId = result.id || editingId;
+            loadScenes(savedId);
 
             if (typeof fetchScenesFromDB === 'function') {
                 fetchScenesFromDB(false);
@@ -94,9 +96,9 @@ async function submitPanoForm() {
                 }
                 // Jika viewer sedang menampilkan scene yang barusan disimpan,
                 // muat ulang agar perubahan (panorama/orientasi) langsung terlihat
-                if (editingId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) === String(editingId)) {
+                if (savedId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) === String(savedId)) {
                     const refreshed = (typeof scenesData !== 'undefined' && scenesData.length ? scenesData : allScenes)
-                        .find(s => String(s.id) === String(editingId));
+                        .find(s => String(s.id) === String(savedId));
                     if (refreshed && typeof loadPannellumViewer === 'function') {
                         loadPannellumViewer(
                             refreshed.panorama,
@@ -118,11 +120,82 @@ async function submitPanoForm() {
     }
 }
 
+// ==========================================
+// DIAL NORTH OFFSET
+// Klik atau drag jarum kompas untuk mengisi #cfgNorthOffset.
+// ==========================================
+
+function northOffsetDialAngle(value) {
+    const angle = parseFloat(value);
+    return isFinite(angle) ? ((angle % 360) + 360) % 360 : 0;
+}
+
+function updateNorthOffsetDial(value) {
+    const needle = document.getElementById('northDialNeedle');
+    if (!needle) return;
+
+    const input = document.getElementById('cfgNorthOffset');
+    const raw = value === undefined ? (input ? input.value : '') : value;
+    needle.setAttribute('transform', `rotate(${northOffsetDialAngle(raw).toFixed(2)},40,40)`);
+}
+
+function setNorthOffsetFromDialPointer(e) {
+    const dial = document.getElementById('northOffsetDial');
+    const input = document.getElementById('cfgNorthOffset');
+    if (!dial || !input) return;
+
+    const rect = dial.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    if (dx === 0 && dy === 0) return;
+
+    // 0° = utara (atas), bertambah searah jarum jam.
+    const angle = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const rounded = Math.round(angle) % 360;
+    input.value = rounded;
+    updateNorthOffsetDial(rounded);
+}
+
+function initNorthOffsetDial() {
+    const dial = document.getElementById('northOffsetDial');
+    const input = document.getElementById('cfgNorthOffset');
+    if (!dial || dial.dataset.dialReady === '1') return;
+    dial.dataset.dialReady = '1';
+
+    let dragging = false;
+    dial.style.touchAction = 'none';
+    dial.style.cursor = 'pointer';
+
+    dial.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        setNorthOffsetFromDialPointer(e);
+        if (dial.setPointerCapture) {
+            try { dial.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+        }
+    });
+    dial.addEventListener('pointermove', (e) => {
+        if (dragging) setNorthOffsetFromDialPointer(e);
+    });
+    const endDrag = (e) => {
+        dragging = false;
+        if (dial.hasPointerCapture && dial.hasPointerCapture(e.pointerId)) {
+            dial.releasePointerCapture(e.pointerId);
+        }
+    };
+    dial.addEventListener('pointerup', endDrag);
+    dial.addEventListener('pointercancel', endDrag);
+
+    if (input) input.addEventListener('input', () => updateNorthOffsetDial(input.value));
+    updateNorthOffsetDial();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     // Inisialisasi variabel elemen di dalam DOMContentLoaded agar elemen pasti sudah ada
     navLinksSection = document.getElementById('navLinksSection');
     formEditId = document.getElementById('formEditId');
 
+    initNorthOffsetDial();
     loadScenes();
 
     const searchSceneInput = document.getElementById("searchScene");
@@ -328,6 +401,7 @@ function populateForm(scene) {
 
     const northOffsetInput = document.getElementById('cfgNorthOffset');
     if (northOffsetInput) northOffsetInput.value = scene.north_offset || '';
+    updateNorthOffsetDial(scene.north_offset || 0);
 
     const btnDelete = document.getElementById('btnDeleteScene');
     if (btnDelete) btnDelete.classList.remove('hidden');
@@ -395,6 +469,7 @@ function setupNewSceneMode() {
 
     if (formEditId) formEditId.value = ''; 
     if (navLinksSection) navLinksSection.classList.add('hidden'); // Sembunyikan panel Nav Link
+    updateNorthOffsetDial(0);
 
     // Mode scene baru: pastikan form nav link tertutup dan state-nya direset
     lastEditedSceneId = null;

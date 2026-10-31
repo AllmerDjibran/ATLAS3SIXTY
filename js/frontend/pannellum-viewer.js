@@ -89,6 +89,10 @@ function populateSceneDropdown(scenes) {
 
 // Fungsi pemuat Pannellum Viewer
 function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov = 100, northOffset = 0, sceneId = null) {
+    // Catat scene yang diminta SEGERA (bukan menunggu event 'load'), agar pemilihan
+    // scene yang cepat tidak memakai nilai scene sebelumnya. null = preview file lokal.
+    if (typeof viewerSceneId !== 'undefined') viewerSceneId = sceneId || null;
+
     if (viewer) {
         // Bersihkan hotspot nav link milik scene sebelumnya sebelum viewer di-destroy
         if (typeof clearViewerHotspots === 'function') {
@@ -96,7 +100,7 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         }
         viewer.destroy();
     }
-    viewer = pannellum.viewer('panorama', {
+    const currentViewer = pannellum.viewer('panorama', {
         "type": "equirectangular",
         "panorama": imagePath,
         "autoLoad": true,
@@ -111,8 +115,12 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
         // Teks hotspot/judul dari data di-escape (cegah XSS lewat innerHTML Pannellum)
         "escapeHTML": true
     });
+    viewer = currentViewer;
 
-    viewer.on('load', () => {
+    currentViewer.on('load', () => {
+        // Instance lama yang sudah di-destroy masih bisa menyelesaikan load-nya
+        // belakangan; abaikan agar hotspot scene lama tidak menimpa scene yang tampil.
+        if (viewer !== currentViewer) return;
         if (typeof loadViewerHotspots === 'function' && sceneId) {
             loadViewerHotspots(sceneId);
         }
@@ -200,6 +208,82 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// State picker orientasi: preview panorama dari file yang sedang dipilih di form
+let orientationPickerPreview = null; // { scene, yaw, pitch } viewer sebelum preview
+let orientationPickerBlobUrl = null; // object URL file panorama yang sedang dipreview
+
+function setSceneSelectorHidden(hidden) {
+    const panel = document.getElementById('sceneSelectorPanel');
+    if (panel) panel.classList.toggle('hidden', hidden);
+}
+
+// True bila user memilih file panorama BARU di form (bukan file "gaung" scene tersimpan).
+function hasNewPanoramaFile() {
+    const upload = document.getElementById('panoramaUpload');
+    const file = upload && upload.files && upload.files[0];
+    if (!file) return false;
+    return !(typeof window.panoramaIsEchoed === 'function' && window.panoramaIsEchoed());
+}
+
+// Tampilkan file panorama dari form di viewer. Dipakai scene baru maupun scene lama
+// yang gambarnya baru diganti tetapi belum disimpan — yang tampil harus gambar baru,
+// bukan panorama tersimpan di database.
+function previewSelectedPanorama() {
+    const upload = document.getElementById('panoramaUpload');
+    const file = upload && upload.files && upload.files[0];
+    if (!file) {
+        atlasToast.warning('Pilih file panorama terlebih dahulu, atau simpan scene ini lalu tekan "Atur dari Viewer".');
+        return false;
+    }
+
+    // Ingat scene yang tampil sekarang agar bisa dipulihkan setelah picker ditutup
+    orientationPickerPreview = null;
+    if (typeof viewerSceneId !== 'undefined' && viewerSceneId && typeof findSceneById === 'function') {
+        const prevScene = findSceneById(viewerSceneId);
+        if (prevScene) {
+            orientationPickerPreview = {
+                scene: prevScene,
+                yaw: viewer ? viewer.getYaw() : prevScene.default_yaw,
+                pitch: viewer ? viewer.getPitch() : prevScene.default_pitch
+            };
+        }
+    }
+
+    if (orientationPickerBlobUrl) URL.revokeObjectURL(orientationPickerBlobUrl);
+    orientationPickerBlobUrl = URL.createObjectURL(file);
+
+    // Preview file lokal tanpa ID scene (loadPannellumViewer mengosongkan viewerSceneId)
+    loadPannellumViewer(
+        orientationPickerBlobUrl,
+        document.getElementById('default_yaw_input')?.value || 0,
+        document.getElementById('default_pitch_input')?.value || 0,
+        document.getElementById('hfovInput')?.value || 100,
+        document.getElementById('cfgNorthOffset')?.value || 0,
+        null
+    );
+    return true;
+}
+
+// Tutup mode picker: tampilkan lagi pemilih scene; jika viewer sedang mempreview
+// file lokal, pulihkan scene sebelumnya dan lepaskan object URL.
+function closeOrientationPicker() {
+    const overlay = document.getElementById('orientationPickerOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    setSceneSelectorHidden(false);
+
+    const prev = orientationPickerPreview;
+    orientationPickerPreview = null;
+    if (prev && prev.scene && typeof showSceneInViewer === 'function') {
+        showSceneInViewer(prev.scene, prev.yaw, prev.pitch);
+        if (orientationPickerBlobUrl) {
+            URL.revokeObjectURL(orientationPickerBlobUrl);
+            orientationPickerBlobUrl = null;
+        }
+    }
+    // Database kosong (tidak ada scene sebelumnya): biarkan preview tetap tampil,
+    // object URL tidak dilepas agar gambarnya tidak hilang.
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const btnPick = document.getElementById('btnPickOrientation');
     const overlay = document.getElementById('orientationPickerOverlay');
@@ -219,38 +303,54 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (typeof viewer === 'undefined' || !viewer) {
-                atlasToast.warning('Viewer belum aktif atau panorama belum dimuat. Buka tab Viewer terlebih dahulu setidaknya sekali.');
-                return;
-            }
-
             // Pindahkan otomatis ke tab Viewer saat mode picker dibuka
             const tabViewer = document.getElementById('tabViewer');
             if (tabViewer) {
                 tabViewer.click();
             }
 
-            // Viewer bisa saja sedang menampilkan scene lain (pemilihan Viewer & Config independen).
-            // Pastikan scene yang sedang diedit yang tampil, agar yaw/pitch tidak salah scene.
-            const editedId = document.getElementById('formEditId')?.value;
-            if (editedId && typeof viewerSceneId !== 'undefined' && String(viewerSceneId) !== String(editedId)) {
-                const editedScene = (typeof findSceneById === 'function') ? findSceneById(editedId) : null;
-                if (editedScene) {
-                    if (typeof showSceneInViewer === 'function') {
-                        showSceneInViewer(editedScene, editedScene.default_yaw, editedScene.default_pitch);
-                    } else {
-                        loadPannellumViewer(
-                            editedScene.panorama,
-                            editedScene.default_yaw,
-                            editedScene.default_pitch,
-                            editedScene.h_fov || 100,
-                            editedScene.north_offset || 0,
-                            editedScene.id
-                        );
+            // Prioritas utama: file panorama yang BARU dipilih di form. Baik pada scene
+            // baru maupun scene lama yang gambarnya diganti (belum disimpan), viewer harus
+            // menampilkan file itu — bukan panorama lama yang masih tersimpan di database.
+            const editedId = document.getElementById('formEditId')?.value || '';
+            if (hasNewPanoramaFile()) {
+                previewSelectedPanorama();
+            } else if (editedId) {
+                // Viewer bisa saja sedang menampilkan scene lain (pemilihan Viewer & Config
+                // independen). Pastikan yang tampil adalah scene yang sedang diedit, agar
+                // yaw/pitch tidak salah scene.
+                if (typeof viewerSceneId !== 'undefined' && String(viewerSceneId) !== String(editedId)) {
+                    const editedScene = (typeof findSceneById === 'function') ? findSceneById(editedId) : null;
+                    if (editedScene) {
+                        if (typeof showSceneInViewer === 'function') {
+                            showSceneInViewer(editedScene, editedScene.default_yaw, editedScene.default_pitch);
+                        } else {
+                            loadPannellumViewer(
+                                editedScene.panorama,
+                                editedScene.default_yaw,
+                                editedScene.default_pitch,
+                                editedScene.h_fov || 100,
+                                editedScene.north_offset || 0,
+                                editedScene.id
+                            );
+                        }
                     }
                 }
+            } else if (!previewSelectedPanorama()) {
+                // Scene baru tanpa file: jangan tampilkan scene lain sebagai pengganti
+                const tabConfig = document.getElementById('tabConfig');
+                if (tabConfig) tabConfig.click();
+                return;
             }
 
+            if (typeof viewer === 'undefined' || !viewer) {
+                atlasToast.warning('Panorama belum bisa dimuat di viewer.');
+                return;
+            }
+
+            // Pemilih scene disembunyikan selama penentuan yaw/pitch agar tidak ada
+            // perpindahan scene yang membuat nilai yang diambil berasal dari panorama lain.
+            setSceneSelectorHidden(true);
             overlay.classList.remove('hidden');
 
             setTimeout(() => {
@@ -263,7 +363,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (btnCancel) {
         btnCancel.addEventListener('click', () => {
-            if (overlay) overlay.classList.add('hidden');
+            closeOrientationPicker();
+
+            // Cancel juga kembali ke tab Config (sebelumnya user tertahan di Viewer)
+            const tabConfig = document.getElementById('tabConfig');
+            if (tabConfig) tabConfig.click();
         });
     }
 
@@ -288,8 +392,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             }
 
-            // Sembunyikan overlay
-            if (overlay) overlay.classList.add('hidden');
+            // Sembunyikan overlay + kembalikan pemilih scene
+            closeOrientationPicker();
 
             // 2. Kembali ke halaman/tab Config secara otomatis
             // (Sesuaikan ID tombol/tab config di aplikasi Anda, misal: 'tabConfig' atau 'btnConfig')

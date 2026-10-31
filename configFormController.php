@@ -171,7 +171,8 @@ try {
         echo json_encode([
             'status' => 'success',
             'message' => $message,
-            'scene_id' => $sceneId
+            'scene_id' => $sceneId,
+            'id' => !empty($editId) ? (int) $editId : (int) $pdo->lastInsertId()
         ]);
         exit;
     }

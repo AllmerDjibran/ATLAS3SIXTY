@@ -18,46 +18,80 @@ if (($_SESSION['status'] ?? 'guest') !== 'approved'
     exit;
 }
 
+// Hapus file hanya bila path relatifnya benar-benar berada di folder yang diizinkan.
+function deleteSceneFile(string $relativePath, string $allowedDir): void
+{
+    if ($relativePath === '') return;
+
+    $base = realpath(__DIR__ . '/' . $allowedDir);
+    $real = realpath(__DIR__ . '/' . $relativePath);
+    if ($base === false || $real === false || !is_file($real)
+        || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
+        return;
+    }
+
+    if (!@unlink($real)) {
+        error_log('[deleteScene] Gagal menghapus file: ' . $real);
+    }
+}
+
 try {
     require_once __DIR__ . '/databaseConnection.php';
     $pdo = getDBConnection();
-    
-    if (function_exists('getDBConnection')) {
-        $pdo = getDBConnection();
-    }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $id = $_POST['id'] ?? null;
+        $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
 
-        if (empty($id)) {
+        if (!$id || $id <= 0) {
             throw new Exception("ID Scene tidak valid.");
         }
 
-        // Ambil path file panorama untuk dihapus dari server
+        // Ambil path file sebelum baris database dihapus.
         $stmtSelect = $pdo->prepare("SELECT panorama FROM scenes WHERE id = ?");
         $stmtSelect->execute([$id]);
         $scene = $stmtSelect->fetch(PDO::FETCH_ASSOC);
 
-        if ($scene && !empty($scene['panorama'])) {
-            $filePath = __DIR__ . '/' . $scene['panorama'];
-            if (file_exists($filePath)) {
-                @unlink($filePath); // Hapus file fisik jika ada
-            }
+        if (!$scene) {
+            http_response_code(404);
+            throw new Exception("Scene tidak ditemukan.");
         }
 
-        // Hapus data dari database
-        $stmtDelete = $pdo->prepare("DELETE FROM scenes WHERE id = ?");
-        $stmtDelete->execute([$id]);
+        // Lampiran observation ikut terhapus lewat CASCADE, tetapi file fisiknya
+        // harus dikumpulkan dulu agar bisa dibersihkan setelah commit sukses.
+        $stmtObs = $pdo->prepare("SELECT observation_id FROM observations WHERE scene_id = ?");
+        $stmtObs->execute([$id]);
+        $observationIds = $stmtObs->fetchAll(PDO::FETCH_COLUMN);
 
-        // Hapus juga semua nav link yang terkait dengan scene ini, baik sebagai
-        // scene asal maupun sebagai scene tujuan, agar tidak ada data nav_links
-        // yang menjadi "orphan"/menunjuk ke scene yang sudah tidak ada.
-        $stmtDeleteLinks = $pdo->prepare("DELETE FROM nav_links WHERE scene_id = ? OR target_scene_id = ?");
-        $stmtDeleteLinks->execute([$id, $id]);
+        $attachmentPaths = [];
+        if ($observationIds) {
+            $placeholders = implode(',', array_fill(0, count($observationIds), '?'));
+            $stmtAtt = $pdo->prepare(
+                "SELECT file_path FROM observation_attachments WHERE observation_id IN ($placeholders)"
+            );
+            $stmtAtt->execute($observationIds);
+            $attachmentPaths = $stmtAtt->fetchAll(PDO::FETCH_COLUMN);
+        }
 
-        // Hapus juga tag milik scene ini agar tidak menjadi data yatim
-        $stmtDeleteTags = $pdo->prepare("DELETE FROM tags WHERE scene_id = ?");
-        $stmtDeleteTags->execute([$id]);
+        // Hapus semua dependen lebih dulu, baru scene-nya. Urutan ini wajib karena
+        // foreign key nav_links/tags/observations memakai NO ACTION.
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM nav_links WHERE scene_id = ? OR target_scene_id = ?")->execute([$id, $id]);
+            $pdo->prepare("DELETE FROM tags WHERE scene_id = ?")->execute([$id]);
+            $pdo->prepare("DELETE FROM observations WHERE scene_id = ?")->execute([$id]);
+            $pdo->prepare("DELETE FROM scenes WHERE id = ?")->execute([$id]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+
+        // File baru dihapus setelah database benar-benar tersimpan, sehingga
+        // kegagalan DELETE tidak lagi meninggalkan scene tanpa panorama.
+        deleteSceneFile((string) ($scene['panorama'] ?? ''), 'uploads/panos');
+        foreach ($attachmentPaths as $path) {
+            deleteSceneFile((string) $path, 'uploads/observations');
+        }
 
         echo json_encode([
             'status' => 'success',
@@ -73,7 +107,9 @@ try {
         'message' => 'Terjadi kesalahan pada database.'
     ]);
 } catch (Exception $e) {
-    http_response_code(400);
+    $code = http_response_code();
+    if ($code === 200) $code = 400;
+    http_response_code($code);
     echo json_encode([
         'status' => 'error',
         'message' => $e->getMessage()

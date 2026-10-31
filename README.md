@@ -31,7 +31,7 @@ Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
 | Halaman | Isi |
 | --- | --- |
 | **Viewer** | Panorama 360°, penanda tag, minimap + sektor FOV, pencarian tag realtime, popup detail observation, media foto/video dengan lightbox |
-| **Config** | CRUD scene: unggah panorama, latitude/longitude, tanggal, default pitch/yaw, pembacaan EXIF dari file gambar |
+| **Config** | CRUD scene: unggah panorama, latitude/longitude, tanggal, default pitch/yaw, pembacaan EXIF dari file gambar, kalibrasi North Offset lewat dial kompas yang bisa diklik/di-drag |
 | **Nav Links** | Manajemen panah penghubung antar scene: label, posisi pin, orientasi kedatangan, filter per scene, simpan massal |
 | **Tag Editor** | CRUD tag peralatan (label, posisi, tautan datasheet) + pengaturan PI Historian |
 | **Observations** | Catatan lapangan per titik: status, temuan, riwayat perubahan status, lampiran media |
@@ -57,7 +57,7 @@ rebuildFromZero/
 │                             navLink, report, procedures, dashboard)
 ├── getAccounts.php           daftar akun (admin only)
 ├── userManagement.php        aksi tulis akun (admin only)
-├── deleteScene.php           hapus scene
+├── deleteScene.php           hapus scene + nav link/tag/observation terkait (transaksi)
 ├── partials/                 potongan HTML tiap halaman + navbar + head
 ├── js/frontend/              logika browser per modul (utils.js dimuat lebih dulu)
 ├── css/                      style.css (design token) + responsive.css (paling akhir)
@@ -441,3 +441,9 @@ version 14.3.0
 - literal warna di luar token ikut dipetakan supaya tidak ada sisa teal: ikon pin SVG navigasi + minimap EXIF (`utils.js`, `image-preview.js`), overlay/tooltip Viewer (`nav-link-management.js`, `observation-management.js`), warna aksen kartu KPI Dashboard (sekarang memakai token), latar redup modal & simulator (`procedures.css`), scrim modal Reports (`reports.css`), dan palet dokumen laporan di `reporting.js` (header/tabel/chip + `RP_PRESET_COLORS`, tombol CTA email `#185c99`).
 - tidak ada perubahan struktur CSS/HTML: hanya nilai warna, jadi aturan perangkat di `css/responsive.css` dan komponen lain tetap utuh.
 - terverifikasi di browser pada DB uji terisolasi: token terkomputasi benar di tema terang & gelap (`--brand`, `--bg`, gradien navbar), Dashboard tampil biru di kedua tema, toggle tema masih bolak-balik dengan mulus.
+
+version 14.3.1
+- membetulkan hapus scene yang gagal (HTTP 500) bila scene punya nav link/tag/observation: dependen dihapus lebih dulu di dalam satu transaksi (nav link dari/ke scene, tag, observation beserta riwayat status dan lampirannya), lalu baris scene; file panorama dan file lampiran baru dihapus setelah commit berhasil. Sebelumnya file panorama terlanjur dihapus padahal `DELETE FROM scenes` gagal karena foreign key, sehingga scene tertinggal tanpa panorama; observation juga tidak pernah ikut dihapus
+- dial North Offset di Config kini berfungsi: klik atau drag jarum kompas mengisi `#cfgNorthOffset` (0° = utara, searah jarum jam), dan jarum ikut berputar saat nilai diketik atau dimuat dari scene (sebelumnya hanya ada tooltip tanpa handler)
+- setelah menyimpan scene baru, Config langsung memilih scene yang baru dibuat (`configFormController.php` membalas `id` baris, bukan hanya `scene_id`) sehingga form tidak kembali menampilkan scene yang dipilih sebelumnya
+- orientasi kedatangan nav link (`target_pitch`/`target_yaw`) tidak lagi dipotong ke bilangan bulat: pembuatan, update tunggal, dan bulk update memakai `floatval`, sehingga posisi dari picker tersimpan apa adanya

@@ -113,7 +113,7 @@ try {
                     } elseif ($col === 'pitch' || $col === 'yaw') {
                         $val = floatval($val);
                     } elseif ($col === 'target_pitch' || $col === 'target_yaw') {
-                        $val = ($val === '' || $val === null) ? null : intval($val);
+                        $val = ($val === '' || $val === null) ? null : floatval($val);
                     } elseif ($col === 'target_scene_id') {
                         $val = intval($val);
                         if ($val <= 0 || $val === intval($row['scene_id']) || !sceneExists($pdo, $val)) continue 2;
@@ -158,8 +158,8 @@ try {
         $yaw = isset($_POST['yaw']) ? floatval($_POST['yaw']) : 0;
         
         // Arah pandang kedatangan (arrival view) pada scene tujuan
-        $targetPitch = isset($_POST['target_pitch']) && $_POST['target_pitch'] !== '' ? intval($_POST['target_pitch']) : null;
-        $targetYaw = isset($_POST['target_yaw']) && $_POST['target_yaw'] !== '' ? intval($_POST['target_yaw']) : null;
+        $targetPitch = isset($_POST['target_pitch']) && $_POST['target_pitch'] !== '' ? floatval($_POST['target_pitch']) : null;
+        $targetYaw = isset($_POST['target_yaw']) && $_POST['target_yaw'] !== '' ? floatval($_POST['target_yaw']) : null;
 
         // Validasi data wajib
         if ($sceneId <= 0 || $targetSceneId <= 0) {
