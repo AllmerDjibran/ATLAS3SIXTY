@@ -143,21 +143,6 @@
 .rp-snippet-table-wrap { max-height: 340px; overflow-y: auto; border-radius: var(--radius-sm); border: 1px solid var(--border); }
 
 /* ---------- Widget tabel/statistik ---------- */
-.rp-obs-stat-row { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.rp-obs-stat-chip {
-    flex: 1 1 70px;
-    text-align: center;
-    padding: 10px 8px;
-    border-radius: var(--radius-sm);
-    min-width: 70px;
-}
-.rp-obs-stat-chip span { display: block; font-size: 1.45rem; font-weight: 700; line-height: 1; }
-.rp-obs-stat-chip small { font-size: .7rem; font-weight: 600; opacity: .85; }
-.rp-obs-total  { background: var(--surface-alt); color: var(--ink-soft); }
-.rp-obs-open   { background: var(--danger-tint); color: var(--danger); }
-.rp-obs-ip     { background: var(--amber-tint); color: var(--amber); }
-.rp-obs-closed { background: var(--success-tint); color: var(--success); }
-
 .rp-obs-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
 .rp-obs-table th {
     position: sticky; top: 0;
@@ -374,8 +359,6 @@
     background: #fff;
 }
 .rp-preview-iframe { width: 100%; height: 560px; border: none; display: block; }
-/* iframe print: layout A4 nyata di luar layar agar dialog print muncul di tab yang sama */
-.rp-print-frame { position: fixed; left: -10000px; top: 0; width: 794px; height: 1123px; border: 0; }
 .rp-email-group-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .rp-email-group-btn { font-size: .85rem; padding: 6px 12px; }
 #rpPrevEmailRow, #rpTplRepEmailRow { display: flex; flex-direction: column; gap: 6px; }#rpPrevEmailRow > label, #rpTplRepEmailRow > label { font-size: .78rem; font-weight: 600; color: var(--ink-soft); }

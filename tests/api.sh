@@ -271,7 +271,15 @@ expect_contains "Username sudah terdaftar" "Registrasi username duplikat"
 
 register "$JAR_REG" "weakuser" "123" "123"
 api_get "/index.php" "$JAR_REG"
-expect_contains "Password minimal 10 karakter" "Registrasi password lemah"
+expect_contains "Password minimal 8 karakter" "Registrasi password lemah"
+
+register "$JAR_REG" "batas7" "Ab3#xyz" "Ab3#xyz"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Password minimal 8 karakter" "Registrasi password 7 karakter ditolak"
+
+register "$JAR_REG" "batas8" "Ab3#xyzw" "Ab3#xyzw"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Pendaftaran berhasil disimpan" "Registrasi password 8 karakter diterima"
 
 register "$JAR_REG" "mismatch" "StrongPass#2026" "OtherPass#2026"
 api_get "/index.php" "$JAR_REG"

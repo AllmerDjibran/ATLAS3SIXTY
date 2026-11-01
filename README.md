@@ -94,7 +94,7 @@ bash tests/run.sh
 
 `tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
 lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
-sedang berjalan tidak disentuh. Saat ini suite berisi 17 unit test JS dan **314
+sedang berjalan tidak disentuh. Saat ini suite berisi 17 unit test JS dan **316
 pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
 user management, PI/dashboard, Reports (CRUD snippet/template/group, dokumen, email
@@ -147,10 +147,11 @@ Pratinjau/cetak, PDF yang disimpan ke Document Library, dan isi email kini memak
 SATU template HTML yang sama (`rpBuildReportDoc()` → `rpReportDocBody()` di
 `js/frontend/reporting.js`). Konsekuensinya yang terlihat pengguna:
 
-- **Print / Save PDF**: halaman cetak disusun dari body dokumen yang sama, hanya
-  lebar area disamakan (`190mm` = lebar konten PDF A4 dengan margin sisi 10mm), jadi
-  hasil cetak identik dengan PDF di Library. Bar judul/strip footer cetak digambar
-  sebagai HTML khusus `@media print`, dan pada PDF digambar vector oleh jsPDF.
+- **Print / Save PDF**: tombol membuat PDF yang sama dengan unduhan
+  (`rpRenderReportPDF()`) dan membukanya di tab baru; pencetakan dilakukan lewat
+  tombol Print pada penampil PDF (Paper A4, Actual size, Margins None). Pratinjau
+  tetap memakai HTML `@media print` dengan bar judul/footer `<thead>`/`<tfoot>` agar
+  tampilan di layar sama dengan PDF.
 - **Save as PDF to Library** dan **⬇ Download PDF**: kedua tombol memakai pipeline
   render yang sama (`rpRenderReportPDF()`); yang satu mengunggah ke Library, yang
   satu menyimpan ke disk komputer tanpa menyimpan apa pun di server.
@@ -223,7 +224,7 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   akun yang ditolak atau dihapus langsung kehilangan akses tanpa perlu logout.
 - **Anti brute-force login**: 5 kegagalan per username+IP atau 20 per IP mengunci 15 menit
   (tabel `login_attempts`).
-- **Kebijakan password**: minimal 10 karakter, tidak boleh sama dengan username,
+- **Kebijakan password**: minimal 8 karakter, tidak boleh sama dengan username,
   tidak boleh terlalu seragam; username unik tanpa peduli huruf besar/kecil.
 - **Validasi unggahan**: panorama harus JPEG/PNG asli (diperiksa dengan `getimagesize`
   dan `finfo`), media observation harus gambar/video dengan tipe konten yang cocok,
@@ -508,3 +509,12 @@ version 14.4.1
 - **PI batch** menolak body JSON rusak, `paths` bukan array, dan lebih dari 100 tag dengan 422 sebelum menyentuh jaringan
 - **halaman login/akun pending tidak lagi memanggil endpoint ber-sesi** (`getScenes`, pengaturan PI): tidak ada request 401 maupun error di console saat belum login
 - verifikasi: `bash tests/run.sh` lulus 17/17 unit JS dan 314/314 API; smoke test UI browser di instance terisolasi (login, dashboard, config, nav/tag/observation, galeri media, reports, procedures, users, viewer, tema, logout) tanpa error JS aplikasi; `php -l` bersih untuk seluruh file yang berubah; database dan uploads asli tidak disentuh
+
+version 14.4.2
+- **kebijakan password dilonggarkan**: panjang minimal turun dari 10 menjadi 8 karakter (`PV_PASSWORD_MIN_LENGTH` di `sessionBootstrap.php`), berlaku untuk registrasi, tambah user, dan reset password oleh admin; atribut `minlength` serta placeholder form registrasi ikut disesuaikan. Aturan lain tidak berubah: tidak sama dengan username dan minimal 4 karakter unik
+- **format laporan diseragamkan** di preview, print/Save PDF, PDF Library, dan lampiran email: kartu Total/Open/In Progress/Closed memakai satu tabel 4 kolom sehingga selalu sebaris (tidak lagi 3+1), dan angka tetap ter-render saat capture `html2canvas` ke PDF
+- **Print / Save PDF kini memakai PDF yang sama dengan unduhan**: tombol tidak lagi mencetak HTML lewat iframe atau memicu dialog print otomatis; PDF dibuat dengan `html2canvas` + `jsPDF` (header/footer vektor) lalu dibuka di tab baru (`rpOpenReportPDF()`), dan pengguna mencetak lewat tombol Print pada penampil PDF. Tidak ada `autoPrint()`/`window.print()` yang bisa salah sasaran; bila popup diblokir, PDF otomatis diunduh. Hasilnya identik dengan file unduhan dan lampiran email, tanpa selisih margin/scale cetak HTML
+- **preview A4 konsisten**: bar judul dan footer memakai `<thead>`/`<tfoot>` tabel sehingga berulang di setiap halaman tanpa `position: fixed` yang menutupi judul/meta; `@page` tanpa margin, padding konten 10 mm, `print-color-adjust: exact`, dan footer di dasar halaman
+- **batas perangkat**: printer fisik tetap memiliki area tak tercetak, jadi hasil "edge-to-edge" bergantung perangkat; untuk 1:1 gunakan printer "Save as PDF"/Margins None atau cetak PDF hasil tombol Print
+- suite integrasi menambahkan uji batas: password 7 karakter ditolak dan 8 karakter diterima (**316 pemeriksaan**) — `bash tests/run.sh` lulus 17/17 unit JS + 316/316 API; verifikasi UI terisolasi: 4 kartu statistik satu baris, teks angka ter-render di canvas PDF, PDF 1 halaman berhasil dibuat, dan alur Print / Save PDF: satu tab baru dibuka, `location.href` diarahkan ke blob PDF valid (`%PDF-`, 28.743 byte), dan `window.print()`/`autoPrint()` tidak dipanggil sama sekali
+- verifikasi layout preview/print HTML: HTML dari `rpBuildReportHTML` dicetak lewat Chrome headless ke PDF; hasil 1 halaman identik dengan PDF unduhan (bar di tepi atas, judul + meta terlihat, kartu sebaris, footer di dasar halaman) dan laporan 3 halaman mengulang header/footer tanpa menutupi isi

@@ -103,7 +103,7 @@ if ($pvRefreshReason === 'concurrent' && !defined('PV_CSRF_MANUAL')) {
 
 // ---------- Kebijakan password ----------
 
-const PV_PASSWORD_MIN_LENGTH = 10;
+const PV_PASSWORD_MIN_LENGTH = 8;
 
 /** Return pesan error bila password tidak memenuhi kebijakan, atau null bila valid */
 function pv_passwordPolicyError(string $username, string $password): ?string {

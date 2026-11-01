@@ -193,6 +193,25 @@ function rpWidgetStatsTable(rows, numbered) {
         <div class="${numbered ? 'rp-widget-note' : 'rp-widget-footer'}">${rows.length} record(s)</div>`;
 }
 
+// Kartu statistik satu baris — dipakai layar, preview, email, print, dan capture PDF.
+// Tabel + lebar tetap agar keempat kartu tidak wrap dan teks tetap ter-render html2canvas.
+function rpObsStatCardsHTML(total, open, ip, closed) {
+    const cards = [
+        [total, '#f5f8fb', '#12283f', 'Total'],
+        [open, '#fbe9e9', '#b83a3a', 'Open'],
+        [ip, '#fbf0dc', '#b9791f', 'In Progress'],
+        [closed, '#e4f3ec', '#2f7d5b', 'Closed']
+    ];
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;table-layout:fixed">
+      <tr>${cards.map(([n, bg, clr, label], i) => `<td width="25%" style="width:25%;padding:0 ${i < 3 ? '8px' : '0'} 0 0;vertical-align:top">
+        <div style="background:${bg};border-radius:8px;padding:12px 6px;text-align:center;box-sizing:border-box;min-height:70px">
+          <div style="font-size:26px;font-weight:700;line-height:1.05;color:${clr}">${n}</div>
+          <div style="font-size:11px;color:#6b7280;margin-top:2px">${label}</div>
+        </div>
+      </td>`).join('')}</tr>
+    </table>`;
+}
+
 function rpRenderWidget(snip) {
     switch (snip.widgetType) {
         case 'obs_stats': {
@@ -204,12 +223,7 @@ function rpRenderWidget(snip) {
             });
             const sceneLabel = snip.filterScene ? rpEsc(rpSceneTitle(snip.filterScene)) : 'All Scenes';
             return `<div class="rp-obs-stats-widget">
-                <div class="rp-obs-stat-row">
-                  <div class="rp-obs-stat-chip rp-obs-total"><span>${all.length}</span><small>Total</small></div>
-                  <div class="rp-obs-stat-chip rp-obs-open"><span>${o}</span><small>Open</small></div>
-                  <div class="rp-obs-stat-chip rp-obs-ip"><span>${ip}</span><small>In Prog</small></div>
-                  <div class="rp-obs-stat-chip rp-obs-closed"><span>${c}</span><small>Closed</small></div>
-                </div>
+                ${rpObsStatCardsHTML(all.length, o, ip, c)}
                 <div class="rp-widget-footer">📍 ${sceneLabel}</div>
                 ${rpWidgetStatsTable(all, false)}
               </div>`;
@@ -771,32 +785,43 @@ function rpReportDocBody(doc) {
         </div>`).join('');
 }
 
-// Dokumen untuk preview & dialog print: bar judul/footer ditampilkan di tiap halaman
+// Dokumen untuk preview & dialog print: bar judul/footer memakai <thead>/<tfoot> tabel
+// agar otomatis berulang di setiap halaman cetak tanpa menutupi isi (tanpa position:fixed).
 function rpBuildReportHTML(doc) {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${rpEsc(doc.title)}</title>
 <style>
-  @page{size:A4;margin:22mm 10mm 18mm 10mm}
-  html,body{margin:0;padding:0;background:#ffffff;color:#17293c;${RP_DOC_FONT};font-size:12px;line-height:1.5}
-  .rp-doc{width:${RP_DOC_WIDTH};margin:0 auto;padding-top:6px}
-  #print-header{display:none;position:fixed;top:0;left:0;right:0;height:14mm;background:${doc.acc};color:#ffffff;padding:0 10mm;align-items:center;justify-content:space-between;z-index:9999}
-  #print-header .ph-title{font-size:13pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%}
-  #print-header .ph-right{font-size:9pt;opacity:.9;white-space:nowrap}
-  #print-footer{display:none;position:fixed;bottom:0;left:0;right:0;height:10mm;color:#75879c;font-size:8pt;padding:0 10mm;align-items:center;justify-content:center;border-top:1px solid #d7e2ec;z-index:9999}
-  #print-footer .pf-right{position:absolute;right:10mm}
-  @media print{.no-print{display:none!important}#print-header{display:flex!important}#print-footer{display:flex!important}}
+  @page{size:A4;margin:0}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body{height:100%;margin:0;padding:0;background:#ffffff;color:#17293c;${RP_DOC_FONT};font-size:12px;line-height:1.5}
+  .rp-sheet{width:100%;height:100%;border-collapse:collapse}
+  .rp-sheet>thead>tr>td,.rp-sheet>tfoot>tr>td{padding:0}
+  .rp-bar{background:${doc.acc};color:#ffffff;height:14mm;padding:0 10mm;display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box}
+  .rp-bar .tb-title{font-size:13pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rp-bar .tb-right{font-size:9pt;color:#cfe0f0;white-space:nowrap}
+  .rp-body{padding:3mm 10mm 6mm;vertical-align:top}
+  .rp-doc{width:${RP_DOC_WIDTH};margin:0 auto}
+  .rp-foot{border-top:1px solid #d7e2ec;color:#75879c;font-size:8pt;padding:3mm 10mm 5mm;display:flex;justify-content:space-between;gap:12px;box-sizing:border-box}
 </style>
 </head><body>
-  <div id="print-header">
-    <span class="ph-title">${rpEsc(doc.title)}</span>
-    <span class="ph-right">ATLAS 3SIXTY | Reporting</span>
-  </div>
-  <div id="print-footer">
-    <span>Generated ${rpEsc(doc.now)} &nbsp;·&nbsp; By: ${rpEsc(doc.generatedBy)}</span>
-    <span class="pf-right">Powered by ATLAS 3SIXTY</span>
-  </div>
-  <div class="rp-doc">${rpReportDocBody(doc)}</div>
+<table class="rp-sheet" role="presentation">
+  <thead><tr><td>
+    <div class="rp-bar">
+      <span class="tb-title">${rpEsc(doc.title)}</span>
+      <span class="tb-right">ATLAS 3SIXTY | Reporting</span>
+    </div>
+  </td></tr></thead>
+  <tfoot><tr><td>
+    <div class="rp-foot">
+      <span>Generated ${rpEsc(doc.now)} &nbsp;·&nbsp; By: ${rpEsc(doc.generatedBy)}</span>
+      <span>Powered by ATLAS 3SIXTY</span>
+    </div>
+  </td></tr></tfoot>
+  <tbody><tr><td class="rp-body">
+    <div class="rp-doc">${rpReportDocBody(doc)}</div>
+  </td></tr></tbody>
+</table>
 </body></html>`;
 }
 
@@ -862,16 +887,8 @@ function rpRenderWidgetDoc(snip) {
                 const k = rpStatusKey(obs.status);
                 if (k === 'open') o++; else if (k === 'inprogress') ip++; else if (k === 'closed') c++;
             });
-            // inline-block (bukan flex) agar blok statistik tetap rapi di klien email
-            const stat = (n, bg, clr, label) =>
-                `<div style="display:inline-block;vertical-align:top;width:23%;min-width:64px;text-align:center;padding:12px 6px;margin-right:1%;border-radius:8px;background:${bg}">
-                  <div style="font-size:26px;font-weight:700;color:${clr}">${n}</div><div style="font-size:11px;color:#6b7280">${label}</div></div>`;
-            return `<div style="padding:4px 0;font-size:0">
-                ${stat(rows.length, '#f5f8fb', '#12283f', 'Total')}
-                ${stat(o, '#fbe9e9', '#b83a3a', 'Open')}
-                ${stat(ip, '#fbf0dc', '#b9791f', 'In Progress')}
-                ${stat(c, '#e4f3ec', '#2f7d5b', 'Closed')}
-              </div>${rows.length ? '<div style="margin-top:10px">' + obsTable(rows) + '</div>' : ''}`;
+            // Kartu statistik memakai tabel satu baris yang sama dengan layar/email/PDF
+            return `${rpObsStatCardsHTML(rows.length, o, ip, c)}${rows.length ? '<div style="margin-top:10px">' + obsTable(rows) + '</div>' : ''}`;
         }
         case 'obs_list': {
             const rows = rpObsRows(snip, true);
@@ -923,30 +940,26 @@ function rpFilterSnips(snips, grpId) {
     return snips.filter(s => !s.filterScene || (grp.sceneIds || []).some(x => String(x) === String(s.filterScene)));
 }
 
-let rpPrintFrame = null;
-function rpPrintHTML(html) {
-    if (!html) { atlasToast.warning('Generate preview terlebih dahulu.'); return; }
-    if (rpPrintFrame) rpPrintFrame.remove();
-    const frame = document.createElement('iframe');
-    frame.className = 'rp-print-frame';
-    frame.setAttribute('title', 'Report print');
-    // allow-same-origin diperlukan agar browser mengizinkan print(); tanpa allow-scripts dokumen ini tetap tanpa JS
-    frame.setAttribute('sandbox', 'allow-same-origin allow-modals allow-popups');
-    frame.srcdoc = html;
-    document.body.appendChild(frame);
-    rpPrintFrame = frame;
-
-    frame.addEventListener('load', () => {
-        frame.contentWindow.print();
-        // Dialog print lintas-origin tidak memberi event: bersihkan saat fokus kembali atau setelah batas waktu
-        const cleanup = () => {
-            clearTimeout(timer);
-            window.removeEventListener('focus', cleanup);
-            if (rpPrintFrame === frame) { frame.remove(); rpPrintFrame = null; }
-        };
-        const timer = setTimeout(cleanup, 120000);
-        setTimeout(() => window.addEventListener('focus', cleanup, { once: true }), 800);
-    }, { once: true });
+// Membuka PDF yang sama dengan unduhan di tab baru; pengguna mencetak lewat
+// tombol Print pada penampil PDF agar hasilnya tidak bergantung render HTML.
+async function rpOpenReportPDF(doc, statusEl) {
+    // Tab dibuka saat klik (masih user gesture) supaya tidak diblokir popup.
+    let win = null;
+    try { win = window.open('', '_blank'); } catch (e) { win = null; }
+    try {
+        const { pdf, filename } = await rpRenderReportPDF(doc, statusEl);
+        if (!win) {
+            pdf.save(filename);
+            atlasToast.success('PDF disimpan. Buka file tersebut lalu cetak dari penampil PDF (Paper A4, Actual size, Margins None).');
+            return;
+        }
+        win.location.href = pdf.output('bloburl');
+        if (statusEl) statusEl.textContent = '';
+        atlasToast.success('PDF dibuka di tab baru. Gunakan tombol Print pada penampil PDF (Paper A4, Actual size, Margins None) agar hasilnya sama persis dengan unduhan.');
+    } catch (e) {
+        if (win) { try { win.close(); } catch (_) { /* abaikan */ } }
+        throw e;
+    }
 }
 
 async function rpSendEmail(currentHTML, title, emails, statusEl, afterSent, attachment) {
@@ -1068,6 +1081,14 @@ function rpReportFileNames(doc, templateId) {
     return { filename: safeGrp + safeTtl + '_' + dateStr + '.pdf', folderName };
 }
 
+// Warna aksen laporan (#rrggbb) -> komponen RGB untuk jsPDF
+function rpAccentRgb(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return [18, 40, 63];
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
 // Render dokumen yang sama menjadi PDF A4: konten via html2canvas, header/footer digambar vector
 async function rpRenderReportPDF(doc, statusEl) {
     if (statusEl) statusEl.textContent = 'Membuat PDF…';
@@ -1121,9 +1142,10 @@ async function rpRenderReportPDF(doc, statusEl) {
         }
 
         const pageCount = pdf.getNumberOfPages();
+        const [ar, ag, ab] = rpAccentRgb(doc.acc);
         for (let p = 1; p <= pageCount; p++) {
             pdf.setPage(p);
-            pdf.setFillColor(22, 48, 59);
+            pdf.setFillColor(ar, ag, ab);
             pdf.rect(0, 0, W, HDR_H, 'F');
             pdf.setFontSize(13); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(255, 255, 255);
             pdf.text(doc.title, MARGIN_X, 9.5);
@@ -1267,7 +1289,9 @@ function rpOpenPreviewModal() {
     ['rpPrevTitle', 'rpPrevTemplate', 'rpPrevGroup'].forEach(id => rpEl(id).addEventListener('change', buildAndPreview));
     buildAndPreview();
 
-    rpEl('rpPrevPrint').addEventListener('click', () => rpPrintHTML(rpBuildReportHTML(makeDoc())));
+    rpEl('rpPrevPrint').addEventListener('click', async () => {
+        try { await rpOpenReportPDF(makeDoc(), rpEl('rpPrevStatus')); } catch (e) { /* toast sudah ditampilkan */ }
+    });
 
     rpEl('rpPrevSaveLib').addEventListener('click', async () => {
         const doc = makeDoc();
@@ -1351,7 +1375,9 @@ function rpOpenTemplateReportModal(tpl) {
     ['rpTplRepTitle', 'rpTplRepGroup'].forEach(id => rpEl(id).addEventListener('change', buildPreview));
     buildPreview();
 
-    rpEl('rpTplRepPrint').addEventListener('click', () => rpPrintHTML(rpBuildReportHTML(makeDoc())));
+    rpEl('rpTplRepPrint').addEventListener('click', async () => {
+        try { await rpOpenReportPDF(makeDoc(), rpEl('rpTplRepStatus')); } catch (e) { /* toast sudah ditampilkan */ }
+    });
 
     rpEl('rpTplRepSaveLib').addEventListener('click', async () => {
         const doc = makeDoc();

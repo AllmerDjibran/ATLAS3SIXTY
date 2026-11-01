@@ -93,7 +93,7 @@
 
                 <div class="loginField">
                     <span class="loginFieldIcon">🔒</span>
-                    <input id="regPass" type="password" name="regPass" placeholder="Password (min. 10 karakter)" minlength="10" required />
+                    <input id="regPass" type="password" name="regPass" placeholder="Password (min. 8 karakter)" minlength="8" required />
                     <button type="button" class="loginTogglePwd" tabindex="-1" onclick="this.previousElementSibling.type=this.previousElementSibling.type==='password'?'text':'password';this.textContent=this.previousElementSibling.type==='password'?'👁':'🙈'">👁</button>
                 </div>
 
