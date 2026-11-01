@@ -64,6 +64,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('Role atau status tidak valid.', 422);
                 }
 
+                // Cegah admin mengunci dirinya sendiri dengan menurunkan role/status.
+                if ($id === (int) ($_SESSION['user_id'] ?? 0)) {
+                    $stmtSelf = $pdo->prepare('SELECT role, status FROM users WHERE id = ?');
+                    $stmtSelf->execute([$id]);
+                    $self = $stmtSelf->fetch(PDO::FETCH_ASSOC);
+                    if ($self && ($self['role'] !== $role || $self['status'] !== $status)) {
+                        throw new Exception('Anda tidak dapat mengubah role atau status akun sendiri.', 409);
+                    }
+                }
+
                 // Cek apakah username sudah dipakai user lain
                 $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id != ?");
                 $stmtCheck->execute([$username, $id]);
@@ -99,8 +109,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $hashedPassword = password_hash($newPass, PASSWORD_DEFAULT);
-                $stmtReset = $pdo->prepare("UPDATE users SET password = ?, updated_at = DATETIME('now') WHERE id = ?");
-                $stmtReset->execute([$hashedPassword, $id]);
+                // Reset password user lain mencabut sesinya (token berubah).
+                // Reset password sendiri mempertahankan sesi yang sedang dipakai.
+                $newToken = bin2hex(random_bytes(16));
+                if ($id === (int) ($_SESSION['user_id'] ?? 0) && !empty($_SESSION['token'])) {
+                    $newToken = (string) $_SESSION['token'];
+                }
+                $stmtReset = $pdo->prepare("UPDATE users SET password = ?, session_token = ?, updated_at = DATETIME('now') WHERE id = ?");
+                $stmtReset->execute([$hashedPassword, $newToken, $id]);
 
                 echo json_encode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]);
                 exit;

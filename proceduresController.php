@@ -174,6 +174,19 @@ try {
             if ($id === '' || $scenarioId === '') {
                 psRespond(['status' => 'error', 'message' => 'ID run dan skenario wajib diisi.'], 422);
             }
+            $checkScenario = $pdo->prepare('SELECT 1 FROM procedures WHERE id = ?');
+            $checkScenario->execute([$scenarioId]);
+            if (!$checkScenario->fetchColumn()) {
+                psRespond(['status' => 'error', 'message' => 'Skenario tidak ditemukan.'], 404);
+            }
+            $score = intval($run['score'] ?? 0);
+            if ($score < 0 || $score > 100) {
+                psRespond(['status' => 'error', 'message' => 'Skor harus berada di antara 0 dan 100.'], 422);
+            }
+            $outOfOrder = intval($run['outOfOrder'] ?? 0);
+            if ($outOfOrder < 0) {
+                psRespond(['status' => 'error', 'message' => 'Jumlah langkah tidak berurutan tidak valid.'], 422);
+            }
             $stepResults = psEncodeJson(is_array($run['stepResults'] ?? null) ? $run['stepResults'] : []);
             $endTime = ($run['endTime'] ?? '') === '' ? null : (string) $run['endTime'];
 
@@ -199,10 +212,10 @@ try {
                 ':start_time' => (string) ($run['startTime'] ?? gmdate('Y-m-d\TH:i:s')),
                 ':end_time' => $endTime,
                 ':step_results' => $stepResults,
-                ':score' => intval($run['score'] ?? 0),
+                ':score' => $score,
                 ':passed' => !empty($run['passed']) ? 1 : 0,
                 ':timed_out' => !empty($run['timedOut']) ? 1 : 0,
-                ':out_of_order' => intval($run['outOfOrder'] ?? 0),
+                ':out_of_order' => $outOfOrder,
             ]);
             if ($stmt->rowCount() === 0) {
                 // WHERE username gagal: run kebagian milik user lain setelah pengecekan

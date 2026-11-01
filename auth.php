@@ -201,6 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $val = (int) ($_POST['idle_minutes'] ?? 0);
         if ($val < 1 || $val > 720) {
+            http_response_code(422);
             pv_jsonOut(['status' => 'error', 'message' => 'Masukkan jumlah menit antara 1 - 720.']);
         }
         $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('idle_minutes', :v)

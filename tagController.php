@@ -58,6 +58,19 @@ function tagSafeUrl($value) {
 
 const TAG_URL_ERROR = 'Link dan datasheet harus berupa alamat http:// atau https://.';
 
+// Pitch wajib -90..90, yaw dinormalisasi ke 0..360 (sama dengan observation).
+// Return false bila nilai tidak valid; null bila kosong dan allowNull=true.
+function tagAngle($value, bool $isPitch, bool $allowNull = false) {
+    if ($value === null || $value === '') {
+        return $allowNull ? null : false;
+    }
+    if (!is_numeric($value)) return false;
+    $angle = (float) $value;
+    if ($isPitch && ($angle < -90 || $angle > 90)) return false;
+    if (!$isPitch) $angle = fmod(fmod($angle, 360) + 360, 360);
+    return $angle;
+}
+
 $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
 
@@ -117,7 +130,11 @@ try {
                     if (!array_key_exists($field, $patch)) continue;
                     $value = $patch[$field];
                     if (in_array($field, ['pitch', 'yaw'], true)) {
-                        $value = ($value === null || $value === '') ? null : floatval($value);
+                        $value = tagAngle($value, $field === 'pitch', true);
+                        if ($value === false) {
+                            $pdo->rollBack();
+                            tagRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
+                        }
                     } else {
                         $value = trim((string) ($value ?? ''));
                         $value = $value === '' ? null : $value;
@@ -156,14 +173,17 @@ try {
         $id = isset($_POST['tag_id']) ? intval($_POST['tag_id']) : 0;
         $sceneId = isset($_POST['scene_id']) ? intval($_POST['scene_id']) : 0;
         $label = tagField('label', 200);
-        $pitch = isset($_POST['pitch']) && $_POST['pitch'] !== '' ? floatval($_POST['pitch']) : null;
-        $yaw = isset($_POST['yaw']) && $_POST['yaw'] !== '' ? floatval($_POST['yaw']) : null;
+        $pitch = tagAngle($_POST['pitch'] ?? null, true);
+        $yaw = tagAngle($_POST['yaw'] ?? null, false);
 
         if ($sceneId <= 0) {
             tagRespond(['status' => 'error', 'message' => 'Scene tidak valid.'], 422);
         }
         if ($label === null) {
             tagRespond(['status' => 'error', 'message' => 'Label tag wajib diisi.'], 422);
+        }
+        if ($pitch === false || $yaw === false) {
+            tagRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
         }
         if ($pitch === null || $yaw === null) {
             tagRespond(['status' => 'error', 'message' => 'Posisi pitch/yaw belum ditentukan. Atur posisi tag dari viewer terlebih dahulu.'], 422);

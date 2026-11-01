@@ -2,11 +2,11 @@
 
 | Item | Keterangan |
 | --- | --- |
-| Tanggal pengujian | 31 Oktober 2026 |
-| Versi kode | 14.3.1 (laporan awal) → 14.4.0 (setelah P0–P3) |
-| Lingkup | Seluruh endpoint JSON, guard sesi/role/CSRF, validasi unggahan, cascade delete, logika JS murni yang dapat diuji tanpa browser |
-| Status | **Lulus dengan 3 bug baru pada pengelolaan file panorama** (semua sudah direproduksi dan didokumentasikan di bawah) |
-| Tindak lanjut | **P0 diperbaiki di 14.3.2 (21/21 lulus); P1–P3 diselesaikan di 14.4.0 (17 unit JS + 125 API lulus)** |
+| Tanggal pengujian | 31 Oktober 2026; pengujian ulang 1 November 2026 |
+| Versi kode | 14.3.1 (laporan awal) → 14.4.0 (setelah P0–P3) → 14.4.1 (uji ulang menyeluruh) |
+| Lingkup | Seluruh endpoint JSON, guard sesi/role/CSRF, validasi unggahan, cascade delete, logika JS murni yang dapat diuji tanpa browser, smoke test UI di instance terisolasi |
+| Status | **Lulus dengan 3 bug baru pada pengelolaan file panorama** (semua sudah direproduksi dan didokumentasikan di bawah; lihat bagian 11 untuk putaran uji ulang 314 pemeriksaan) |
+| Tindak lanjut | **P0 diperbaiki di 14.3.2 (21/21 lulus); P1–P3 diselesaikan di 14.4.0; uji ulang menyeluruh 14.4.1 lulus 17 unit JS + 314 API + smoke test UI** |
 
 ---
 
@@ -455,3 +455,78 @@ Seluruh prompt P1-1 sampai P3-2 di bagian 7 dieksekusi pada versi 14.4.0:
 Bug baru yang ditemukan suite: menyimpan skenario Procedures dengan `steps` kosong memicu `NOT NULL` dan HTTP 500; sudah diperbaiki (`steps` minimal `[]`).
 
 Verifikasi akhir: `bash tests/run.sh` lulus 17/17 + 125/125, `php -l` bersih, dan jumlah file `uploads/panos` (13) serta `uploads/observations` (1) tetap sama sebelum dan sesudah pengujian.
+
+---
+
+## 11. Uji ulang menyeluruh (1 November 2026, versi 14.4.1)
+
+Seluruh fitur diuji ulang lewat suite otomatis yang diperluas dan smoke test UI browser
+pada instance terisolasi (port 8098, database + uploads sendiri).
+
+### 11.1 Hasil otomatis
+
+| Kelompok | Jumlah | Hasil |
+| --- | ---: | --- |
+| Unit test JS (`tests/js/utils.test.js`) | 17 | 17 lulus |
+| Integrasi API (`tests/api.sh`) | 314 | 314 lulus |
+| Syntax check PHP (`php -l`) dan JS (`node --check`) | seluruh file berubah | bersih |
+
+Cakupan baru dibanding putaran 14.4.0:
+
+- Autentikasi: registrasi duplikat/lemah/tidak sama, lockout setelah 5 kegagalan,
+  logout wajib CSRF, `session_check`/`session_activity`, dan penolakan JSON untuk
+  sesi yang dikalahkan login perangkat lain.
+- Scene/tag/nav link: metode HTTP salah (405), koordinat/pitch/yaw/HFOV/tanggal
+  tidak valid (422), normalisasi yaw 370° → 10°, dan bulk update yang ditolak
+  tanpa mengubah data.
+- Observation: batas pitch ±90, tipe/status/due date, path traversal media,
+  maksimal 5 media, bulk update dengan rollback, riwayat status, dan cascade
+  hapus scene (tag, nav link, observation, lampiran, riwayat, file fisik).
+- User management: login akun baru, reset password mencabut sesi, login ulang
+  dengan password baru, larangan menurunkan role sendiri, penghapusan akun
+  mencabut sesi, pencarian dan paginasi `getAccounts?ajax=1`.
+- Reports: CRUD snippet/template/group, log (penerima hanya terlihat admin),
+  validasi email config, tolak penerima tidak valid/>50, unggah dokumen
+  (ekstensi/isi), unduh anti traversal, PDF laporan + token share tanpa login.
+- Procedures: skor 0–100, `outOfOrder` negatif, skenario tidak ada (404),
+  run milik user lain tidak bisa ditimpa/dihapus, dan `delete_run`.
+- Router: 403 untuk `README.md`, `database/database.db`, `.git/config`,
+  `data/reports/*`, `router.php`, dan skrip di `uploads/`; kategori audit
+  `upload_events` mencakup `panorama` dan `observation_media`.
+
+### 11.2 Smoke test UI (browser)
+
+Instance terisolasi di `127.0.0.1:8098` dengan database dan uploads sendiri:
+
+- Login admin, landing Dashboard dengan KPI yang benar (2 scene, 1 tag, 1 observation).
+- Config: daftar scene, pilih scene mengisi form, mode "Scene Baru" mengosongkan
+  form dan mewajibkan panorama.
+- Nav Links, Tag Editor, Observations (termasuk galeri media 1 file), dan tombol
+  "Lihat di viewer" yang membuka kartu detail observation.
+- Reports: Snippets/Templates/Groups/Documents/History termuat.
+- Procedures: daftar skenario tampil; skenario tanpa langkah menampilkan toast
+  peringatan yang benar (bukan error).
+- Users: pencarian real-time, guard "tidak ada perubahan", form tambah akun,
+  dan tema terang/gelap.
+- Viewer: pemilihan scene berfungsi (render panorama terbatas karena browser uji
+  tanpa WebGL/aset uji 1×1 px).
+- Logout mengembalikan ke halaman login.
+- Tidak ada error JavaScript aplikasi. Ditemukan dan diperbaiki satu kebocoran
+  kecil: halaman login/akun pending masih memanggil `getScenes.php` dan
+  pengaturan PI sehingga console menampilkan 401; ketiga initializer kini
+  berhenti saat navbar tidak ada.
+
+### 11.3 Bug yang diperbaiki pada putaran ini
+
+- Validasi input yang belum lengkap (koordinat, pitch/yaw, HFOV, tanggal,
+  skor, SMTP, penerima email) kini menolak dengan 422 dan rollback untuk bulk.
+- Endpoint POST-only membalas 405 untuk metode lain.
+- Sesi ganda dan reset password/hapus akun langsung mencabut sesi terkait.
+- `piController` batch memvalidasi body/`paths`/batas 100 tag sebelum jaringan.
+- `getAccounts.php` menerima `ajax=1` dan `ajax=true`.
+- Frontend tidak lagi memanggil endpoint ber-sesi dari halaman publik.
+
+Verifikasi akhir: `bash tests/run.sh` lulus 17/17 unit JS + 314/314 API; smoke
+test UI tanpa error aplikasi; database dan `uploads/` asli tidak disentuh
+(`uploads/panos` tetap 13 file, `uploads/observations` tetap 1 file); seluruh
+folder/port uji sudah dibersihkan.

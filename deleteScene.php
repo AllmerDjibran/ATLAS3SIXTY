@@ -15,6 +15,9 @@ if (($_SESSION['status'] ?? 'guest') !== 'approved'
     || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
     jsonError('Akses ditolak. Hanya admin dan contributor yang dapat menghapus scene.', 403);
 }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    jsonError('Metode request tidak didukung.', 405);
+}
 
 // Hapus file hanya bila path relatifnya benar-benar berada di folder yang diizinkan.
 function deleteSceneFile(string $relativePath, string $allowedDir): bool

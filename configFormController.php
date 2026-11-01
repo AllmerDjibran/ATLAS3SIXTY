@@ -17,13 +17,6 @@ if (($_SESSION['status'] ?? 'guest') !== 'approved'
 
 $pdo = getDBConnection();
 
-// Bersihkan panorama orphan yang sudah lebih dari 24 jam (mis. simpan yang gagal).
-try {
-    uploadDeleteOrphanFiles($pdo, 86400);
-} catch (Throwable $e) {
-    error_log('[configFormController] Cleanup panorama gagal: ' . $e->getMessage());
-}
-
 // Hapus panorama hanya jika path-nya benar-benar berada di uploads/panos.
 function cfgDeletePanoramaFile(?string $relativePath): bool
 {
@@ -51,38 +44,77 @@ function cfgDeletePanoramaFile(?string $relativePath): bool
 }
 
 try {
-    // Pastikan request menggunakan metode POST
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        
-        // Ambil ID tersembunyi jika ada (menandakan mode Edit/Update)
-        $rawEditId    = $_POST['id'] ?? null;
-        $editId       = ($rawEditId !== null && $rawEditId !== '') ? (int) $rawEditId : 0;
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        jsonError('Metode request tidak didukung.', 405);
+    }
 
-        // --- Ambil dan Sanitasi Input Form Lainnya ---
-        // Validasi non-file dilakukan SEBELUM file dipindahkan agar percobaan
-        // simpan yang gagal tidak meninggalkan panorama orphan.
-        $sceneId      = trim((string) ($_POST['sceneId'] ?? ''));
-        $area         = trim((string) ($_POST['area'] ?? ''));
-        $title        = $sceneId; 
-        
-        // Ambil data Latitude dan Longitude
-        $latitude     = isset($_POST['latitude']) && $_POST['latitude'] !== '' ? (float)$_POST['latitude'] : null;
-        $longitude    = isset($_POST['longitude']) && $_POST['longitude'] !== '' ? (float)$_POST['longitude'] : null;
+    // Bersihkan panorama orphan yang sudah lebih dari 24 jam (mis. simpan yang gagal).
+    try {
+        uploadDeleteOrphanFiles($pdo, 86400);
+    } catch (Throwable $e) {
+        error_log('[configFormController] Cleanup panorama gagal: ' . $e->getMessage());
+    }
 
-        $captureDate  = $_POST['captureDateTime'] ?? null;
-        $defaultYaw   = isset($_POST['default_yaw']) && $_POST['default_yaw'] !== '' ? (float)$_POST['default_yaw'] : null;
-        $defaultPitch = isset($_POST['default_pitch']) && $_POST['default_pitch'] !== '' ? (float)$_POST['default_pitch'] : null;
-        $hfov         = isset($_POST['hfov']) && $_POST['hfov'] !== '' ? (float)$_POST['hfov'] : null;
-        $northOffset  = isset($_POST['cfgNorthOffset']) && $_POST['cfgNorthOffset'] !== '' ? (float)$_POST['cfgNorthOffset'] : null;
+    // Ambil ID tersembunyi jika ada (menandakan mode Edit/Update)
+    $rawEditId    = $_POST['id'] ?? null;
+    $editId       = ($rawEditId !== null && $rawEditId !== '') ? (int) $rawEditId : 0;
 
-        // Validasi Field Wajib
-        if ($sceneId === '') {
-            throw new Exception("Scene ID wajib diisi.");
+    // --- Ambil dan Sanitasi Input Form Lainnya ---
+    // Validasi non-file dilakukan SEBELUM file dipindahkan agar percobaan
+    // simpan yang gagal tidak meninggalkan panorama orphan.
+    $sceneId      = trim((string) ($_POST['sceneId'] ?? ''));
+    $area         = trim((string) ($_POST['area'] ?? ''));
+    $title        = $sceneId;
+
+    $numField = function (string $key) {
+        $raw = trim((string) ($_POST[$key] ?? ''));
+        if ($raw === '') return null;
+        if (!is_numeric($raw)) {
+            throw new Exception("Nilai $key harus berupa angka.", 422);
         }
+        return (float) $raw;
+    };
 
-        if ($latitude === null || $longitude === null) {
-            throw new Exception("Latitude dan Longitude wajib diisi.");
+    $latitude     = $numField('latitude');
+    $longitude    = $numField('longitude');
+    $defaultYaw   = $numField('default_yaw');
+    $defaultPitch = $numField('default_pitch');
+    $hfov         = $numField('hfov');
+    $northOffset  = $numField('cfgNorthOffset');
+
+    $captureDate = trim((string) ($_POST['captureDateTime'] ?? ''));
+    if ($captureDate !== '') {
+        $captureDate = str_replace(' ', 'T', $captureDate);
+        $parsedDate = DateTime::createFromFormat('Y-m-d\TH:i', $captureDate)
+            ?: DateTime::createFromFormat('Y-m-d\TH:i:s', $captureDate)
+            ?: DateTime::createFromFormat('Y-m-d', $captureDate);
+        if ($parsedDate === false) {
+            throw new Exception("Format tanggal capture tidak valid.", 422);
         }
+    } else {
+        $captureDate = null;
+    }
+
+    // Validasi Field Wajib
+    if ($sceneId === '') {
+        throw new Exception("Scene ID wajib diisi.");
+    }
+
+    if ($latitude === null || $longitude === null) {
+        throw new Exception("Latitude dan Longitude wajib diisi.");
+    }
+    if ($latitude < -90 || $latitude > 90) {
+        throw new Exception("Latitude harus berada di antara -90 dan 90.", 422);
+    }
+    if ($longitude < -180 || $longitude > 180) {
+        throw new Exception("Longitude harus berada di antara -180 dan 180.", 422);
+    }
+    if ($defaultPitch !== null && ($defaultPitch < -90 || $defaultPitch > 90)) {
+        throw new Exception("Default pitch harus berada di antara -90 dan 90.", 422);
+    }
+    if ($hfov !== null && ($hfov <= 0 || $hfov > 360)) {
+        throw new Exception("HFOV harus berada di antara 1 dan 360 derajat.", 422);
+    }
 
         // --- Mode Edit: Pastikan scene ada dan simpan path panorama lama ---
         $oldPanorama = null;
@@ -249,8 +281,6 @@ try {
             'id' => $savedId
         ]);
         exit;
-    }
-
 } catch (PDOException $e) {
     error_log('[configFormController] ' . $e->getMessage());
     http_response_code(500);

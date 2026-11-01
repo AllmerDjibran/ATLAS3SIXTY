@@ -94,11 +94,13 @@ bash tests/run.sh
 
 `tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
 lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
-sedang berjalan tidak disentuh. Cakupannya: autentikasi/CSRF, scene & panorama, tag,
-nav link, observation & media, user management, PI/dashboard/reports/procedures,
-kuota/keamanan unggahan, serta tools audit uploads. `tests/js/utils.test.js` menguji
-fungsi murni frontend. Tes ini tidak membuka browser; checklist UI manual ada di
-`TESTING_REPORT.md`.
+sedang berjalan tidak disentuh. Saat ini suite berisi 17 unit test JS dan **314
+pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
+scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
+user management, PI/dashboard, Reports (CRUD snippet/template/group, dokumen, email
+config), Procedures (skor & kepemilikan run), kuota/keamanan unggahan, blokir router,
+serta tools audit uploads. Tes ini tidak membuka browser; smoke test UI memakai
+instance terisolasi dan checklist manual ada di `TESTING_REPORT.md`.
 
 ### Akses dari perangkat lain di jaringan lokal
 
@@ -497,3 +499,12 @@ version 14.4.0
 - **penguatan keamanan unggahan**: kuota total `uploads/` lewat `ATLAS_UPLOAD_QUOTA_MB` (default 2048 MB) ditolak dengan HTTP 413 sebelum file dipindahkan; tipe konten gambar diverifikasi dengan `finfo` di samping `getimagesize`; setiap unggah/hapus panorama dan media dicatat ke tabel `upload_events`; `router.php` dan `.htaccess` memblokir eksekusi skrip di dalam `uploads/`
 - **bug ditemukan oleh suite**: menyimpan skenario Procedures dengan daftar langkah kosong memicu pelanggaran `NOT NULL` dan HTTP 500; kolom `steps` kini selalu menyimpan JSON `[]` minimal
 - verifikasi akhir: `bash tests/run.sh` lulus 17/17 unit JS dan 125/125 API; `php -l` bersih untuk seluruh file yang berubah; jumlah file di `uploads/panos` (13) dan `uploads/observations` (1) tidak berubah selama pengujian
+
+version 14.4.1
+- **audit ulang seluruh fitur**: suite integrasi diperluas dari 125 menjadi **314 pemeriksaan** (ditambah 17 unit JS). Cakupan baru: registrasi/login lockout/logout, pencabutan sesi, CRUD Reports (snippet/template/group, dokumen, email config, log), Procedures (batas skor, kepemilikan run, `delete_run`), cascade hapus scene beserta media + riwayat status, dan blokir router untuk README/database/.git/data
+- **validasi input diperketat** dan pelanggaran dibalas 422: koordinat scene, pitch/yaw (tag, nav link, observation, dan bulk update — transaksi di-rollback), HFOV, tanggal capture/due date, skor simulasi, port/from/public_base SMTP, serta penerima email (maksimal 50, format valid)
+- **metode HTTP konsisten**: `deleteScene.php` dan `configFormController.php` membalas 405 untuk non-POST, `getScenes.php` menolak selain GET/HEAD, dan `getAccounts.php` menerima `ajax=1` maupun `ajax=true`
+- **keamanan sesi**: sesi yang dikalahkan login perangkat lain kini ditolak 401 pada endpoint JSON (bukan hanya redirect halaman); reset password oleh admin dan penghapusan akun langsung mencabut sesi user tersebut; admin tidak bisa menurunkan role/menonaktifkan akunnya sendiri
+- **PI batch** menolak body JSON rusak, `paths` bukan array, dan lebih dari 100 tag dengan 422 sebelum menyentuh jaringan
+- **halaman login/akun pending tidak lagi memanggil endpoint ber-sesi** (`getScenes`, pengaturan PI): tidak ada request 401 maupun error di console saat belum login
+- verifikasi: `bash tests/run.sh` lulus 17/17 unit JS dan 314/314 API; smoke test UI browser di instance terisolasi (login, dashboard, config, nav/tag/observation, galeri media, reports, procedures, users, viewer, tema, logout) tanpa error JS aplikasi; `php -l` bersih untuk seluruh file yang berubah; database dan uploads asli tidak disentuh

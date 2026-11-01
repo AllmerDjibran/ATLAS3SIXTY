@@ -37,15 +37,23 @@ Konsekuensinya:
 
 ## Cakupan
 
-- Autentikasi, status HTTP 401/403, dan penolakan CSRF.
-- Scene: tambah/edit/hapus, validasi file, dan siklus hidup panorama
-  (termasuk pembersihan file saat validasi gagal atau scene hilang).
-- Tag, nav link, observation (termasuk media), dan cascade saat scene dihapus.
-- User management: tambah, update, hapus, duplikat, password lemah, dan
-  larangan menghapus akun sendiri.
-- PI settings/batch, dashboard, reports, dan procedures.
+- Autentikasi: status HTTP 401/403, penolakan CSRF, registrasi (duplikat/lemah/
+  tidak sama), lockout 5 percobaan gagal, logout ber-CSRF, dan pencabutan sesi
+  setelah reset password atau akun dihapus.
+- Scene: tambah/edit/hapus, validasi file dan koordinat/tanggal/pitch/HFOV, serta
+  siklus hidup panorama (termasuk pembersihan file saat validasi gagal atau
+  scene hilang).
+- Tag, nav link, observation (termasuk media), validasi bulk update, batas 5
+  media, dan cascade saat scene dihapus (tag, nav link, observation, lampiran,
+  riwayat status, serta file fisik).
+- User management: tambah, update, hapus, duplikat, password lemah, reset
+  password, dan larangan mengubah/menghapus akun sendiri.
+- PI settings/batch (termasuk batas 100 path), dashboard, Reports (CRUD
+  snippet/template/group, log, email config, dokumen, tautan share PDF), dan
+  Procedures (batas skor, kepemilikan run, `delete_run`).
 - Kuota unggahan (HTTP 413 tanpa meninggalkan file), log `upload_events`, dan
-  penolakan eksekusi skrip di folder `uploads/` oleh `router.php`.
+  penolakan eksekusi skrip di folder `uploads/` serta file sensitif
+  (`README.md`, `database/`, `.git`, `data/`) oleh `router.php`.
 - `tools/audit_uploads.php`: dry-run, filter umur, penghapusan orphan, dan
   perlindungan file yang masih direferensikan database.
 - Utilitas frontend: escape HTML, keamanan CSV/URL, parsing tanggal UTC,

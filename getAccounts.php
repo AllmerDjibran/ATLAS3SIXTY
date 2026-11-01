@@ -158,7 +158,7 @@ if ($totalPages > 1) {
 ob_end_clean();
 
 // Jika request dipanggil via AJAX/Fetch, kembalikan murni JSON
-if (isset($_GET['ajax']) && $_GET['ajax'] == 'true') {
+if (in_array($_GET['ajax'] ?? '', ['1', 'true'], true)) {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['status' => 'success', 'htmlRows' => $htmlRows, 'htmlPagination' => $htmlPagination]);
     exit;

@@ -407,6 +407,9 @@ function piMountTagPreviews() {
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Tanpa navbar berarti halaman login/akun pending: endpoint PI butuh sesi.
+    if (!document.getElementById('tabDashboard')) return;
+
     piMountSettingsPanels();
     piMountTagPreviews();
     piLoadSettings();

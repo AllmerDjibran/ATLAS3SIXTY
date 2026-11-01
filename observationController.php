@@ -615,62 +615,99 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
     $savedIds = [];
     $now = obsNowUtc();
 
-    foreach ($updates as $u) {
-        $id = (int)($u['id'] ?? 0);
-        if ($id <= 0) continue;
+    $pdo->beginTransaction();
+    try {
+        foreach ($updates as $u) {
+            $id = (int)($u['id'] ?? 0);
+            if ($id <= 0) continue;
 
-        $stmt = $pdo->prepare('SELECT * FROM observations WHERE id = ?');
-        $stmt->execute([$id]);
-        $old = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$old) continue;
+            $stmt = $pdo->prepare('SELECT * FROM observations WHERE id = ?');
+            $stmt->execute([$id]);
+            $old = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$old) continue;
 
-        $set = [];
-        $params = [':id' => $id];
+            $set = [];
+            $params = [':id' => $id];
 
-        if (array_key_exists('status', $u) && in_array($u['status'], OBS_STATUSES, true) && $u['status'] !== $old['status']) {
-            $set[] = 'status = :status';
-            $params[':status'] = $u['status'];
-            $set[] = 'status_change_date = :scd';
-            $params[':scd'] = $now;
-        }
-        if (array_key_exists('type', $u)) {
-            $type = trim((string)$u['type']);
-            if ($type === '' || array_key_exists($type, OBS_TYPES)) {
+            if (array_key_exists('status', $u)) {
+                if (!in_array($u['status'], OBS_STATUSES, true)) {
+                    throw new ObsInputException('Status observation tidak valid.', 422);
+                }
+                if ($u['status'] !== $old['status']) {
+                    $set[] = 'status = :status';
+                    $params[':status'] = $u['status'];
+                    $set[] = 'status_change_date = :scd';
+                    $params[':scd'] = $now;
+                }
+            }
+            if (array_key_exists('type', $u)) {
+                $type = trim((string)$u['type']);
+                if ($type === '') $type = 'Other';
+                if (!array_key_exists($type, OBS_TYPES)) {
+                    throw new ObsInputException('Tipe observation tidak dikenal.', 422);
+                }
                 $set[] = 'type = :type';
-                $params[':type'] = $type !== '' ? $type : 'Other';
+                $params[':type'] = $type;
+            }
+            foreach (['title', 'pic', 'due_date', 'description'] as $col) {
+                if (!array_key_exists($col, $u)) continue;
+                $val = trim((string)$u[$col]);
+                if ($col === 'title') {
+                    if ($val === '') throw new ObsInputException('Judul wajib diisi.', 422);
+                    if (strlen($val) > 200) throw new ObsInputException('Judul maksimal 200 karakter.', 422);
+                }
+                if ($col === 'description' && strlen($val) > 5000) {
+                    throw new ObsInputException('Deskripsi maksimal 5000 karakter.', 422);
+                }
+                if ($col === 'pic' && strlen($val) > 100) {
+                    throw new ObsInputException('PIC maksimal 100 karakter.', 422);
+                }
+                if ($col === 'due_date' && $val !== '') {
+                    $d = DateTime::createFromFormat('Y-m-d', $val);
+                    if (!$d || $d->format('Y-m-d') !== $val) {
+                        throw new ObsInputException('Format due date tidak valid.', 422);
+                    }
+                }
+                $dbCol = $col === 'description' ? 'detailed_description' : ($col === 'pic' ? 'person_in_charge' : $col);
+                $set[] = "$dbCol = :$col";
+                $params[":$col"] = $val !== '' ? $val : null;
+            }
+            foreach (['pitch', 'yaw'] as $col) {
+                if (!array_key_exists($col, $u) || $u[$col] === '' || $u[$col] === null) continue;
+                if (!is_numeric($u[$col])) {
+                    throw new ObsInputException('Posisi pitch/yaw harus berupa angka.', 422);
+                }
+                $angle = (float)$u[$col];
+                if ($col === 'pitch' && ($angle < -90 || $angle > 90)) {
+                    throw new ObsInputException('Pitch harus berada di antara -90 dan 90.', 422);
+                }
+                if ($col === 'yaw') $angle = fmod(fmod($angle, 360) + 360, 360);
+                $set[] = "$col = :$col";
+                $params[":$col"] = $angle;
+            }
+
+            if (!$set) continue;
+
+            // kolom pencarian gabungan ikut disegarkan
+            $newTitle = array_key_exists('title', $u) ? trim((string)$u['title']) : $old['title'];
+            $newDesc  = array_key_exists('description', $u) ? trim((string)$u['description']) : ($old['detailed_description'] ?? '');
+            $set[] = 'title_or_description = :tod';
+            $params[':tod'] = $newTitle . ' ' . $newDesc;
+            $set[] = 'updated_at = :upd';
+            $params[':upd'] = $now;
+
+            $pdo->prepare('UPDATE observations SET ' . implode(', ', $set) . ' WHERE id = :id')->execute($params);
+            $saved++;
+            $savedIds[] = $id;
+
+            if (isset($params[':status'])) {
+                obsLogStatus($pdo, $old['observation_id'], $params[':status'], $now);
             }
         }
-        foreach (['title', 'pic', 'due_date', 'description'] as $col) {
-            if (!array_key_exists($col, $u)) continue;
-            $val = trim((string)$u[$col]);
-            if ($col === 'title' && $val === '') continue; // title wajib terisi
-            $dbCol = $col === 'description' ? 'detailed_description' : ($col === 'pic' ? 'person_in_charge' : $col);
-            $set[] = "$dbCol = :$col";
-            $params[":$col"] = $val !== '' ? $val : null;
-        }
-        foreach (['pitch', 'yaw'] as $col) {
-            if (!array_key_exists($col, $u) || $u[$col] === '' || $u[$col] === null) continue;
-            $set[] = "$col = :$col";
-            $params[":$col"] = floatval($u[$col]);
-        }
-
-        if (!$set) continue;
-
-        // kolom pencarian gabungan ikut disegarkan
-        $newTitle = array_key_exists('title', $u) && trim((string)$u['title']) !== '' ? trim((string)$u['title']) : $old['title'];
-        $newDesc  = array_key_exists('description', $u) ? trim((string)$u['description']) : ($old['detailed_description'] ?? '');
-        $set[] = 'title_or_description = :tod';
-        $params[':tod'] = $newTitle . ' ' . $newDesc;
-        $set[] = 'updated_at = :upd';
-        $params[':upd'] = $now;
-
-        $pdo->prepare('UPDATE observations SET ' . implode(', ', $set) . ' WHERE id = :id')->execute($params);
-        $saved++;
-        $savedIds[] = $id;
-
-        if (isset($params[':status'])) {
-            obsLogStatus($pdo, $old['observation_id'], $params[':status'], $now);
-        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
     }
 
     $rows = array_map('obsDecorate', array_values(array_filter(array_map(

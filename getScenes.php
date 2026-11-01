@@ -15,6 +15,9 @@ try {
     if (($_SESSION['status'] ?? 'guest') !== 'approved') {
         jsonError('Akses ditolak. Akun Anda belum disetujui.', 403);
     }
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+        jsonError('Metode request tidak didukung.', 405);
+    }
 
     $stmt =$pdo->query("SELECT * FROM scenes ORDER BY id DESC");
     $scenes =$stmt->fetchAll(PDO::FETCH_ASSOC);

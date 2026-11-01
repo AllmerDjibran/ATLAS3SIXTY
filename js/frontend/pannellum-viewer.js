@@ -5,6 +5,9 @@ let viewer = null;
 let scenesData = []; 
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Halaman login/akun pending tidak punya viewer: jangan memanggil endpoint ber-sesi.
+    if (!document.getElementById('tabViewer')) return;
+
     // Ambil data pertama kali saat halaman dimuat
     fetchScenesFromDB(false);
 

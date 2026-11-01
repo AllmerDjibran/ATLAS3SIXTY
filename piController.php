@@ -269,9 +269,16 @@ try {
     // ---------- BATCH values ----------
     if ($method === 'POST' && $action === 'batch') {
         $payload = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($payload)) {
+            piRespond(['status' => 'error', 'message' => 'Body JSON tidak valid.'], 422);
+        }
+        $pathsInput = $payload['paths'] ?? [];
+        if (!is_array($pathsInput)) {
+            piRespond(['status' => 'error', 'message' => 'Field paths harus berupa array.'], 422);
+        }
         $paths = array_values(array_unique(array_filter(array_map(
             fn($p) => is_string($p) ? trim($p) : '',
-            $payload['paths'] ?? []
+            $pathsInput
         ))));
 
         if (!count($paths)) {

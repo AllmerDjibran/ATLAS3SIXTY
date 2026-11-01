@@ -68,6 +68,21 @@ count_files() { find "$1" -maxdepth 1 -type f 2>/dev/null | wc -l | tr -d ' '; }
 db_scalar() {
     ATLAS_DB_PATH="$DB" php -r '$p = new PDO("sqlite:" . getenv("ATLAS_DB_PATH")); echo $p->query($argv[1])->fetchColumn();' "$1"
 }
+api_get_headers() { # path jar
+    LAST_BODY="$TMP/last.body"
+    LAST_STATUS="$(curl -sS -D "$TMP/headers" -o "$LAST_BODY" -w '%{http_code}' -b "$2" -c "$2" "$BASE$1")"
+}
+expect_header() { # name value label
+    if grep -qi "^$1: *$2" "$TMP/headers" 2>/dev/null; then ok; else bad "$3: header $1 tidak sesuai"; fi
+}
+expect_not_contains() {
+    if grep -qF -- "$1" "$LAST_BODY"; then bad "$2: body seharusnya tidak memuat [$1]"; else ok; fi
+}
+api_json_no_token() { # path jar json
+    LAST_BODY="$TMP/last.body"
+    LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$2" -c "$2" \
+        -X POST -H 'Content-Type: application/json' --data-binary "$3" "$BASE$1")"
+}
 
 # ---------- Siapkan aplikasi & database sementara ----------
 mkdir -p "$APP" "$COOKIES"
@@ -83,6 +98,10 @@ php -r 'file_put_contents($argv[1], base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAA
 printf 'bukan gambar' > "$TMP/fake.png"
 # PNG valid + padding di atas kuota uji (1 MB) untuk menguji penolakan kuota.
 php -r 'file_put_contents($argv[1], base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=") . str_repeat("\0", 1200000));' "$TMP/big.png"
+printf 'bukan video' > "$TMP/fake.mp4"
+printf '%%PDF-1.4\n%%EOF\n' > "$TMP/sample.pdf"
+printf 'bukan pdf' > "$TMP/fake.pdf"
+printf '<html></html>' > "$TMP/page.html"
 
 token_for() {
     curl -sS -b "$1" -c "$1" "$BASE/index.php" 2>/dev/null \
@@ -99,6 +118,19 @@ login() { # jar username password
         --data-urlencode "action_type=login" \
         --data-urlencode "inputUser=$user" \
         --data-urlencode "inputPass=$pass" \
+        "$BASE/auth.php")"
+}
+
+register() { # jar username password password2
+    local jar="$1" user="$2" pass="$3" pass2="$4" token
+    token="$(token_for "$jar")"
+    LAST_BODY="$TMP/register.body"
+    LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$jar" -c "$jar" \
+        --data-urlencode "csrf=$token" \
+        --data-urlencode "action_type=register" \
+        --data-urlencode "regUser=$user" \
+        --data-urlencode "regPass=$pass" \
+        --data-urlencode "regPass2=$pass2" \
         "$BASE/auth.php")"
 }
 
@@ -157,6 +189,12 @@ JAR_ADMIN="$COOKIES/admin.jar"
 JAR_CONTRIB="$COOKIES/contributor.jar"
 JAR_VISITOR="$COOKIES/visitor.jar"
 JAR_PENDING="$COOKIES/pending.jar"
+JAR_THROW="$COOKIES/throwaway.jar"
+JAR_REG="$COOKIES/register.jar"
+JAR_LOCK="$COOKIES/lock.jar"
+JAR_LOGOUT="$COOKIES/logout.jar"
+JAR_TESTUSER="$COOKIES/testuser.jar"
+JAR_TESTUSER2="$COOKIES/testuser2.jar"
 
 # ==========================================================
 section "Autentikasi & CSRF"
@@ -194,6 +232,86 @@ expect_status 403 "GET getScenes akun pending"
 api_get "/getScenes.php" "$JAR_VISITOR"
 expect_status 200 "GET getScenes visitor"
 expect_json "status" "success" "GET getScenes visitor"
+
+api_get_headers "/index.php" "$JAR_GUEST"
+expect_status 200 "Halaman login"
+expect_header "X-Content-Type-Options" "nosniff" "Header nosniff"
+expect_header "X-Frame-Options" "DENY" "Header frame options"
+expect_header "Content-Security-Policy" ".*frame-ancestors 'none'" "Header CSP"
+
+api_get_headers "/getScenes.php" "$JAR_GUEST"
+expect_status 401 "Error JSON tanpa login"
+expect_header "Content-Type" "application/json" "Error JSON content type"
+
+api_get "/auth.php?action=session_check" "$JAR_GUEST"
+expect_status 200 "Session check guest"
+expect_json "valid" "false" "Session check guest tidak valid"
+api_get "/auth.php?action=session_check" "$JAR_ADMIN"
+expect_status 200 "Session check admin"
+expect_json "valid" "true" "Session check admin valid"
+
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=session_activity"
+expect_status 200 "Session activity guest"
+expect_json "ok" "false" "Session activity guest ditolak"
+api_form POST "/auth.php" "$JAR_ADMIN" "action_type=session_activity"
+expect_status 200 "Session activity admin"
+expect_json "ok" "true" "Session activity admin diterima"
+
+api_json_no_token "/tagController.php" "$JAR_ADMIN" '{"updates":[]}'
+expect_status 403 "POST JSON tanpa token CSRF"
+
+login "$JAR_THROW" "contributor" "PasswordSalah#2026"
+expect_status 302 "Login password salah"
+api_get "/index.php" "$JAR_THROW"
+expect_contains "Username atau password salah" "Pesan login gagal"
+
+register "$JAR_REG" "admin" "StrongPass#2026" "StrongPass#2026"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Username sudah terdaftar" "Registrasi username duplikat"
+
+register "$JAR_REG" "weakuser" "123" "123"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Password minimal 10 karakter" "Registrasi password lemah"
+
+register "$JAR_REG" "mismatch" "StrongPass#2026" "OtherPass#2026"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Password tidak sama" "Registrasi password tidak sama"
+
+register "$JAR_REG" "locktest" "LockPass#2026" "LockPass#2026"
+api_get "/index.php" "$JAR_REG"
+expect_contains "Pendaftaran berhasil disimpan" "Registrasi valid"
+[ "$(db_scalar "SELECT status FROM users WHERE username = 'locktest'")" = "pending" ] && ok || bad "User baru tidak berstatus pending"
+
+for _ in 1 2 3 4 5; do login "$JAR_LOCK" "locktest" "SalahPass#2026"; done
+login "$JAR_LOCK" "locktest" "LockPass#2026"
+api_get "/index.php" "$JAR_LOCK"
+expect_contains "Terlalu banyak percobaan login gagal" "Login terkunci setelah 5 kegagalan"
+LOCK_ID="$(db_scalar "SELECT id FROM users WHERE username = 'locktest'")"
+api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$LOCK_ID"
+expect_status 200 "Hapus user locktest"
+
+login "$JAR_LOGOUT" "visitor" "TestPass#2026"
+api_get "/getScenes.php" "$JAR_LOGOUT"
+expect_status 200 "Visitor login sebelum logout"
+api_get "/auth.php?logout=1" "$JAR_LOGOUT"
+expect_status 302 "Logout tanpa CSRF"
+api_get "/getScenes.php" "$JAR_LOGOUT"
+expect_status 200 "Sesi bertahan setelah logout tanpa CSRF"
+LOGOUT_TOKEN="$(token_for "$JAR_LOGOUT")"
+api_get "/auth.php?logout=1&csrf=$LOGOUT_TOKEN" "$JAR_LOGOUT"
+expect_status 302 "Logout dengan CSRF"
+api_get "/getScenes.php" "$JAR_LOGOUT"
+expect_status 401 "Sesi berakhir setelah logout"
+
+api_form POST "/auth.php" "$JAR_VISITOR" "action_type=set_idle_minutes" "idle_minutes=30"
+expect_status 403 "Non-admin mengubah idle timeout"
+api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=0"
+expect_status 422 "Idle timeout di luar batas"
+api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=30"
+expect_status 200 "Admin mengubah idle timeout"
+expect_json "idleMinutes" "30" "Idle timeout tersimpan"
+api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=15"
+expect_status 200 "Kembalikan idle timeout"
 
 # ==========================================================
 section "Scene & panorama (P0)"
@@ -242,6 +360,38 @@ api_get "/getScenes.php" "$JAR_ADMIN"
 expect_status 200 "Daftar scene admin"
 expect_contains "SCN-A2" "Daftar scene memuat scene A"
 
+api_get "/configFormController.php" "$JAR_ADMIN"
+expect_status 405 "GET configForm ditolak"
+api_form POST "/getScenes.php" "$JAR_ADMIN" "x=1"
+expect_status 405 "POST getScenes ditolak"
+
+pano_before_invalid="$(count_files "$APP/uploads/panos")"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-LAT" "latitude=91" "longitude=0"
+expect_status 422 "Latitude di luar batas"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-LON" "latitude=0" "longitude=181"
+expect_status 422 "Longitude di luar batas"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-TXT" "latitude=abc" "longitude=0"
+expect_status 422 "Koordinat bukan angka"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-PITCH" "latitude=0" "longitude=0" "default_pitch=100"
+expect_status 422 "Default pitch di luar batas"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-FOV" "latitude=0" "longitude=0" "hfov=0"
+expect_status 422 "HFOV tidak valid"
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-DATE" "latitude=0" "longitude=0" "captureDateTime=bukan-tanggal"
+expect_status 422 "Tanggal capture tidak valid"
+[ "$(count_files "$APP/uploads/panos")" = "$pano_before_invalid" ] && ok || bad "Simpan tidak valid meninggalkan panorama"
+
+api_form POST "/configFormController.php" "$JAR_ADMIN" \
+    "id=$SCENE_A_ID" "sceneId=SCN-A2" "area=Area A" "latitude=-2.9" "longitude=104.7" \
+    "default_yaw=20" "default_pitch=0" "hfov=100" "cfgNorthOffset=0"
+expect_status 200 "Edit scene tanpa panorama baru"
+[ "$(db_scalar "SELECT panorama FROM scenes WHERE id = $SCENE_A_ID")" = "$SCENE_A_PANO_NEW" ] && ok || bad "Edit tanpa file mengubah panorama"
+
 # ==========================================================
 section "Tag"
 # ==========================================================
@@ -276,6 +426,36 @@ api_form POST "/tagController.php" "$JAR_CONTRIB" \
 expect_status 200 "Contributor boleh menambah tag"
 TAG_CONTRIB_ID="$(json_get id)"
 
+api_get "/tagController.php?scene_id=abc" "$JAR_ADMIN"
+expect_status 422 "Tag dengan scene tidak valid"
+api_get "/tagController.php?all=1" "$JAR_ADMIN"
+expect_status 200 "Daftar semua tag"
+expect_contains "Tag Contributor" "Daftar semua tag memuat contributor"
+
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "label=Tag Pitch" "pitch=100" "yaw=0"
+expect_status 422 "Tag menolak pitch di luar batas"
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "label=Tag Pitch" "pitch=abc" "yaw=0"
+expect_status 422 "Tag menolak pitch bukan angka"
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "label=Tag Yaw" "pitch=0" "yaw=370"
+expect_status 200 "Tag menormalisasi yaw"
+TAG_YAW_ID="$(json_get id)"
+[ "$(db_scalar "SELECT CAST(ROUND(yaw) AS INTEGER) FROM tags WHERE id = $TAG_YAW_ID")" = "10" ] && ok || bad "Yaw tag tidak dinormalisasi"
+
+api_json POST "/tagController.php" "$JAR_ADMIN" \
+    "$(printf '{"updates":[{"id":%s,"pitch":100}]}' "$TAG_CONTRIB_ID")"
+expect_status 422 "Bulk tag menolak pitch di luar batas"
+api_get "/tagController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
+expect_contains "Tag Contributor" "Tag tetap utuh setelah bulk ditolak"
+
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_ADMIN" -c "$JAR_ADMIN" \
+    -X DELETE -H "X-CSRF-Token: $(token_for "$JAR_ADMIN")" \
+    --data-urlencode "id=$TAG_YAW_ID" "$BASE/tagController.php")"
+expect_status 200 "Hapus tag yaw uji"
+
 api_form POST "/tagController.php" "$JAR_ADMIN" "action=unknown"
 expect_status 422 "POST tag tanpa scene_id"
 
@@ -301,6 +481,28 @@ api_get "/navLinkController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
 expect_status 200 "Daftar nav link"
 NAV_ID="$(json_get data.0.id)"
 expect_json "data.0.target_scene_id" "$SCENE_B_ID" "Nav link menunjuk scene B"
+
+api_get "/navLinkController.php?scene_id=abc" "$JAR_ADMIN"
+expect_status 422 "Nav link dengan scene tidak valid"
+api_get "/navLinkController.php?all=1" "$JAR_ADMIN"
+expect_status 200 "Daftar semua nav link"
+expect_contains "Ke B" "Daftar semua nav link memuat label"
+
+api_form POST "/navLinkController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "target_scene_id=$SCENE_B_ID" "label=Arah" "symbol=diagonal"
+expect_status 422 "Simbol nav link tidak valid"
+api_form POST "/navLinkController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "target_scene_id=$SCENE_B_ID" "label=Terlalu Tinggi" "symbol=up" "pitch=100"
+expect_status 422 "Pitch nav link di luar batas"
+
+api_json POST "/navLinkController.php" "$JAR_ADMIN" \
+    "$(printf '{"updates":[{"id":%s,"label":"Ke B Updated"}]}' "$NAV_ID")"
+expect_status 200 "Bulk update nav link"
+api_get "/navLinkController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
+expect_contains "Ke B Updated" "Bulk update nav link tersimpan"
+api_json POST "/navLinkController.php" "$JAR_ADMIN" \
+    "$(printf '{"updates":[{"id":%s,"symbol":"diagonal"}]}' "$NAV_ID")"
+expect_status 422 "Bulk nav link menolak simbol tidak valid"
 
 api_form POST "/navLinkController.php" "$JAR_ADMIN" \
     "scene_id=$SCENE_A_ID" "target_scene_id=$SCENE_A_ID" "label=Sama" "symbol=up"
@@ -349,6 +551,29 @@ expect_status 404 "Observation ke scene yang tidak ada"
 api_form POST "/observationController.php" "$JAR_ADMIN" \
     "action=save" "title=Obs Pitch" "scene_id=$SCENE_A_ID" "pitch=100" "yaw=0"
 expect_status 422 "Observation pitch di luar batas"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Pitch" "scene_id=$SCENE_A_ID" "pitch=-91" "yaw=0"
+expect_status 422 "Observation pitch negatif di luar batas"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Tipe" "scene_id=$SCENE_A_ID" "pitch=0" "yaw=0" "type=Tidak Ada"
+expect_status 422 "Tipe observation tidak dikenal"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Status" "scene_id=$SCENE_A_ID" "pitch=0" "yaw=0" "status=Hacked"
+expect_status 422 "Status observation tidak valid"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Date" "scene_id=$SCENE_A_ID" "pitch=0" "yaw=0" "due_date=2026-02-30"
+expect_status 422 "Due date tidak valid"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=" "scene_id=$SCENE_A_ID" "pitch=0" "yaw=0"
+expect_status 422 "Judul observation wajib"
+
+api_get "/observationController.php?id=999999" "$JAR_ADMIN"
+expect_status 404 "Detail observation tidak ditemukan"
+
+api_upload POST "/observationController.php" "$JAR_ADMIN" "$TMP/fake.mp4" "file" "action=upload_media"
+expect_status 422 "Video palsu ditolak"
+api_upload POST "/observationController.php" "$JAR_ADMIN" "$TMP/fake.png" "file" "action=upload_media"
+expect_status 422 "Gambar palsu observation ditolak"
 
 api_form POST "/observationController.php" "$JAR_ADMIN" "action=unknown"
 expect_status 405 "Aksi observation tidak dikenal"
@@ -364,6 +589,46 @@ api_form POST "/observationController.php" "$JAR_ADMIN" \
     "has_media_field=1" "media_paths[]=$MEDIA_PATH"
 expect_status 200 "Simpan observation dengan media"
 expect_json "data.media_count" "1" "Media observation terhubung"
+
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "id=$OBS_ID" "title=Obs A" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" \
+    "type=Corrosion" "status=In Progress" "description=Deskripsi" "pic=Tim" "due_date=2026-12-31" \
+    "has_media_field=1" "media_paths[]=uploads/observations/../panos/x.png"
+expect_status 422 "Media path traversal ditolak"
+api_get "/observationController.php?id=$OBS_ID" "$JAR_ADMIN"
+expect_json "data.media_count" "1" "Media lama tetap utuh"
+
+api_json POST "/observationController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"bulk_update","updates":[{"id":%s,"status":"Closed"}]}' "$OBS_ID")"
+expect_status 200 "Bulk update status observation"
+expect_json "data.0.status" "Closed" "Status observation hasil bulk"
+[ "$(db_scalar "SELECT COUNT(*) FROM observation_status_history WHERE observation_id = '$OBS_PUBLIC_ID'")" = "3" ] && ok || bad "Riwayat status tidak bertambah"
+
+api_json POST "/observationController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"bulk_update","updates":[{"id":%s,"status":"Hacked"}]}' "$OBS_ID")"
+expect_status 422 "Bulk observation menolak status tidak valid"
+api_json POST "/observationController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"bulk_update","updates":[{"id":%s,"due_date":"2026-02-30"}]}' "$OBS_ID")"
+expect_status 422 "Bulk observation menolak due date tidak valid"
+api_json POST "/observationController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"bulk_update","updates":[{"id":%s,"pitch":100}]}' "$OBS_ID")"
+expect_status 422 "Bulk observation menolak pitch di luar batas"
+api_json POST "/observationController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"bulk_update","updates":[{"id":%s,"type":"Tidak Ada"}]}' "$OBS_ID")"
+expect_status 422 "Bulk observation menolak tipe tidak dikenal"
+api_get "/observationController.php?id=$OBS_ID" "$JAR_ADMIN"
+expect_json "data.status" "Closed" "Status observation tidak berubah setelah bulk ditolak"
+
+for i in 1 2 3 4 5 6; do printf 'extra' > "$APP/uploads/observations/extra$i.png"; done
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "id=$OBS_ID" "title=Obs A" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" \
+    "type=Corrosion" "status=Closed" "description=Deskripsi" "pic=Tim" "due_date=2026-12-31" \
+    "has_media_field=1" \
+    "media_paths[]=uploads/observations/extra1.png" "media_paths[]=uploads/observations/extra2.png" \
+    "media_paths[]=uploads/observations/extra3.png" "media_paths[]=uploads/observations/extra4.png" \
+    "media_paths[]=uploads/observations/extra5.png" "media_paths[]=uploads/observations/extra6.png"
+expect_status 422 "Observation menolak lebih dari 5 media"
+rm -f "$APP"/uploads/observations/extra*.png
 
 api_form POST "/observationController.php" "$JAR_ADMIN" "action=delete" "id=$OBS_ID"
 expect_status 200 "Hapus observation"
@@ -382,6 +647,11 @@ api_form POST "/userManagement.php" "$JAR_ADMIN" \
 expect_status 200 "Admin menambah user"
 TEST_USER_ID="$(db_scalar "SELECT id FROM users WHERE username = 'testuser'")"
 
+login "$JAR_TESTUSER" "testuser" "StrongPass#2026"
+expect_status 302 "Login user baru"
+api_get "/getScenes.php" "$JAR_TESTUSER"
+expect_status 200 "User baru membaca scene"
+
 api_form POST "/userManagement.php" "$JAR_ADMIN" \
     "action=add_user" "username=testuser" "password=StrongPass#2026" "role=visitor"
 expect_status 409 "Username duplikat ditolak"
@@ -395,8 +665,26 @@ api_form POST "/userManagement.php" "$JAR_ADMIN" \
 expect_status 200 "Update user"
 
 api_form POST "/userManagement.php" "$JAR_ADMIN" \
+    "action=reset_password" "id=$TEST_USER_ID" "new_password=123"
+expect_status 422 "Reset password lemah ditolak"
+api_form POST "/userManagement.php" "$JAR_ADMIN" \
+    "action=reset_password" "id=$TEST_USER_ID" "new_password=NewStrong#2026"
+expect_status 200 "Reset password user"
+api_get "/getScenes.php" "$JAR_TESTUSER"
+expect_status 401 "Sesi user dicabut setelah reset password"
+login "$JAR_TESTUSER2" "testuser" "NewStrong#2026"
+expect_status 302 "Login dengan password baru"
+api_get "/getScenes.php" "$JAR_TESTUSER2"
+expect_status 200 "User login dengan password baru"
+
+api_form POST "/userManagement.php" "$JAR_ADMIN" \
     "action=update_user" "id=999999" "username=ghost" "status=approved" "role=visitor"
 expect_status 404 "Update user yang tidak ada"
+
+api_form POST "/userManagement.php" "$JAR_ADMIN" \
+    "action=update_user" "id=1" "username=admin" "status=approved" "role=visitor"
+expect_status 409 "Admin tidak boleh menurunkan role sendiri"
+[ "$(db_scalar "SELECT role FROM users WHERE id = 1")" = "admin" ] && ok || bad "Role admin berubah setelah update ditolak"
 
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=1"
 expect_status 409 "Admin tidak boleh menghapus diri sendiri"
@@ -406,10 +694,18 @@ expect_status 405 "Aksi user tidak dikenal"
 
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$TEST_USER_ID"
 expect_status 200 "Hapus user uji"
+api_get "/getScenes.php" "$JAR_TESTUSER2"
+expect_status 401 "Sesi user berakhir setelah akun dihapus"
 
 api_get "/getAccounts.php?ajax=1" "$JAR_ADMIN"
 expect_status 200 "Admin membaca daftar akun"
+expect_json "status" "success" "Daftar akun berformat JSON"
 expect_contains "admin" "Daftar akun memuat admin"
+api_get "/getAccounts.php?ajax=true&page=1&search_username=admin" "$JAR_ADMIN"
+expect_status 200 "Pencarian akun"
+expect_contains "admin" "Pencarian akun menemukan admin"
+api_get "/getAccounts.php?ajax=true&search_username=zzz" "$JAR_ADMIN"
+expect_contains "Tidak ada data ditemukan" "Pencarian akun kosong"
 
 api_get "/getAccounts.php?ajax=1" "$JAR_CONTRIB"
 expect_status 403 "Contributor tidak boleh membaca daftar akun"
@@ -439,9 +735,22 @@ api_json POST "/piController.php?action=batch" "$JAR_ADMIN" '{"paths":[]}'
 expect_status 200 "Batch PI tanpa path"
 expect_json "data" "[]" "Batch PI tanpa path kosong"
 
+api_json POST "/piController.php?action=batch" "$JAR_ADMIN" 'bukan-json'
+expect_status 422 "Body JSON batch PI tidak valid"
+api_json POST "/piController.php?action=batch" "$JAR_ADMIN" '{"paths":"bukan-array"}'
+expect_status 422 "Field paths batch PI bukan array"
+MANY_PATHS="$(php -r 'echo json_encode(["paths" => array_map(fn($i) => "tag$i", range(1, 101))]);')"
+api_json POST "/piController.php?action=batch" "$JAR_ADMIN" "$MANY_PATHS"
+expect_status 422 "Batch PI lebih dari 100 tag ditolak"
+
 api_get "/dashboardController.php" "$JAR_ADMIN"
 expect_status 200 "Dashboard admin"
 expect_json "status" "success" "Dashboard admin"
+expect_json "canViewUsers" "true" "Dashboard admin boleh melihat user"
+[ "$(json_get stats.kpis.scenes)" = "$(db_scalar 'SELECT COUNT(*) FROM scenes')" ] && ok || bad "Statistik scene dashboard tidak sesuai"
+api_get "/dashboardController.php" "$JAR_VISITOR"
+expect_status 200 "Dashboard visitor"
+expect_json "canViewUsers" "false" "Dashboard visitor tidak boleh melihat user"
 api_get "/dashboardController.php" "$JAR_PENDING"
 expect_status 403 "Dashboard akun pending"
 
@@ -491,6 +800,191 @@ api_json POST "/proceduresController.php" "$JAR_ADMIN" 'bukan-json'
 expect_status 422 "Body JSON procedures tidak valid"
 
 # ==========================================================
+section "Procedures lanjutan"
+# ==========================================================
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"","title":"Tanpa ID"}}'
+expect_status 422 "Skenario tanpa id ditolak"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-own","title":"Skenario Ownership"}}'
+expect_status 200 "Admin membuat skenario ownership"
+
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_run","run":{"id":"run-missing","scenarioId":"tidak-ada","score":50}}'
+expect_status 404 "Run untuk skenario tidak ada ditolak"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":101}}'
+expect_status 422 "Skor di atas 100 ditolak"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":-1}}'
+expect_status 422 "Skor negatif ditolak"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":50,"outOfOrder":-2}}'
+expect_status 422 "Out of order negatif ditolak"
+
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":50,"passed":true}}'
+expect_status 200 "Visitor menyimpan run miliknya"
+api_json POST "/proceduresController.php" "$JAR_CONTRIB" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":90}}'
+expect_status 403 "Run milik user lain tidak bisa ditimpa"
+[ "$(db_scalar "SELECT score FROM procedure_runs WHERE id = 'run-own'")" = "50" ] && ok || bad "Skor run berubah setelah update ditolak"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":75}}'
+expect_status 200 "Pemilik dapat memperbarui run"
+[ "$(db_scalar "SELECT score FROM procedure_runs WHERE id = 'run-own'")" = "75" ] && ok || bad "Skor run tidak diperbarui"
+api_get "/proceduresController.php?what=runs" "$JAR_CONTRIB"
+expect_not_contains "run-own" "Run user lain tidak tampil bagi contributor"
+
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"delete_run","id":"run-own"}'
+expect_status 403 "Visitor tidak boleh menghapus run"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"delete_run","id":"run-own"}'
+expect_status 200 "Admin menghapus run"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"delete_run","id":"run-own"}'
+expect_status 404 "Hapus run yang sudah hilang"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"delete_scenario","id":"sc-own"}'
+expect_status 200 "Admin menghapus skenario ownership"
+
+# ==========================================================
+section "Reports lanjutan"
+# ==========================================================
+api_json POST "/reportController.php" "$JAR_VISITOR" \
+    '{"action":"upsert_snippet","payload":{"id":"snip1","name":"Snippet","text":"Isi"}}'
+expect_status 403 "Visitor tidak boleh menambah snippet"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"upsert_snippet","payload":{"id":"snip1","name":"Snippet","text":"Isi"}}'
+expect_status 200 "Admin menambah snippet"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"upsert_snippet","payload":{"name":"Tanpa ID"}}'
+expect_status 400 "Snippet tanpa id ditolak"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"upsert_template","payload":{"id":"tpl1","name":"Template"}}'
+expect_status 200 "Admin menambah template"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"upsert_group","payload":{"id":"grp1","name":"Grup"}}'
+expect_status 200 "Admin menambah grup"
+api_get "/reportController.php?what=snippets" "$JAR_VISITOR"
+expect_contains "snip1" "Snippet tersimpan"
+api_get "/reportController.php?what=templates" "$JAR_ADMIN"
+expect_contains "tpl1" "Template tersimpan"
+api_get "/reportController.php?what=groups" "$JAR_ADMIN"
+expect_contains "grp1" "Grup tersimpan"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"delete_snippet","payload":{"id":"snip1"}}'
+expect_status 200 "Admin menghapus snippet"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"delete_snippet","payload":{"id":"snip1"}}'
+expect_status 404 "Hapus snippet yang sudah hilang"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"delete_template","payload":{"id":"tpl1"}}'
+expect_status 200 "Admin menghapus template"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"delete_group","payload":{"id":"grp1"}}'
+expect_status 200 "Admin menghapus grup"
+
+api_json POST "/reportController.php" "$JAR_VISITOR" \
+    '{"action":"log","entry":{"action":"print","reportTitle":"Laporan Uji","recipients":["ops@example.com"]}}'
+expect_status 403 "Visitor tidak boleh menulis log laporan"
+api_json POST "/reportController.php" "$JAR_CONTRIB" \
+    '{"action":"log","entry":{"action":"print","reportTitle":"Laporan Uji","recipients":["ops@example.com"]}}'
+expect_status 200 "Contributor menulis log laporan"
+api_get "/reportController.php?what=log" "$JAR_ADMIN"
+expect_contains "ops@example.com" "Admin melihat penerima pada log"
+api_get "/reportController.php?what=log" "$JAR_VISITOR"
+expect_not_contains "ops@example.com" "Visitor tidak melihat penerima pada log"
+
+api_json POST "/reportController.php" "$JAR_CONTRIB" \
+    '{"action":"save_email_config","config":{"smtp_port":587}}'
+expect_status 403 "Contributor tidak boleh mengubah konfigurasi email"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"save_email_config","config":{"smtp_port":70000}}'
+expect_status 422 "Port SMTP di luar batas"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"save_email_config","config":{"smtp_from":"bukan-email"}}'
+expect_status 422 "Alamat From tidak valid"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"save_email_config","config":{"public_base":"bukan-url"}}'
+expect_status 422 "Public base bukan URL"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"save_email_config","config":{"smtp_host":"smtp.example.invalid","smtp_port":587,"smtp_user":"ops@example.com","smtp_from":"ops@example.com","public_base":"http://127.0.0.1:8099","use_tls":true}}'
+expect_status 200 "Admin menyimpan konfigurasi email"
+api_get "/reportController.php?what=email_config" "$JAR_ADMIN"
+expect_json "data.smtp_host" "smtp.example.invalid" "Konfigurasi email tersimpan"
+
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"send_email","to":[],"subject":"Uji"}'
+expect_status 400 "Email tanpa penerima ditolak"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    '{"action":"send_email","to":["bukan-email"],"subject":"Uji"}'
+expect_status 400 "Email penerima tidak valid ditolak"
+TOO_MANY="$(php -r 'echo json_encode(["action" => "send_email", "subject" => "Uji", "to" => array_map(fn($i) => "user$i@example.com", range(1, 51))]);')"
+api_json POST "/reportController.php" "$JAR_ADMIN" "$TOO_MANY"
+expect_status 400 "Email lebih dari 50 penerima ditolak"
+api_json POST "/reportController.php" "$JAR_VISITOR" \
+    '{"action":"send_email","to":["ops@example.com"],"subject":"Uji"}'
+expect_status 403 "Visitor tidak boleh mengirim email"
+
+api_upload POST "/reportController.php" "$JAR_CONTRIB" "$TMP/sample.pdf" "file" \
+    "action=upload_doc" "folder=Library"
+expect_status 403 "Contributor tidak boleh mengunggah dokumen"
+api_upload POST "/reportController.php" "$JAR_ADMIN" "$TMP/fake.pdf" "file" \
+    "action=upload_doc" "folder=Library"
+expect_status 400 "Dokumen PDF palsu ditolak"
+api_upload POST "/reportController.php" "$JAR_ADMIN" "$TMP/page.html" "file" \
+    "action=upload_doc" "folder=Library"
+expect_status 400 "Dokumen HTML ditolak"
+api_upload POST "/reportController.php" "$JAR_ADMIN" "$TMP/sample.pdf" "file" \
+    "action=upload_doc" "folder=Library"
+expect_status 200 "Admin mengunggah dokumen"
+DOC_NAME="$(json_get data.name)"
+DOC_FOLDER="$(json_get data.folder)"
+expect_file "data/reports/$DOC_FOLDER/$DOC_NAME" "Dokumen tersimpan di folder aman"
+
+api_get "/reportController.php?what=docs" "$JAR_VISITOR"
+expect_status 200 "Visitor membaca daftar dokumen"
+expect_contains "$DOC_NAME" "Daftar dokumen memuat file baru"
+DOC_URL_NAME="$(php -r 'echo rawurlencode($argv[1]);' "$DOC_NAME")"
+api_get "/reportController.php?action=download&name=$DOC_URL_NAME&folder=Library" "$JAR_VISITOR"
+expect_status 200 "Unduh dokumen"
+expect_contains "%PDF" "Isi dokumen sesuai"
+api_get "/reportController.php?action=download&name=..%2FdatabaseConnection.php" "$JAR_VISITOR"
+expect_status 404 "Unduh path traversal ditolak"
+
+api_upload POST "/reportController.php" "$JAR_VISITOR" "$TMP/sample.pdf" "file" \
+    "action=save_report_pdf" "display_name=Laporan Uji"
+expect_status 403 "Visitor tidak boleh menyiapkan PDF laporan"
+api_upload POST "/reportController.php" "$JAR_CONTRIB" "$TMP/sample.pdf" "file" \
+    "action=save_report_pdf" "display_name=Laporan Uji"
+expect_status 200 "Contributor menyiapkan PDF laporan"
+PDF_NAME="$(json_get data.name)"
+PDF_FOLDER="$(json_get data.folder)"
+SHARE_URL="$(json_get data.download_url)"
+expect_contains "reportController.php?action=share&token=" "URL unduh laporan dibuat"
+SHARE_PATH="${SHARE_URL#"$BASE"}"
+api_get "$SHARE_PATH" "$JAR_GUEST"
+expect_status 200 "Tautan laporan dapat dibuka tanpa login"
+expect_contains "%PDF" "Tautan laporan menyajikan PDF"
+api_get "/reportController.php?action=share&token=00000000000000000000000000000000" "$JAR_GUEST"
+expect_status 404 "Token laporan tidak valid ditolak"
+
+api_json POST "/reportController.php" "$JAR_VISITOR" \
+    "$(printf '{"action":"delete_doc","name":"%s","folder":"%s"}' "$PDF_NAME" "$PDF_FOLDER")"
+expect_status 403 "Visitor tidak boleh menghapus dokumen"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"delete_doc","name":"%s","folder":"%s"}' "$PDF_NAME" "$PDF_FOLDER")"
+expect_status 200 "Admin menghapus dokumen laporan"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"delete_doc","name":"%s","folder":"%s"}' "$PDF_NAME" "$PDF_FOLDER")"
+expect_status 404 "Hapus dokumen yang sudah hilang"
+api_json POST "/reportController.php" "$JAR_ADMIN" \
+    "$(printf '{"action":"delete_doc","name":"%s","folder":"%s"}' "$DOC_NAME" "$DOC_FOLDER")"
+expect_status 200 "Admin menghapus dokumen library"
+
+# ==========================================================
 section "Hapus scene & cascade"
 # ==========================================================
 api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
@@ -510,6 +1004,42 @@ expect_status 404 "Hapus scene yang sudah hilang"
 api_form POST "/deleteScene.php" "$JAR_VISITOR" "id=$SCENE_A_ID"
 expect_status 403 "Visitor tidak boleh menghapus scene"
 
+# Scene dengan dependen: tag, nav link, observation + media + riwayat status
+api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
+    "sceneId=SCN-CAS" "latitude=0" "longitude=0"
+expect_status 200 "Tambah scene dengan dependen"
+CAS_ID="$(json_get id)"
+CAS_PANO="$(db_scalar "SELECT panorama FROM scenes WHERE id = $CAS_ID")"
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "scene_id=$CAS_ID" "label=Tag Cascade" "pitch=0" "yaw=0"
+expect_status 200 "Tambah tag pada scene cascade"
+api_form POST "/navLinkController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "target_scene_id=$CAS_ID" "label=Ke Cascade" "symbol=up"
+expect_status 200 "Tambah nav link menuju scene cascade"
+api_upload POST "/observationController.php" "$JAR_ADMIN" "$TMP/valid.png" "file" "action=upload_media"
+expect_status 200 "Upload media untuk observation cascade"
+CAS_MEDIA="$(json_get path)"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Cascade" "scene_id=$CAS_ID" "pitch=0" "yaw=0" \
+    "has_media_field=1" "media_paths[]=$CAS_MEDIA"
+expect_status 200 "Observation cascade tersimpan"
+CAS_OBS_ID="$(json_get data.observation_id)"
+
+[ "$(db_scalar "SELECT COUNT(*) FROM observations WHERE scene_id = $CAS_ID")" = "1" ] && ok || bad "Observation cascade tidak tersimpan"
+[ "$(db_scalar "SELECT COUNT(*) FROM observation_attachments WHERE observation_id = '$CAS_OBS_ID'")" = "1" ] && ok || bad "Lampiran observation cascade tidak tersimpan"
+[ "$(db_scalar "SELECT COUNT(*) FROM observation_status_history WHERE observation_id = '$CAS_OBS_ID'")" -ge 1 ] && ok || bad "Riwayat status cascade tidak tersimpan"
+
+api_form POST "/deleteScene.php" "$JAR_ADMIN" "id=$CAS_ID"
+expect_status 200 "Hapus scene dengan dependen"
+expect_no_file "$CAS_PANO" "Panorama scene cascade dihapus"
+expect_no_file "$CAS_MEDIA" "Media observation cascade dihapus"
+[ "$(db_scalar "SELECT COUNT(*) FROM scenes WHERE id = $CAS_ID")" = "0" ] && ok || bad "Baris scene cascade masih ada"
+[ "$(db_scalar "SELECT COUNT(*) FROM observations WHERE scene_id = $CAS_ID")" = "0" ] && ok || bad "Observation cascade masih ada"
+[ "$(db_scalar "SELECT COUNT(*) FROM observation_attachments WHERE observation_id = '$CAS_OBS_ID'")" = "0" ] && ok || bad "Lampiran cascade masih ada"
+[ "$(db_scalar "SELECT COUNT(*) FROM observation_status_history WHERE observation_id = '$CAS_OBS_ID'")" = "0" ] && ok || bad "Riwayat status cascade masih ada"
+[ "$(db_scalar "SELECT COUNT(*) FROM tags WHERE scene_id = $CAS_ID")" = "0" ] && ok || bad "Tag cascade masih ada"
+[ "$(db_scalar "SELECT COUNT(*) FROM nav_links WHERE target_scene_id = $CAS_ID")" = "0" ] && ok || bad "Nav link menuju scene cascade masih ada"
+
 # ==========================================================
 section "Keamanan upload (P3-1)"
 # ==========================================================
@@ -526,11 +1056,24 @@ expect_status 413 "Media observation melebihi kuota ditolak"
 
 api_get "/uploads/evil.php" "$JAR_GUEST"
 expect_status 403 "Router menolak skrip di folder uploads"
+api_get "/uploads/evil.phtml" "$JAR_GUEST"
+expect_status 403 "Router menolak phtml di folder uploads"
+api_get "/router.php" "$JAR_GUEST"
+expect_status 403 "Router menolak akses langsung ke router.php"
+api_get "/README.md" "$JAR_GUEST"
+expect_status 403 "Router menolak file markdown"
+api_get "/database/database.db" "$JAR_GUEST"
+expect_status 403 "Router menolak database"
+api_get "/.git/config" "$JAR_GUEST"
+expect_status 403 "Router menolak dotfile"
+api_get "/data/reports/dokumen.pdf" "$JAR_GUEST"
+expect_status 403 "Router menolak folder data laporan"
 
 UPLOAD_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'upload'")"
 DELETE_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'delete'")"
 [ "${UPLOAD_EVENTS:-0}" -gt 0 ] && ok || bad "Audit log tidak mencatat upload"
 [ "${DELETE_EVENTS:-0}" -gt 0 ] && ok || bad "Audit log tidak mencatat delete"
+[ "$(db_scalar "SELECT COUNT(DISTINCT category) FROM upload_events WHERE category IN ('panorama','observation_media')")" = "2" ] && ok || bad "Kategori audit upload tidak lengkap"
 
 # ==========================================================
 section "Audit uploads (tools/audit_uploads.php)"

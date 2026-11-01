@@ -63,15 +63,15 @@ if (!defined('PV_CSRF_MANUAL')
 
 // ---------- Sinkronisasi user sesi dengan database ----------
 
-function pv_refreshSessionUser(PDO $pdo): void {
-    if (!isset($_SESSION['user'])) return;
+function pv_refreshSessionUser(PDO $pdo): ?string {
+    if (!isset($_SESSION['user'])) return null;
 
     if (!empty($_SESSION['user_id'])) {
-        $stmt = $pdo->prepare('SELECT id, username, role, status FROM users WHERE id = ?');
+        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token FROM users WHERE id = ?');
         $stmt->execute([(int) $_SESSION['user_id']]);
     } else {
         // Sesi lama (sebelum user_id disimpan): cari lewat username
-        $stmt = $pdo->prepare('SELECT id, username, role, status FROM users WHERE username = ? ORDER BY id LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token FROM users WHERE username = ? ORDER BY id LIMIT 1');
         $stmt->execute([$_SESSION['user']]);
     }
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -79,16 +79,27 @@ function pv_refreshSessionUser(PDO $pdo): void {
     if (!$user) {
         // Akun sudah dihapus: cabut semua hak akses sesi ini
         unset($_SESSION['user'], $_SESSION['user_id'], $_SESSION['role'], $_SESSION['status'], $_SESSION['token']);
-        return;
+        return 'deleted';
+    }
+
+    // Login di perangkat lain mengganti session_token di database. Halaman
+    // (auth.php) menangani redirect + alasan logout; endpoint JSON langsung 401.
+    if (!empty($_SESSION['token']) && $user['session_token'] !== null && $user['session_token'] !== $_SESSION['token']) {
+        return 'concurrent';
     }
 
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['user'] = $user['username'];
     $_SESSION['role'] = $user['role'];
     $_SESSION['status'] = $user['status'];
+    return null;
 }
 
-pv_refreshSessionUser(getDBConnection());
+$pvRefreshReason = pv_refreshSessionUser(getDBConnection());
+if ($pvRefreshReason === 'concurrent' && !defined('PV_CSRF_MANUAL')) {
+    unset($_SESSION['user'], $_SESSION['user_id'], $_SESSION['role'], $_SESSION['status'], $_SESSION['token']);
+    jsonError('Sesi Anda berakhir karena akun ini login di perangkat lain.', 401);
+}
 
 // ---------- Kebijakan password ----------
 

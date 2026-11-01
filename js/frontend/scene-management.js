@@ -191,6 +191,9 @@ function initNorthOffsetDial() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Tanpa navbar (login/akun pending) jangan memuat scene dari endpoint ber-sesi.
+    if (!document.getElementById('tabViewer')) return;
+
     // Inisialisasi variabel elemen di dalam DOMContentLoaded agar elemen pasti sudah ada
     navLinksSection = document.getElementById('navLinksSection');
     formEditId = document.getElementById('formEditId');

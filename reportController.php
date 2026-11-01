@@ -273,6 +273,13 @@ function rpSendEmail(PDO $pdo) {
     if (!$to) {
         rpRespond(['status' => 'error', 'message' => 'Tidak ada penerima email.'], 400);
     }
+    if (count($to) > 50) {
+        rpRespond(['status' => 'error', 'message' => 'Maksimal 50 penerima per email.'], 400);
+    }
+    $invalidTo = array_values(array_filter($to, fn($e) => !filter_var($e, FILTER_VALIDATE_EMAIL)));
+    if ($invalidTo) {
+        rpRespond(['status' => 'error', 'message' => 'Alamat email tidak valid: ' . $invalidTo[0]], 400);
+    }
 
     $host = trim(rpSetting($pdo, 'rp_smtp_host'));
     $user = trim(rpSetting($pdo, 'rp_smtp_user'));
@@ -367,13 +374,27 @@ function rpSendEmail(PDO $pdo) {
 function rpSaveEmailConfig(PDO $pdo) {
     $cfg = rpJsonBody()['config'] ?? [];
     if (!is_array($cfg)) $cfg = [];
+
+    $port = intval($cfg['smtp_port'] ?? 587);
+    if ($port < 1 || $port > 65535) {
+        rpRespond(['status' => 'error', 'message' => 'Port SMTP harus berada di antara 1 dan 65535.'], 422);
+    }
+    $from = trim((string) ($cfg['smtp_from'] ?? ''));
+    if ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+        rpRespond(['status' => 'error', 'message' => 'Alamat "From" tidak valid.'], 422);
+    }
+    $publicBase = rtrim(trim((string) ($cfg['public_base'] ?? '')), '/');
+    if ($publicBase !== '' && !filter_var($publicBase, FILTER_VALIDATE_URL)) {
+        rpRespond(['status' => 'error', 'message' => 'Public base URL tidak valid (harus URL lengkap).'], 422);
+    }
+
     rpSetSetting($pdo, 'rp_smtp_host', trim((string) ($cfg['smtp_host'] ?? '')));
-    rpSetSetting($pdo, 'rp_smtp_port', (string) intval($cfg['smtp_port'] ?? 587));
+    rpSetSetting($pdo, 'rp_smtp_port', (string) $port);
     rpSetSetting($pdo, 'rp_smtp_user', trim((string) ($cfg['smtp_user'] ?? '')));
-    rpSetSetting($pdo, 'rp_smtp_from', trim((string) ($cfg['smtp_from'] ?? '')));
+    rpSetSetting($pdo, 'rp_smtp_from', $from);
     rpSetSetting($pdo, 'rp_use_tls', !array_key_exists('use_tls', $cfg) || $cfg['use_tls'] ? '1' : '0');
     // Basis URL publik untuk tautan unduh di email — kosong berarti ikuti host request saat ini
-    rpSetSetting($pdo, 'rp_public_base', trim((string) ($cfg['public_base'] ?? '')));
+    rpSetSetting($pdo, 'rp_public_base', $publicBase);
     $pass = (string) ($cfg['smtp_password'] ?? '');
     if ($pass !== '') {
         rpSetSetting($pdo, 'rp_smtp_password', $pass);

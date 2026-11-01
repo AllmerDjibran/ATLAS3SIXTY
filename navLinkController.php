@@ -36,6 +36,18 @@ function sceneExists($pdo, $id) {
     return $stmt->fetchColumn() > 0;
 }
 
+// Pitch -90..90, yaw dinormalisasi ke 0..360. False = tidak valid.
+function nlAngle($value, bool $isPitch, bool $allowNull = false) {
+    if ($value === null || $value === '') {
+        return $allowNull ? null : false;
+    }
+    if (!is_numeric($value)) return false;
+    $angle = (float) $value;
+    if ($isPitch && ($angle < -90 || $angle > 90)) return false;
+    if (!$isPitch) $angle = fmod(fmod($angle, 360) + 360, 360);
+    return $angle;
+}
+
 // Tangani berdasarkan jenis request (GET, POST, DELETE)
 try {
     if (!isset($_SESSION['user'])) {
@@ -96,41 +108,58 @@ try {
 
             $editable = ['target_scene_id', 'label', 'symbol', 'pitch', 'yaw', 'target_pitch', 'target_yaw'];
             $saved = 0;
-            foreach ($updates as $u) {
-                $linkId = intval($u['id'] ?? 0);
-                if ($linkId <= 0) continue;
+            $pdo->beginTransaction();
+            try {
+                foreach ($updates as $u) {
+                    $linkId = intval($u['id'] ?? 0);
+                    if ($linkId <= 0) continue;
 
-                $stmt = $pdo->prepare('SELECT scene_id FROM nav_links WHERE id = ?');
-                $stmt->execute([$linkId]);
-                $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                if (!$row) continue;
+                    $stmt = $pdo->prepare('SELECT scene_id FROM nav_links WHERE id = ?');
+                    $stmt->execute([$linkId]);
+                    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if (!$row) continue;
 
-                $fields = [];
-                $params = [];
-                foreach ($editable as $col) {
-                    if (!array_key_exists($col, $u)) continue;
-                    $val = $u[$col];
-                    if ($col === 'symbol') {
-                        if (!in_array($val, $allowedSymbols, true)) continue 2;
-                    } elseif ($col === 'pitch' || $col === 'yaw') {
-                        $val = floatval($val);
-                    } elseif ($col === 'target_pitch' || $col === 'target_yaw') {
-                        $val = ($val === '' || $val === null) ? null : floatval($val);
-                    } elseif ($col === 'target_scene_id') {
-                        $val = intval($val);
-                        if ($val <= 0 || $val === intval($row['scene_id']) || !sceneExists($pdo, $val)) continue 2;
-                    } else {
-                        $val = trim((string) $val);
+                    $fields = [];
+                    $params = [];
+                    foreach ($editable as $col) {
+                        if (!array_key_exists($col, $u)) continue;
+                        $val = $u[$col];
+                        if ($col === 'symbol') {
+                            if (!in_array($val, $allowedSymbols, true)) {
+                                throw new InvalidArgumentException('Simbol arah tidak valid.');
+                            }
+                        } elseif ($col === 'pitch' || $col === 'yaw') {
+                            $val = nlAngle($val, $col === 'pitch', true);
+                            if ($val === false) {
+                                throw new InvalidArgumentException('Pitch harus -90..90 dan yaw harus berupa angka.');
+                            }
+                        } elseif ($col === 'target_pitch' || $col === 'target_yaw') {
+                            $val = nlAngle($val, $col === 'target_pitch', true);
+                            if ($val === false) {
+                                throw new InvalidArgumentException('Pitch/yaw tujuan harus berupa angka yang valid.');
+                            }
+                        } elseif ($col === 'target_scene_id') {
+                            $val = intval($val);
+                            if ($val <= 0 || $val === intval($row['scene_id']) || !sceneExists($pdo, $val)) {
+                                throw new InvalidArgumentException('Scene tujuan tidak valid.');
+                            }
+                        } else {
+                            $val = trim((string) $val);
+                        }
+                        $fields[] = "$col = ?";
+                        $params[] = $val;
                     }
-                    $fields[] = "$col = ?";
-                    $params[] = $val;
-                }
-                if (!$fields) continue;
+                    if (!$fields) continue;
 
-                $params[] = $linkId;
-                $stmt = $pdo->prepare('UPDATE nav_links SET ' . implode(', ', $fields) . ' WHERE id = ?');
-                $stmt->execute($params);
-                $saved += $stmt->rowCount() > 0 ? 1 : 0;
+                    $params[] = $linkId;
+                    $stmt = $pdo->prepare('UPDATE nav_links SET ' . implode(', ', $fields) . ' WHERE id = ?');
+                    $stmt->execute($params);
+                    $saved += $stmt->rowCount() > 0 ? 1 : 0;
+                }
+                $pdo->commit();
+            } catch (InvalidArgumentException $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                nlRespond(['status' => 'error', 'message' => $e->getMessage()], 422);
             }
 
             $out = $pdo->prepare("
@@ -155,16 +184,20 @@ try {
         $symbol = trim($_POST['symbol'] ?? 'up');
         
         // Titik penempatan hotspot pada panorama asal
-        $pitch = isset($_POST['pitch']) ? floatval($_POST['pitch']) : 0;
-        $yaw = isset($_POST['yaw']) ? floatval($_POST['yaw']) : 0;
-        
+        $pitch = nlAngle($_POST['pitch'] ?? 0, true);
+        $yaw = nlAngle($_POST['yaw'] ?? 0, false);
+
         // Arah pandang kedatangan (arrival view) pada scene tujuan
-        $targetPitch = isset($_POST['target_pitch']) && $_POST['target_pitch'] !== '' ? floatval($_POST['target_pitch']) : null;
-        $targetYaw = isset($_POST['target_yaw']) && $_POST['target_yaw'] !== '' ? floatval($_POST['target_yaw']) : null;
+        $targetPitch = nlAngle($_POST['target_pitch'] ?? null, true, true);
+        $targetYaw = nlAngle($_POST['target_yaw'] ?? null, false, true);
 
         // Validasi data wajib
         if ($sceneId <= 0 || $targetSceneId <= 0) {
             nlRespond(['status' => 'error', 'message' => 'Scene asal dan Scene tujuan wajib diisi.'], 422);
+        }
+
+        if ($pitch === false || $yaw === false || $targetPitch === false || $targetYaw === false) {
+            nlRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
         }
 
         if ($sceneId === $targetSceneId) {
