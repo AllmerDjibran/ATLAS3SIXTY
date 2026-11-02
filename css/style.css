@@ -2356,6 +2356,15 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     border-bottom: 2px solid var(--border);
 }
 .te-table td { padding: 11px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+/* Spacer windowing Data Manager: tinggi diatur JS, bukan baris data. */
+.te-table tr.dm-spacer,
+.te-table tr.dm-spacer td {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
 .te-row-dirty td { background: var(--amber-tint); }
 .te-cell-readonly { color: var(--ink-soft); white-space: nowrap; padding: 11px 8px !important; }
 .te-cell-actions { white-space: nowrap; }

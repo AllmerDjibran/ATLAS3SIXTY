@@ -5,6 +5,7 @@
 let allScenes = [];
 let activeSceneId = null;
 let lastEditedSceneId = null; // Scene terakhir yang dimuat ke form (untuk mendeteksi perpindahan scene)
+let pendingConfigPreviewScene = null; // preview panorama yang menunggu tab Config dibuka
 
 // Deklarasikan variabel global untuk elemen nav link
 let navLinksSection, formEditId;
@@ -84,7 +85,7 @@ async function submitPanoForm() {
         if (result.status === "success") {
             // Scene baru: pilih baris yang baru dibuat, jangan kembali ke scene sebelumnya.
             const savedId = result.id || editingId;
-            loadScenes(savedId);
+            loadScenes(savedId, true);
 
             if (typeof fetchScenesFromDB === 'function') {
                 fetchScenesFromDB(false);
@@ -199,7 +200,29 @@ document.addEventListener('DOMContentLoaded', () => {
     formEditId = document.getElementById('formEditId');
 
     initNorthOffsetDial();
-    loadScenes();
+
+    // Daftar scene di panel Config baru dimuat saat tab Config pertama kali dibuka.
+    // Dengan ribuan scene, membangun seluruh daftar di awal (panel masih tersembunyi)
+    // hanya membuang waktu saat halaman pertama tampil.
+    let configScenesRequested = false;
+    function ensureConfigScenesLoaded() {
+        if (configScenesRequested) return;
+        configScenesRequested = true;
+        loadScenes();
+    }
+
+    // Preview panorama yang tertunda diterapkan saat tab Config benar-benar dibuka.
+    const tabConfig = document.getElementById('tabConfig');
+    if (tabConfig) {
+        tabConfig.addEventListener('click', () => {
+            ensureConfigScenesLoaded();
+            if (!pendingConfigPreviewScene) return;
+            const scene = pendingConfigPreviewScene;
+            pendingConfigPreviewScene = null;
+            applyConfigPanoramaPreview(scene);
+        });
+        if (configPanelIsActive()) ensureConfigScenesLoaded();
+    }
 
     const searchSceneInput = document.getElementById("searchScene");
     const panoForm = document.getElementById("panoForm");
@@ -261,15 +284,18 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!lanjut) return;
 
             try {
+                const deletedId = hiddenIdInput.value;
                 const formData = new FormData();
-                formData.append("id", hiddenIdInput.value);
+                formData.append("id", deletedId);
                 const response = await fetch("deleteScene.php", { method: "POST", body: formData });
                 const result = await response.json();
 
                 atlasToast.respond(result, 'Scene gagal dihapus.');
                 if (result.status === "success") {
                     if (btnNewScene) btnNewScene.click();
-                    loadScenes();
+                    activeSceneId = null;
+                    loadScenes(null, true);
+                    refreshScenesAfterDelete(deletedId);
                 }
             } catch (error) {
                 console.error("Error:", error);
@@ -290,14 +316,38 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-function loadScenes(targetSceneId = null) {
+// Setelah scene dihapus lewat Config: buang datanya dari cache Data Manager,
+// segarkan daftar scene global, dan pindahkan viewer bila scene itu sedang tampil.
+function refreshScenesAfterDelete(deletedId) {
+    if (typeof dmOnSceneDeleted === 'function') dmOnSceneDeleted(deletedId);
+    if (typeof fetchScenesFromDB !== 'function') return;
+
+    const reload = fetchScenesFromDB(false);
+    if (!reload || typeof reload.then !== 'function') return;
+
+    reload.then(() => {
+        if (typeof viewerSceneId === 'undefined' || String(viewerSceneId) !== String(deletedId)) return;
+        const next = (typeof scenesData !== 'undefined' ? scenesData : [])[0];
+        if (!next || typeof loadPannellumViewer !== 'function') return;
+        loadPannellumViewer(
+            next.panorama,
+            next.default_yaw,
+            next.default_pitch,
+            next.h_fov || 100,
+            next.north_offset || 0,
+            next.id
+        );
+        if (typeof updateMiniMap === 'function') updateMiniMap(next);
+    });
+}
+
+function loadScenes(targetSceneId = null, force = false) {
     const container = document.getElementById('sceneListContainer');
     if (!container) return;
 
     container.innerHTML = '<div class="loading-text">Memuat data...</div>';
 
-    fetch('getScenes.php')
-        .then(response => response.json())
+    atlasLoadScenes(force)
         .then(result => {
             if (result.status === 'success') {
                 allScenes = result.data;
@@ -319,48 +369,67 @@ function loadScenes(targetSceneId = null) {
         });
 }
 
+let sceneListRenderToken = 0;
+
 function renderSceneList(scenes) {
     const container = document.getElementById('sceneListContainer');
     if (!container) return;
 
+    // Token membatalkan render sebelumnya bila daftar difilter ulang saat masih berjalan.
+    const token = ++sceneListRenderToken;
     container.innerHTML = '';
     if (scenes.length === 0) {
         container.innerHTML = '<div class="empty-text">Belum ada scene tersedia.</div>';
         return;
     }
 
-    scenes.forEach((scene, index) => {
-        const item = document.createElement('div');
-        item.className = 'scene-item';
-        item.dataset.id = scene.id;
+    const CHUNK = 100;
+    let index = 0;
 
-        item.innerHTML = `
+    const appendChunk = () => {
+        if (token !== sceneListRenderToken) return;
+        const frag = document.createDocumentFragment();
+        const end = Math.min(index + CHUNK, scenes.length);
+
+        for (; index < end; index++) {
+            const scene = scenes[index];
+            const item = document.createElement('div');
+            item.className = 'scene-item';
+            item.dataset.id = scene.id;
+
+            item.innerHTML = `
             <div class="scene-item-info">
                 <strong>${escapeHtml(scene.scene_id)}</strong>
                 <small>${escapeHtml(scene.area || 'Tanpa Area')}</small>
             </div>
         `;
 
-        item.addEventListener('click', function() {
-            activeSceneId = scene.id;
-            document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
-            item.classList.add('active');
+            item.addEventListener('click', function() {
+                activeSceneId = scene.id;
+                document.querySelectorAll('.scene-item').forEach(el => el.classList.remove('active'));
+                item.classList.add('active');
 
-            // Viewer TIDAK ikut berpindah scene: pemilihan Config & Viewer independen.
-            // (Posisi picking selalu memindahkan viewer lewat showSceneInViewer saat dibutuhkan.)
-            populateForm(scene);
-        });
+                // Viewer TIDAK ikut berpindah scene: pemilihan Config & Viewer independen.
+                // (Posisi picking selalu memindahkan viewer lewat showSceneInViewer saat dibutuhkan.)
+                populateForm(scene);
+            });
 
-        container.appendChild(item);
+            const isMatchActive = activeSceneId ? String(scene.id) === String(activeSceneId) : (index === 0);
 
-        const isMatchActive = activeSceneId ? String(scene.id) === String(activeSceneId) : (index === 0);
+            if (isMatchActive) {
+                populateForm(scene);
+                item.classList.add('active');
+                activeSceneId = scene.id;
+            }
 
-        if (isMatchActive) {
-            populateForm(scene);
-            item.classList.add('active');
-            activeSceneId = scene.id;
+            frag.appendChild(item);
         }
-    });
+
+        container.appendChild(frag);
+        if (index < scenes.length) requestAnimationFrame(appendChunk);
+    };
+
+    appendChunk();
 }
 
 function populateForm(scene) {
@@ -409,6 +478,32 @@ function populateForm(scene) {
     const btnDelete = document.getElementById('btnDeleteScene');
     if (btnDelete) btnDelete.classList.remove('hidden');
 
+    // Preview panorama mengunduh file yang sama untuk kedua kalinya (<img>) dan
+    // ketiga kalinya (blob untuk EXIF). Muat hanya saat tab Config terbuka.
+    if (configPanelIsActive()) {
+        pendingConfigPreviewScene = null;
+        applyConfigPanoramaPreview(scene);
+    } else {
+        pendingConfigPreviewScene = scene;
+    }
+
+    // PANGGIL FUNGSI MODE EDIT DI SINI KETIKA FORM DIISI OLEH SCENE YANG DIPILIH
+    setupEditMode(scene);
+
+    // Form sudah terisi penuh -> jadikan kondisi ini baseline deteksi "tidak ada perubahan"
+    panoCaptureBaseline();
+}
+
+function configPanelIsActive() {
+    const panel = document.getElementById('panelConfig');
+    return !!panel && !panel.classList.contains('hidden');
+}
+
+// Bagian berat populateForm(): menampilkan gambar pratinjau dan menyiapkan file
+// panorama untuk pembacaan EXIF. Dipanggil saat Config aktif atau saat tab dibuka.
+function applyConfigPanoramaPreview(scene) {
+    if (!scene) return;
+
     const imgPreview = document.getElementById('imagePreview');
     const placeholder = document.getElementById('imagePreviewPlaceholder');
     if (imgPreview && placeholder && scene.panorama) {
@@ -419,12 +514,6 @@ function populateForm(scene) {
 
     // Tampilkan file panorama scene ini di "choose file" + siapkan untuk baca EXIF
     echoScenePanorama(scene.panorama);
-
-    // PANGGIL FUNGSI MODE EDIT DI SINI KETIKA FORM DIISI OLEH SCENE YANG DIPILIH
-    setupEditMode(scene);
-
-    // Form sudah terisi penuh -> jadikan kondisi ini baseline deteksi "tidak ada perubahan"
-    panoCaptureBaseline();
 }
 
 // ==========================================

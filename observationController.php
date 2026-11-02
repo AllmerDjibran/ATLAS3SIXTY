@@ -357,6 +357,14 @@ function obsReadInput(PDO $pdo) {
 
 // ---------- Aksi ----------
 
+function obsTypeList() {
+    $types = [];
+    foreach (OBS_TYPES as $name => $color) {
+        $types[] = ['name' => $name, 'color' => $color];
+    }
+    return $types;
+}
+
 function obsActionList(PDO $pdo) {
     $sceneId = (isset($_GET['scene_id']) && $_GET['scene_id'] !== '') ? (int)$_GET['scene_id'] : null;
 
@@ -374,15 +382,20 @@ function obsActionList(PDO $pdo) {
     $stmt->execute($params);
     $rows = array_map('obsDecorate', $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $types = [];
-    foreach (OBS_TYPES as $name => $color) {
-        $types[] = ['name' => $name, 'color' => $color];
-    }
-
     obsRespond([
         'status'   => 'success',
         'data'     => $rows,
-        'types'    => $types,
+        'types'    => obsTypeList(),
+        'statuses' => OBS_STATUSES
+    ]);
+}
+
+// Hanya daftar tipe/status (tanpa baris observation). Dipakai frontend yang
+// cuma butuh opsi form, agar tidak mengunduh seluruh observation.
+function obsActionMeta() {
+    obsRespond([
+        'status'   => 'success',
+        'types'    => obsTypeList(),
         'statuses' => OBS_STATUSES
     ]);
 }
@@ -405,11 +418,14 @@ function obsActionDetail(PDO $pdo) {
 
 // Unggah satu file media (foto/video) sebelum save; mengembalikan path tersimpan
 function obsActionUploadMedia(PDO $pdo) {
-    // Bersihkan unggahan yang ditinggalkan (form dibatalkan) setelah 24 jam.
-    try {
-        uploadDeleteOrphanFiles($pdo, 86400);
-    } catch (Throwable $e) {
-        error_log('[observationController] Cleanup media gagal: ' . $e->getMessage());
+    // Bersihkan unggahan yang ditinggalkan (form dibatalkan) setelah 24 jam,
+    // maksimal sekali per jam agar unggahan berikutnya tidak menunggu scan folder.
+    if (uploadCleanupDue($pdo)) {
+        try {
+            uploadDeleteOrphanFiles($pdo, 86400);
+        } catch (Throwable $e) {
+            error_log('[observationController] Cleanup media gagal: ' . $e->getMessage());
+        }
     }
 
     if (!isset($_FILES['file'])) {
@@ -615,15 +631,28 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
     $savedIds = [];
     $now = obsNowUtc();
 
+    // Ambil semua baris lama dalam beberapa query, bukan satu SELECT per baris.
+    $oldById = [];
+    $ids = array_values(array_unique(array_filter(array_map(
+        fn($u) => (int) ($u['id'] ?? 0), $updates
+    ), fn($id) => $id > 0)));
+    foreach (array_chunk($ids, 400) as $chunk) {
+        $in = implode(',', array_fill(0, count($chunk), '?'));
+        $stmt = $pdo->prepare("SELECT * FROM observations WHERE id IN ($in)");
+        $stmt->execute($chunk);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $oldById[(int) $row['id']] = $row;
+        }
+    }
+
     $pdo->beginTransaction();
+    $updateStmts = [];
     try {
         foreach ($updates as $u) {
             $id = (int)($u['id'] ?? 0);
             if ($id <= 0) continue;
 
-            $stmt = $pdo->prepare('SELECT * FROM observations WHERE id = ?');
-            $stmt->execute([$id]);
-            $old = $stmt->fetch(PDO::FETCH_ASSOC);
+            $old = $oldById[$id] ?? null;
             if (!$old) continue;
 
             $set = [];
@@ -696,7 +725,12 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
             $set[] = 'updated_at = :upd';
             $params[':upd'] = $now;
 
-            $pdo->prepare('UPDATE observations SET ' . implode(', ', $set) . ' WHERE id = :id')->execute($params);
+            // Prepared statement dipakai ulang untuk bentuk UPDATE yang sama.
+            $cacheKey = implode('|', array_keys($params));
+            if (!isset($updateStmts[$cacheKey])) {
+                $updateStmts[$cacheKey] = $pdo->prepare('UPDATE observations SET ' . implode(', ', $set) . ' WHERE id = :id');
+            }
+            $updateStmts[$cacheKey]->execute($params);
             $saved++;
             $savedIds[] = $id;
 
@@ -710,9 +744,22 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
         throw $e;
     }
 
-    $rows = array_map('obsDecorate', array_values(array_filter(array_map(
-        fn($id) => obsFetchOne($pdo, $id), $savedIds
-    ))));
+    // Ambil hasil akhir sekaligus, bukan satu query per baris.
+    $rows = [];
+    if ($savedIds) {
+        $byId = [];
+        foreach (array_chunk(array_values(array_unique($savedIds)), 400) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $pdo->prepare(OBS_SELECT . " WHERE o.id IN ($in)");
+            $stmt->execute($chunk);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $byId[(int) $row['id']] = obsDecorate($row);
+            }
+        }
+        foreach ($savedIds as $id) {
+            if (isset($byId[$id])) $rows[] = $byId[$id];
+        }
+    }
 
     obsRespond([
         'status'  => 'success',
@@ -734,6 +781,12 @@ try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
     if ($method === 'GET') {
+        // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
+        session_write_close();
+
+        if (isset($_GET['meta']) && !in_array($_GET['meta'], ['', '0'], true)) {
+            obsActionMeta();
+        }
         if (isset($_GET['id']) && $_GET['id'] !== '') {
             obsActionDetail($pdo);
         }

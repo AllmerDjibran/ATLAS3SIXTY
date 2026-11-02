@@ -36,31 +36,48 @@ document.addEventListener('DOMContentLoaded', () => {
         return `⏱ ${m}:${String(s).padStart(2, '0')}`;
     };
 
+    let pollInFlight = false;
     const poll = async () => {
-        let res;
+        // Tab tersembunyi tidak perlu menanyakan sesi; request juga tidak ditumpuk.
+        if (document.hidden || pollInFlight) return;
+        pollInFlight = true;
         try {
-            res = await fetch('auth.php?action=session_check', { cache: 'no-store' });
-        } catch (e) {
-            return; // server tak terjangkau; coba lagi pada tick berikutnya
-        }
-        if (!res.ok) return;
+            let res;
+            try {
+                res = await fetch('auth.php?action=session_check', { cache: 'no-store' });
+            } catch (e) {
+                return; // server tak terjangkau; coba lagi pada tick berikutnya
+            }
+            if (!res.ok) return;
 
-        const data = await res.json();
+            const data = await res.json();
 
-        if (!data.valid) {
-            window.location.href = 'index.php';
-            return;
-        }
+            if (!data.valid) {
+                window.location.href = 'index.php';
+                return;
+            }
 
-        if (data.remainingSeconds !== undefined && data.remainingSeconds < PV_IDLE_WARN_SECONDS) {
-            timerEl.textContent = fmt(data.remainingSeconds);
-            timerEl.classList.remove('hidden');
-        } else {
-            timerEl.classList.add('hidden');
+            if (data.remainingSeconds !== undefined && data.remainingSeconds < PV_IDLE_WARN_SECONDS) {
+                timerEl.textContent = fmt(data.remainingSeconds);
+                timerEl.classList.remove('hidden');
+            } else {
+                timerEl.classList.add('hidden');
+            }
+        } finally {
+            pollInFlight = false;
         }
     };
 
-    setInterval(poll, PV_IDLE_POLL_MS);
+    const schedulePoll = () => {
+        setTimeout(async () => {
+            await poll();
+            schedulePoll();
+        }, PV_IDLE_POLL_MS);
+    };
+    schedulePoll();
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) poll();
+    });
 
     // Pengaturan menit idle timeout (tab Users, khusus admin)
     const btnApplyIdle = document.getElementById('btnApplyIdleMinutes');

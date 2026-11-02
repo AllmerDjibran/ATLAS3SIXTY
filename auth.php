@@ -62,7 +62,7 @@ function pv_jsonOut(array $payload): void {
 function pv_touchPresence(PDO $pdo): void {
     if (!isset($_SESSION['user'])) return;
     try {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS user_presence (username TEXT PRIMARY KEY, last_seen TEXT NOT NULL)");
+        // Tabel dibuat sekali oleh migrasi databaseConnection; di sini hanya UPSERT.
         // last_seen disimpan UTC (sama seperti tabel lain); 'now' = UTC di SQLite
         $stmt = $pdo->prepare("INSERT INTO user_presence (username, last_seen)
                                VALUES (:u, datetime('now'))

@@ -94,12 +94,13 @@ bash tests/run.sh
 
 `tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
 lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
-sedang berjalan tidak disentuh. Saat ini suite berisi 17 unit test JS dan **316
+sedang berjalan tidak disentuh. Saat ini suite berisi 22 unit test JS dan **325
 pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
 user management, PI/dashboard, Reports (CRUD snippet/template/group, dokumen, email
 config), Procedures (skor & kepemilikan run), kuota/keamanan unggahan, blokir router,
-serta tools audit uploads. Tes ini tidak membuka browser; smoke test UI memakai
+serta tools audit uploads. Unit test JS juga mengunci batas tampil toast (anti-loop)
+dan wrapper CSRF. Tes ini tidak membuka browser; smoke test UI memakai
 instance terisolasi dan checklist manual ada di `TESTING_REPORT.md`.
 
 ### Akses dari perangkat lain di jaringan lokal
@@ -121,17 +122,35 @@ Cukup untuk uji internal, bukan untuk pemakaian bersamaan.
 ### Production / pemakaian bersama (Apache)
 
 Arahkan `DocumentRoot` ke folder ini dan pastikan `AllowOverride FileInfo` aktif agar
-`.htaccess` berlaku. Untuk PHP built-in server, peran `.htaccess` digantikan `router.php`.
+`.htaccess` berlaku (termasuk kompresi `mod_deflate` dan cache aset `mod_headers`).
+Untuk PHP built-in server, peran `.htaccess` digantikan `router.php` (kompresi zlib otomatis
+dan cache aset statis).
 
 ### Variabel lingkungan (opsional)
 
 | Nama | Fungsi |
 | --- | --- |
 | `ATLAS_DB_PATH` | Pindahkan `database.db` ke luar web root, mis. `F:/atlas-data/database.db` |
+| `ATLAS_DB_JOURNAL` | `delete` memaksa journal mode DELETE (untuk DB di share jaringan); default WAL |
 | `ATLAS_PI_PASSWORD` | Password PI Historian diambil dari environment, bukan dari tabel `settings` |
 | `ATLAS_UPLOAD_QUOTA_MB` | Batas total penyimpanan `uploads/` dalam MB (default `2048`) |
 
 Skema dan tabel dibuat otomatis saat koneksi pertama, jadi folder kosong pun langsung jalan.
+
+### Backup database (WAL)
+
+Mode default sekarang **WAL** agar pembaca dan penulis tidak saling mengunci. Saat WAL aktif,
+perubahan terbaru bisa berada di `database.db-wal`, jadi **jangan hanya menyalin `database.db`**.
+Gunakan salah satu cara berikut saat aplikasi berhenti atau dalam jendela tenang:
+
+```bash
+sqlite3 database/database.db "VACUUM INTO 'database/database_backup.db'"
+```
+
+atau `sqlite3 database/database.db ".backup 'database/database_backup.db'"`.
+Kedua perintah menghasilkan satu file konsisten; file `-wal`/`-shm` tidak perlu disalin.
+Jika database diletakkan di share jaringan yang tidak mendukung WAL, set
+`ATLAS_DB_JOURNAL=delete` dan kembali ke prosedur salin file biasa saat aplikasi berhenti.
 
 ---
 
@@ -202,6 +221,46 @@ Catatan:
 - Guard: menyimpan konfigurasi = admin; pengiriman = admin/contributor berstatus approved.
 - Gagal kirim → toast berisi pesan SMTP dari PHPMailer (mis. login ditolak, timeout,
   sertifikat), tanpa membocorkan kredensial.
+
+---
+
+## Kinerja dan optimasi
+
+Optimasi efisiensi (Fase 2–3) tidak mengubah tampilan, alur, label, maupun nama
+endpoint/field API. Hasil yang terlihat hanya halaman terasa lebih ringan.
+
+### Hasil ukur (DB seed: 300 scene, 10.000 observation, 5.000 tag, 3.000 nav link)
+
+| Metrik | Sebelum | Sesudah |
+| --- | --- | --- |
+| Startup (request / byte) | 45 / 24,65 MB | 32 / 0,99 MB |
+| Waktu sampai Dashboard tampil | 18.061 ms | 114 ms |
+| Node DOM setelah startup | 988.179 | 1.963 |
+| Long task saat startup | 7 (8.752 ms) | 0 |
+| Klik ulang tab dalam TTL | 2 request data | 0 request data |
+| Scroll 10.000 baris | 30/30 frame drop, 40 long task | 0 frame drop, 0 long task |
+| `observationController?meta=1` | 285,2 ms / 20,45 MB | 6,8 ms / 541 B |
+| GET paralel (session lock) | 593–649 ms | 416–458 ms |
+
+### Yang membuatnya lebih ringan
+
+- **Satu daftar scene bersama** — `atlasLoadScenes()` (`utils.js`) menggabungkan request
+  `getScenes.php` yang berjalan bersamaan dan menyimpan hasil sukses selama 30 detik;
+  Viewer, Config, Observations, dan Reports tidak lagi mengunduh daftar yang sama berulang.
+- **Data Manager bertahap** — tabel di layar lebar (>150 baris) memakai virtual scroll
+  (hanya baris yang terlihat dirender); di layar sempit tetap memakai layout kartu yang
+  sudah ada. Pencarian diberi debounce, opsi filter di-cache, dan fokus input dipertahankan
+  saat baris di-unmount.
+- **Tab dimuat saat dibuka** — panorama viewer dan daftar scene Config tidak lagi dimuat
+  saat halaman pertama tampil; panorama baru diambil setelah tab Viewer diklik.
+- **Cache Reports** — data observation/tag/snippet/template/group di-cache 30 detik dan
+  daftar dokumen 15 detik, lalu diinvalidasi setiap kali data diubah.
+- **PI lebih hemat** — polling dihentikan saat tab browser tidak aktif (`document.hidden`).
+- **Database** — WAL + `busy_timeout=5000`, DDL dijaga `PRAGMA user_version` (sekali per
+  database, bukan tiap request), plus indeks untuk due date, lampiran terbaru, dan run
+  prosedur. GET melepas session lock lewat `session_write_close()` sebelum query.
+- **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate) dan aset `css/js/lib`
+  memakai `Cache-Control` 30 hari, sedangkan endpoint PHP tetap `no-store`.
 
 ---
 
@@ -541,3 +600,17 @@ version 14.5.1
 - **Users — reset password**: dialog reset memakai `inputType: 'password'`, sehingga password baru tidak lagi terlihat saat diketik
 - **Kebersihan kode**: `partials/observationsPage.php` (tidak pernah di-include) dihapus; observations tetap dikelola `dataManagerPage.php`
 - verifikasi: `bash tests/run.sh` lulus 17/17 unit JS + **325/325** API (assertion baru memastikan folder laporan kosong ikut terhapus); `php -l` 41/41 dan `node --check` 20/20 bersih; UI terisolasi pada viewport 831×785 membuktikan task tidak hilang saat tambah/hapus baris, kanvas simulasi 778×375 dengan 2 hotspot, input reset ber-type password, dan hotspot langkah 2 kehilangan `ps-hs-warn` setelah langkah 1 selesai
+
+version 14.5.2
+- **Data Manager tidak lagi menampilkan data scene yang sudah dihapus**: setelah hapus scene lewat Config, `dmOnSceneDeleted()` membuang baris milik scene itu dari cache Nav Links, Tag Editor, dan Observations — termasuk nav link dari scene lain yang MENUJU scene tersebut karena backend ikut menghapusnya. Staging untuk baris yang hilang dibersihkan, filter scene/area yang sudah tidak ada direset, dan mode tanpa staging lain dimuat ulang dari server saat tab dibuka; staging milik scene lain tetap dipertahankan
+- **Daftar scene global ikut disegarkan**: `refreshScenesAfterDelete()` memanggil `fetchScenesFromDB()` sehingga `scenesData`, dropdown viewer, Reports, dan Procedures tidak lagi memuat scene terhapus; `loadScenes()` jatuh ke scene pertama yang tersisa, bukan tetap menunjuk scene terhapus
+- **Viewer berpindah otomatis**: bila panorama yang sedang tampil ikut terhapus, viewer memuat scene pertama yang tersisa beserta hotspot/minimap-nya; `populateSceneDropdown()` memilih scene berdasarkan `viewerSceneId`, bukan index lama yang bisa bergeser setelah penghapusan
+- verifikasi UI terisolasi (DB salinan, dua scene): cache ketiga mode dimuat lebih dulu (2/2/2 baris), lalu scene 1 dihapus lewat Config → Nav Links 0 baris, Tag Editor dan Observations masing-masing 1 baris milik scene 2, filter scene hanya berisi SCN-2, `scenesData` tinggal scene 2, dropdown viewer menunjuk Scene Two, dan viewer otomatis berpindah dari scene 1 ke scene 2; tanpa error console. `bash tests/run.sh` tetap 17/17 unit JS + 325/325 API
+
+version 14.6.0
+- **optimasi efisiensi menyeluruh tanpa perubahan UX** (DB, backend, frontend, aset): startup turun dari 45 request/24,65 MB menjadi 32 request/0,99 MB, Dashboard tampil 114 ms (sebelumnya 18.061 ms), node DOM 1.963 (sebelumnya 988.179), dan 0 long task saat startup. Rincian metrik dan tekniknya ada di bagian **Kinerja dan optimasi**
+- **Data Manager virtual scroll**: tabel >150 baris di layar lebar hanya merender baris yang terlihat; layout kartu ≤860 px, staging, Save All, Discard, filter, CSV, dan fokus input tetap sama. Scroll 10.000 baris kini 0 frame drop/0 long task (sebelumnya 30 frame drop/40 long task)
+- **satu sumber daftar scene**: `atlasLoadScenes()` menggabungkan request bersamaan dan meng-cache hasil 30 detik; panorama viewer dan daftar scene Config baru dimuat saat tabnya dibuka; cache Reports (data 30 detik, dokumen 15 detik) diinvalidasi setiap mutasi; polling PI berhenti saat tab browser tidak aktif
+- **database & jaringan**: WAL + `busy_timeout=5000` (fallback DELETE lewat `ATLAS_DB_JOURNAL`), DDL dijaga `PRAGMA user_version` sehingga tidak dijalankan tiap request, indeks baru untuk due date/lampiran terbaru/run prosedur, GET melepas session lock lebih awal; respons dikompres dan aset statis memakai cache 30 hari (`.htaccess` + `router.php`)
+- **bug ditemukan saat uji fungsional**: `atlasToast` tidak lagi berputar tanpa henti ketika toast melebihi 5 (dismiss baru melepas elemen setelah animasi 240 ms); marker observation tidak lagi memicu `TypeError` saat fetch scene lama selesai ketika viewer baru masih memuat panorama; halaman akun pending tidak lagi memanggil `getScenes.php`/`piController.php?settings` (403) karena guard kini memeriksa tab yang benar-benar terlihat
+- verifikasi: `bash tests/run.sh` lulus **22/22 unit JS + 325/325 API**; `php -l` seluruh file PHP dan `node --check` bersih; suite UI browser terisolasi (DB seed 10.000 observation) **49/49 lulus** — login/register/logout, idle, login ganda, CSRF, role admin/visitor, Viewer, Config, Nav/Tag/Observation, Reports (tanpa membuka dialog print), Procedures, Dashboard, Users, responsif 360/768/1280/1920, tanpa error console dan tanpa 4xx/5xx tak terduga

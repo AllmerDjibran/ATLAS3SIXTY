@@ -25,6 +25,9 @@ if (($_SESSION['status'] ?? 'guest') !== 'approved') {
 
 $isAdmin = ($_SESSION['role'] ?? '') === 'admin';
 
+// GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
+session_write_close();
+
 try {
     $pdo = getDBConnection();
 

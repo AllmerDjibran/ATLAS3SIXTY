@@ -48,11 +48,13 @@ try {
         jsonError('Metode request tidak didukung.', 405);
     }
 
-    // Bersihkan panorama orphan yang sudah lebih dari 24 jam (mis. simpan yang gagal).
-    try {
-        uploadDeleteOrphanFiles($pdo, 86400);
-    } catch (Throwable $e) {
-        error_log('[configFormController] Cleanup panorama gagal: ' . $e->getMessage());
+    // Bersihkan panorama orphan yang sudah lebih dari 24 jam (maksimal sekali per jam).
+    if (uploadCleanupDue($pdo)) {
+        try {
+            uploadDeleteOrphanFiles($pdo, 86400);
+        } catch (Throwable $e) {
+            error_log('[configFormController] Cleanup panorama gagal: ' . $e->getMessage());
+        }
     }
 
     // Ambil ID tersembunyi jika ada (menandakan mode Edit/Update)

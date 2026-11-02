@@ -9,9 +9,16 @@ let compassPollId = null;
 // Fallback koordinat jika scene belum punya lat/lng (mis. sebelum data dimuat)
 const MINIMAP_DEFAULT_LATLNG = [-7.9826, 112.6308];
 
+function viewerPanelVisible() {
+    const panel = document.getElementById('panelViewer');
+    return !!panel && !panel.classList.contains('hidden');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initMiniMap();
-    startCompassSync();
+
+    // Kompas hanya perlu berdetak saat Viewer terlihat.
+    if (viewerPanelVisible()) startCompassSync();
 
     // Pastikan ukuran minimap & kompas tersinkron saat tab Viewer dibuka
     // (container tersembunyi tidak punya ukuran, jadi Leaflet perlu di-refresh)
@@ -20,9 +27,20 @@ document.addEventListener('DOMContentLoaded', () => {
         tabViewer.addEventListener('click', () => {
             setTimeout(() => {
                 if (miniMap) miniMap.invalidateSize();
+                startCompassSync();
             }, 300);
         });
     }
+
+    ['tabConfig', 'tabNavLinks', 'tabTagEditor', 'tabObservations',
+        'tabReports', 'tabProcedures', 'tabDashboard', 'tabUsers'].forEach(id => {
+        document.getElementById(id)?.addEventListener('click', stopCompassSync);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopCompassSync();
+        else if (viewerPanelVisible()) startCompassSync();
+    });
 });
 
 /**
@@ -53,8 +71,6 @@ function updateMiniMap(scene) {
         console.warn("updateMiniMap: Objek scene kosong/undefined.");
         return;
     }
-
-    console.log("Data scene aktif di minimap:", scene); // Debugging cek isi data
 
     const lat = parseFloat(scene.latitude);
     const lng = parseFloat(scene.longitude);
@@ -88,6 +104,7 @@ function updateMiniMap(scene) {
 
 function startCompassSync() {
     stopCompassSync();
+    if (document.hidden || !viewerPanelVisible()) return;
     compassPollId = setInterval(updateCompassNeedle, 100);
 }
 

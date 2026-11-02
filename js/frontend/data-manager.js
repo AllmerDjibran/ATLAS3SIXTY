@@ -26,6 +26,8 @@ let dmType = '';
 let dmSearch = '';
 let dmLoaded = {};     // { mode: true }
 let dmPendingObsEdit = null;
+let dmOptsCache = {};   // cache array opsi <select> per jenis
+let dmSearchTimer = null; // debounce input pencarian
 
 function dmEl(id) { return document.getElementById(id); }
 
@@ -183,10 +185,252 @@ function dmFiltered() {
 // RENDER TABEL
 // ==========================================
 
+let dmRenderToken = 0;
+
+// Windowing hanya untuk tabel besar di layar lebar. Di layout kartu (≤860px)
+// seluruh baris dirender seperti sebelumnya karena halaman yang menggulir.
+const DM_VIRTUAL_THRESHOLD = 150;
+const DM_VIRTUAL_OVERSCAN = 8;
+const DM_VIRTUAL_ROW_ESTIMATE = 52;
+const dmVirtual = {
+    active: false,
+    rows: [],
+    cols: [],
+    heights: [],
+    measured: Object.create(null),   // tinggi terukur per mode:id
+    layout: null,                    // 'desktop' | 'compact' — cache tinggi tidak boleh tercampur
+    viewport: 0,                     // tinggi wrap terakhir yang wajar (tbody kosong membuat wrap mengempis)
+    prefix: [0],
+    start: -1,
+    end: -1,
+    filterKey: null,
+    token: 0,
+    raf: 0,
+    measureRaf: 0,
+    wrap: null,
+    ro: null,
+};
+
+function dmVirtualIsCompact() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
+}
+
+function dmBuildRow(item, cols) {
+    const tr = document.createElement('tr');
+    tr.dataset.dmId = String(item.id);
+    if (dmDirty()[item.id]) tr.classList.add('te-row-dirty');
+    const data = dmMerged(item);
+    cols.forEach(col => tr.appendChild(dmCell(col, item, data, tr)));
+    return tr;
+}
+
+function dmCaptureCellFocus() {
+    const ae = document.activeElement;
+    const body = dmEl('dmBody');
+    if (!body || !ae || !body.contains(ae) || !ae.dataset.dmId || !ae.dataset.dmField) return null;
+    const focus = { id: ae.dataset.dmId, field: ae.dataset.dmField, start: null, end: null };
+    try {
+        if (typeof ae.selectionStart === 'number') {
+            focus.start = ae.selectionStart;
+            focus.end = ae.selectionEnd;
+        }
+    } catch (e) {
+        // select/number tidak mendukung selectionStart
+    }
+    return focus;
+}
+
+function dmRestoreCellFocus(focus) {
+    if (!focus) return;
+    const body = dmEl('dmBody');
+    if (!body) return;
+    const el = body.querySelector(
+        `[data-dm-id="${focus.id}"][data-dm-field="${focus.field}"]`);
+    if (!el) return;
+    try {
+        el.focus({ preventScroll: true });
+        if (focus.start !== null && typeof el.setSelectionRange === 'function') {
+            el.setSelectionRange(focus.start, focus.end);
+        }
+    } catch (e) {
+        // fokus hilang saat baris keluar dari window; tidak fatal
+    }
+}
+
+// Simpan nilai sel yang sedang difokuskan sebelum barisnya di-unmount.
+function dmFlushActiveCell() {
+    const body = dmEl('dmBody');
+    const ae = document.activeElement;
+    if (!body || !ae || !body.contains(ae) || !ae.dataset.dmId || !ae.dataset.dmField) return;
+    const item = DM_MODES[dmMode].items.find(x => String(x.id) === ae.dataset.dmId);
+    if (!item) return;
+    dmStage(item, ae.dataset.dmField, ae.value, ae.closest('tr'));
+}
+
+// Urutan yang sama dengan server: Open/In Progress dulu, due terdekat, lalu terbaru.
+function dmSortObsItems(items) {
+    items.sort((a, b) => {
+        const ac = a.status === 'Closed' ? 1 : 0;
+        const bc = b.status === 'Closed' ? 1 : 0;
+        if (ac !== bc) return ac - bc;
+        const an = a.due_date ? 0 : 1;
+        const bn = b.due_date ? 0 : 1;
+        if (an !== bn) return an - bn;
+        const ad = a.due_date || '';
+        const bd = b.due_date || '';
+        if (ad !== bd) return ad < bd ? -1 : 1;
+        return Number(b.id) - Number(a.id);
+    });
+}
+
+function dmVirtualKey() {
+    return [dmMode, dmArea, dmScene, dmStatus, dmType, dmSearch].join('\u0001');
+}
+
+function dmVirtualItemKey(item) {
+    return dmMode + ':' + item.id;
+}
+
+function dmVirtualBuildPrefix() {
+    const n = dmVirtual.rows.length;
+    const prefix = new Array(n + 1);
+    prefix[0] = 0;
+    for (let i = 0; i < n; i++) {
+        prefix[i + 1] = prefix[i] + (dmVirtual.heights[i] || DM_VIRTUAL_ROW_ESTIMATE);
+    }
+    dmVirtual.prefix = prefix;
+}
+
+function dmVirtualIndexAt(y) {
+    const prefix = dmVirtual.prefix;
+    const n = dmVirtual.rows.length;
+    if (!n) return 0;
+    let lo = 0, hi = n;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (prefix[mid] <= y) lo = mid + 1;
+        else hi = mid;
+    }
+    return Math.min(n - 1, Math.max(0, lo - 1));
+}
+
+function dmVirtualSetup() {
+    const body = dmEl('dmBody');
+    const wrap = body?.closest('.te-table-wrap');
+    if (!wrap || dmVirtual.wrap === wrap) return;
+    dmVirtual.wrap = wrap;
+    wrap.addEventListener('scroll', () => {
+        if (!dmVirtual.active || dmVirtual.raf) return;
+        dmVirtual.raf = requestAnimationFrame(() => {
+            dmVirtual.raf = 0;
+            dmVirtualRenderFrame(false);
+        });
+    }, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+        dmVirtual.ro = new ResizeObserver(() => {
+            if (dmVirtual.active && !dmVirtualIsCompact()) dmVirtualRenderFrame(true);
+        });
+        dmVirtual.ro.observe(wrap);
+    }
+}
+
+function dmVirtualReset(rows, cols) {
+    dmVirtual.rows = rows;
+    dmVirtual.cols = cols;
+    dmVirtual.heights = rows.map(item =>
+        dmVirtual.measured[dmVirtualItemKey(item)] || DM_VIRTUAL_ROW_ESTIMATE);
+    dmVirtualBuildPrefix();
+    dmVirtual.start = -1;
+    dmVirtual.end = -1;
+}
+
+function dmVirtualSpacer(height, colCount) {
+    const tr = document.createElement('tr');
+    tr.className = 'dm-spacer';
+    const td = document.createElement('td');
+    td.colSpan = Math.max(1, colCount);
+    td.style.height = Math.max(0, height) + 'px';
+    tr.appendChild(td);
+    return tr;
+}
+
+function dmVirtualRenderFrame(force) {
+    const body = dmEl('dmBody');
+    const wrap = dmVirtual.wrap;
+    if (!dmVirtual.active || !body || !wrap || dmVirtual.token !== dmRenderToken) return;
+    if (dmVirtualIsCompact()) return;   // layout kartu memakai jalur render bertahap
+
+    const rows = dmVirtual.rows;
+    const cols = dmVirtual.cols;
+    if (!rows.length) return;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const bodyTop = body.getBoundingClientRect().top - wrapRect.top + wrap.scrollTop;
+    const y = Math.max(0, wrap.scrollTop - bodyTop);
+    if (wrap.clientHeight > 80) dmVirtual.viewport = wrap.clientHeight;
+    const viewport = dmVirtual.viewport || wrap.clientHeight || 600;
+
+    let start = Math.max(0, dmVirtualIndexAt(y) - DM_VIRTUAL_OVERSCAN);
+    let end = Math.min(rows.length, dmVirtualIndexAt(y + viewport) + 1 + DM_VIRTUAL_OVERSCAN);
+    if (end <= start) end = Math.min(rows.length, start + 1);
+    if (!force && start === dmVirtual.start && end === dmVirtual.end) return;
+
+    const focus = dmCaptureCellFocus();
+    dmFlushActiveCell();
+
+    const frag = document.createDocumentFragment();
+    frag.appendChild(dmVirtualSpacer(dmVirtual.prefix[start], cols.length));
+    for (let i = start; i < end; i++) {
+        const tr = dmBuildRow(rows[i], cols);
+        tr.dataset.dmIndex = String(i);
+        frag.appendChild(tr);
+    }
+    frag.appendChild(dmVirtualSpacer(dmVirtual.prefix[rows.length] - dmVirtual.prefix[end], cols.length));
+    body.replaceChildren(frag);
+    dmRestoreCellFocus(focus);
+
+    dmVirtual.start = start;
+    dmVirtual.end = end;
+    if (dmVirtual.measureRaf) cancelAnimationFrame(dmVirtual.measureRaf);
+    dmVirtual.measureRaf = requestAnimationFrame(() => {
+        dmVirtual.measureRaf = 0;
+        dmVirtualMeasure();
+    });
+}
+
+function dmVirtualMeasure() {
+    const body = dmEl('dmBody');
+    if (!dmVirtual.active || dmVirtualIsCompact() || !body || dmVirtual.token !== dmRenderToken) return;
+
+    let changed = false;
+    body.querySelectorAll('tr[data-dm-index]').forEach(tr => {
+        const index = Number(tr.dataset.dmIndex);
+        const item = dmVirtual.rows[index];
+        if (!item) return;
+        const height = tr.getBoundingClientRect().height;
+        if (height > 0 && Math.abs(height - dmVirtual.heights[index]) > 0.5) {
+            dmVirtual.heights[index] = height;
+            dmVirtual.measured[dmVirtualItemKey(item)] = height;
+            changed = true;
+        }
+    });
+    if (!changed) return;
+
+    dmVirtualBuildPrefix();
+    const spacers = body.querySelectorAll('tr.dm-spacer td');
+    if (spacers.length === 2) {
+        spacers[0].style.height = Math.max(0, dmVirtual.prefix[dmVirtual.start]) + 'px';
+        spacers[1].style.height =
+            Math.max(0, dmVirtual.prefix[dmVirtual.rows.length] - dmVirtual.prefix[dmVirtual.end]) + 'px';
+    }
+}
+
 function dmRenderTable() {
     const head = dmEl('dmHead');
     const body = dmEl('dmBody');
     if (!head || !body) return;
+
+    dmFlushActiveCell();
 
     const cols = dmCols(dmMode);
     head.innerHTML = '<tr>' + cols.map(c => `<th>${c.label}</th>`).join('') + '</tr>';
@@ -195,36 +439,84 @@ function dmRenderTable() {
     const countEl = dmEl('dmRowCount');
     if (countEl) countEl.textContent = `${rows.length} ${DM_MODES[dmMode].label.toLowerCase()}`;
 
-    body.innerHTML = '';
+    // Batalkan render sebelumnya yang belum selesai (mis. filter diketik cepat)
+    const token = ++dmRenderToken;
+    dmVirtual.token = token;
+    dmVirtualSetup();
+
+    const wrap = body.closest('.te-table-wrap');
+    const filterKey = dmVirtualKey();
+    if (dmVirtual.filterKey !== filterKey) {
+        dmVirtual.filterKey = filterKey;
+        if (wrap) wrap.scrollTop = 0;
+    }
+
     dmEl('dmEmpty')?.classList.toggle('hidden', rows.length > 0);
 
-    rows.forEach(item => {
-        const dirtyPatch = dmDirty()[item.id];
-        const tr = document.createElement('tr');
-        if (dirtyPatch) tr.classList.add('te-row-dirty');
-        const data = dmMerged(item);
+    const compact = dmVirtualIsCompact();
+    if (dmVirtual.layout !== compact) {
+        // Tinggi baris layout kartu (mobile) tidak berlaku untuk tabel desktop.
+        dmVirtual.layout = compact;
+        dmVirtual.measured = Object.create(null);
+    }
+    const useVirtual = rows.length > DM_VIRTUAL_THRESHOLD && !compact;
+    dmVirtual.active = useVirtual;
 
-        cols.forEach(col => tr.appendChild(dmCell(col, item, data, tr)));
-        body.appendChild(tr);
-    });
+    if (!useVirtual) {
+        if (dmVirtual.raf) {
+            cancelAnimationFrame(dmVirtual.raf);
+            dmVirtual.raf = 0;
+        }
+        body.innerHTML = '';
 
+        // Render bertahap untuk tabel kecil: tetap responsif tanpa windowing.
+        const CHUNK = 60;
+        let index = 0;
+        const appendChunk = () => {
+            if (token !== dmRenderToken) return;
+            const frag = document.createDocumentFragment();
+            const end = Math.min(index + CHUNK, rows.length);
+            for (; index < end; index++) frag.appendChild(dmBuildRow(rows[index], cols));
+            body.appendChild(frag);
+            if (index < rows.length) requestAnimationFrame(appendChunk);
+        };
+        appendChunk();
+        dmUpdateBar();
+        return;
+    }
+
+    // Jangan kosongkan tbody dulu: wrap bisa mengempis ke tinggi header dan
+    // membuat perhitungan window hanya berisi satu baris. Baris lama diganti
+    // sekaligus oleh dmVirtualRenderFrame.
+    if (wrap && wrap.clientHeight > 80) dmVirtual.viewport = wrap.clientHeight;
+    dmVirtualReset(rows, cols);
+    dmVirtualRenderFrame(true);
     dmUpdateBar();
 }
 
+function dmClearOptionsCache() {
+    dmOptsCache = {};
+}
+
 function dmCellOptions(kind) {
+    if (dmOptsCache[kind]) return dmOptsCache[kind];
+
+    let options = [];
     if (kind === 'targetScenes') {
-        return dmScenesSource().map(s => [String(s.id), dmSceneOptionLabel(s)]);
-    }
-    if (kind === 'symbols') return DM_NAV_SYMBOLS;
-    if (kind === 'icons') return (typeof TAG_ICON_OPTIONS !== 'undefined' ? TAG_ICON_OPTIONS : []).map(i => [i, i]);
-    if (kind === 'statuses') {
-        return (typeof obsStatuses !== 'undefined' ? obsStatuses : ['Open', 'In Progress', 'Closed']).map(s => [s, s]);
-    }
-    if (kind === 'types') {
-        return [['', '— Tanpa tipe —']].concat(
+        options = dmScenesSource().map(s => [String(s.id), dmSceneOptionLabel(s)]);
+    } else if (kind === 'symbols') {
+        options = DM_NAV_SYMBOLS;
+    } else if (kind === 'icons') {
+        options = (typeof TAG_ICON_OPTIONS !== 'undefined' ? TAG_ICON_OPTIONS : []).map(i => [i, i]);
+    } else if (kind === 'statuses') {
+        options = (typeof obsStatuses !== 'undefined' ? obsStatuses : ['Open', 'In Progress', 'Closed']).map(s => [s, s]);
+    } else if (kind === 'types') {
+        options = [['', '— Tanpa tipe —']].concat(
             (typeof obsTypes !== 'undefined' ? obsTypes : []).map(t => [t.name, t.name]));
     }
-    return [];
+
+    dmOptsCache[kind] = options;
+    return options;
 }
 
 // Tampilan sel untuk user yang boleh melihat tapi tidak boleh mengubah (visitor)
@@ -293,12 +585,48 @@ function dmCell(col, item, data, tr) {
     } else if (col.type === 'select') {
         const sel = document.createElement('select');
         sel.className = 'te-input';
-        dmCellOptions(col.opts).forEach(([value, label]) => {
+        const currentValue = String(data[col.key] ?? '');
+        const buildOption = (value, label) => {
             const opt = document.createElement('option');
-            opt.value = value; opt.textContent = label;
-            if (String(value) === String(data[col.key] ?? '')) opt.selected = true;
-            sel.appendChild(opt);
-        });
+            opt.value = value;
+            opt.textContent = label;
+            if (String(value) === currentValue) opt.selected = true;
+            return opt;
+        };
+
+        if (col.opts === 'targetScenes') {
+            // Daftar scene bisa berisi ratusan/ribuan opsi. Isi penuh hanya saat dropdown
+            // benar-benar dibuka, agar tabel tidak membuat ribuan <option> per baris.
+            const options = dmCellOptions('targetScenes');
+            const hit = options.find(([value]) => String(value) === currentValue);
+            sel.appendChild(buildOption(currentValue, hit ? hit[1] : currentValue));
+
+            const fill = () => {
+                if (sel.dataset.full === '1') return;
+                sel.dataset.full = '1';
+                const selected = sel.value;
+                const options = dmCellOptions('targetScenes');
+                const fragment = document.createDocumentFragment();
+                let found = false;
+                options.forEach(([value, label]) => {
+                    if (String(value) === String(selected)) found = true;
+                    fragment.appendChild(buildOption(value, label));
+                });
+                if (!found) fragment.prepend(buildOption(selected, selected));
+                sel.replaceChildren(fragment);
+                sel.value = selected;
+            };
+            sel.addEventListener('focus', fill);
+            sel.addEventListener('pointerdown', fill);
+            sel.addEventListener('mousedown', fill);
+            sel.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') fill();
+            });
+        } else {
+            dmCellOptions(col.opts).forEach(([value, label]) => sel.appendChild(buildOption(value, label)));
+        }
+        sel.dataset.dmId = String(item.id);
+        sel.dataset.dmField = col.key;
         sel.addEventListener('change', () => dmStage(item, col.key, sel.value, tr));
         td.appendChild(sel);
 
@@ -307,6 +635,8 @@ function dmCell(col, item, data, tr) {
         ta.className = 'te-input te-input-textarea';
         ta.rows = 2;
         ta.value = data[col.key] || '';
+        ta.dataset.dmId = String(item.id);
+        ta.dataset.dmField = col.key;
         ta.addEventListener('input', () => dmStage(item, col.key, ta.value, tr));
         td.appendChild(ta);
 
@@ -315,6 +645,8 @@ function dmCell(col, item, data, tr) {
         inp.type = 'number'; inp.step = 'any';
         inp.className = 'te-input';
         inp.value = data[col.key] ?? '';
+        inp.dataset.dmId = String(item.id);
+        inp.dataset.dmField = col.key;
         inp.addEventListener('input', () => dmStage(item, col.key, inp.value, tr));
         td.appendChild(inp);
 
@@ -323,6 +655,8 @@ function dmCell(col, item, data, tr) {
         inp.type = 'text';
         inp.className = 'te-input';
         inp.value = data[col.key] || '';
+        inp.dataset.dmId = String(item.id);
+        inp.dataset.dmField = col.key;
         inp.addEventListener('input', () => dmStage(item, col.key, inp.value, tr));
         td.appendChild(inp);
     }
@@ -448,6 +782,7 @@ async function dmDelete(item) {
 
 // Segarkan viewer / daftar Config bila scene terdampak sedang tampil
 function dmAfterMutation(item) {
+    if (typeof vtsInvalidateCache === 'function') vtsInvalidateCache();
     const sid = item && item.scene_id;
     if (!sid) return;
     if (dmMode === 'nav' && typeof refreshNavLinks === 'function') refreshNavLinks(sid);
@@ -930,7 +1265,19 @@ async function dmSaveObs() {
         }
         if (result.status !== 'success') { atlasToast.error(result.message || 'Gagal menyimpan.'); return; }
         dmCloseModal();
-        await dmLoad('obs');
+        // Respons save sudah berisi baris lengkap: patch di memori, tanpa unduh ulang 10k baris.
+        if (result.data && result.data.id) {
+            const items = DM_MODES.obs.items;
+            const idx = items.findIndex(x => String(x.id) === String(result.data.id));
+            if (idx >= 0) items[idx] = Object.assign({}, items[idx], result.data);
+            else items.push(result.data);
+            // Nilai dari form sudah tersimpan: buang staging lama baris ini.
+            delete DM_MODES.obs.dirty[result.data.id];
+            dmSortObsItems(items);
+            dmRenderTable();
+        } else {
+            await dmLoad('obs');
+        }
         dmAfterMutation({ scene_id: sceneId });
         atlasToast.success(result.message);
     } catch (err) {
@@ -997,6 +1344,11 @@ async function dmOpenMediaGallery(item) {
 
 function dmSetMode(mode) {
     dmMode = mode;
+    dmClearOptionsCache();
+    if (dmSearchTimer !== null) {
+        clearTimeout(dmSearchTimer);
+        dmSearchTimer = null;
+    }
     const title = dmEl('dmSectionTitle');
     if (title) title.textContent = DM_MODES[mode].iconLabel || DM_MODES[mode].label;
     dmEl('dmStatusFilter')?.classList.toggle('hidden', mode !== 'obs');
@@ -1030,12 +1382,58 @@ function dmItemsLoaded(mode) {
 // Tandai cache mode tidak segar (mis. setelah perubahan dari halaman Config).
 // Cache tidak dibuang bila masih ada perubahan yang belum disimpan.
 function dmInvalidate(mode) {
+    if (typeof vtsInvalidateCache === 'function') vtsInvalidateCache();
+    dmClearOptionsCache();
     if (!mode || !dmLoaded[mode]) return;
     if (Object.keys(DM_MODES[mode].dirty || {}).length) return;
     dmLoaded[mode] = false;
 }
 
-async function dmLoad(mode) {
+// Scene dihapus dari Config: buang baris milik scene tersebut dari cache ketiga mode
+// (nav link juga yang MENUJU scene itu, karena backend ikut menghapusnya), bersihkan
+// staging untuk baris yang hilang, lalu minta muat ulang bila tidak ada staging lain.
+function dmOnSceneDeleted(sceneId) {
+    const id = String(sceneId);
+    if (!id) return;
+    dmClearOptionsCache();
+
+    Object.keys(DM_MODES).forEach(mode => {
+        const m = DM_MODES[mode];
+        if (!m) return;
+        m.items = (m.items || []).filter(it =>
+            String(it.scene_id) !== id &&
+            !(mode === 'nav' && String(it.target_scene_id) === id));
+        const ids = new Set(m.items.map(it => String(it.id)));
+        Object.keys(m.dirty || {}).forEach(key => {
+            if (!ids.has(String(key))) delete m.dirty[key];
+        });
+        if (!Object.keys(m.dirty || {}).length) dmLoaded[mode] = false;
+    });
+
+    // Filter yang menunjuk scene/area yang sudah tidak ada jangan sampai menyisakan tabel kosong.
+    const scenes = dmSceneList();
+    if (dmScene && !scenes.some(s => String(s.id) === String(dmScene))) dmScene = '';
+    if (dmArea && !scenes.some(s => s.area === dmArea)) dmArea = '';
+
+    dmPopulateFilters();
+    dmRenderTable();
+}
+
+const dmLoadRequests = {};
+
+// Panggilan ganda untuk mode yang sama (mis. tab diklik saat edit dari viewer
+// meminta mode yang sama) berbagi satu request yang sedang berjalan.
+function dmLoad(mode) {
+    if (dmLoadRequests[mode]) return dmLoadRequests[mode];
+    const request = dmLoadNow(mode);
+    dmLoadRequests[mode] = request;
+    request.finally(() => {
+        if (dmLoadRequests[mode] === request) delete dmLoadRequests[mode];
+    });
+    return request;
+}
+
+async function dmLoadNow(mode) {
     try {
         const response = await fetch(DM_MODES[mode].endpoint);
         const result = await response.json();
@@ -1048,6 +1446,7 @@ async function dmLoad(mode) {
 
         if (mode === 'obs' && result.types && result.types.length) obsTypes = result.types;
         if (mode === 'obs' && Array.isArray(result.statuses) && result.statuses.length) obsStatuses = result.statuses;
+        dmClearOptionsCache();
 
         if (mode === dmMode) {
             dmPopulateFilters();
@@ -1107,11 +1506,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Tab navbar menentukan bagian mana yang ditampilkan (panel Data Manager dipakai bersama)
+    // Tab navbar menentukan bagian mana yang ditampilkan (panel Data Manager dipakai bersama).
+    // Data baru dimuat saat tab pertama kali dibuka, bukan saat halaman dimuat.
+    let dmUiReady = false;
     Object.keys(DM_MODES).forEach(mode => {
         dmEl(DM_MODES[mode].tabId)?.addEventListener('click', () => {
-            if (dmMode !== mode) dmSetMode(mode);       // dmSetMode sudah memuat bila belum ada data
-            else if (!dmItemsLoaded(mode)) dmLoad(mode);
+            if (!dmUiReady) {
+                dmUiReady = true;
+                dmSetMode(mode);            // sekaligus memuat data mode ini
+            } else if (dmMode !== mode) {
+                dmSetMode(mode);            // dmSetMode sudah memuat bila belum ada data
+            } else if (!dmItemsLoaded(mode)) {
+                dmLoad(mode);
+            }
         });
     });
 
@@ -1128,9 +1535,17 @@ document.addEventListener('DOMContentLoaded', () => {
     dmEl('dmSearch')?.addEventListener('input', (e) => {
         dmSearch = e.target.value.trim().toLowerCase();
         dmEl('dmSearchClear')?.classList.toggle('hidden', !e.target.value);
-        dmRenderTable();
+        if (dmSearchTimer !== null) clearTimeout(dmSearchTimer);
+        dmSearchTimer = setTimeout(() => {
+            dmSearchTimer = null;
+            dmRenderTable();
+        }, 160);
     });
     dmEl('dmSearchClear')?.addEventListener('click', () => {
+        if (dmSearchTimer !== null) {
+            clearTimeout(dmSearchTimer);
+            dmSearchTimer = null;
+        }
         const s = dmEl('dmSearch');
         if (s) s.value = '';
         dmSearch = '';
@@ -1166,5 +1581,5 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof piLoadSettings === 'function') piLoadSettings();
     });
 
-    dmSetMode(dmMode);
+    // Mode awal diterapkan saat tab Data Manager pertama kali dibuka (lihat wiring tab).
 });

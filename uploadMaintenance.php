@@ -54,6 +54,29 @@ function uploadLogEvent(PDO $pdo, string $action, string $path, ?int $bytes = nu
     }
 }
 
+/**
+ * Pembersihan orphan tidak perlu dijalankan pada setiap unggahan; scan seluruh
+ * folder uploads cukup sekali per jam. Penanda disimpan di tabel settings.
+ */
+function uploadCleanupDue(PDO $pdo, int $minIntervalSeconds = 3600): bool
+{
+    $now = time();
+    try {
+        $stmt = $pdo->prepare("SELECT value FROM settings WHERE key = 'last_orphan_cleanup'");
+        $stmt->execute();
+        $last = (int) $stmt->fetchColumn();
+        if ($last > 0 && $now - $last < $minIntervalSeconds) {
+            return false;
+        }
+        $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('last_orphan_cleanup', :v)
+            ON CONFLICT(key) DO UPDATE SET value = :v");
+        $stmt->execute([':v' => (string) $now]);
+        return true;
+    } catch (Throwable $e) {
+        return true;
+    }
+}
+
 /** Verifikasi tipe MIME sebenarnya. True bila fileinfo tidak tersedia (validasi lain tetap berlaku). */
 function uploadVerifyMime(string $tmpPath, array $allowedMimes): bool
 {

@@ -50,6 +50,14 @@ function rpJsonBody() {
 }
 
 function rpEnsureSchema(PDO $pdo) {
+    // Tabel Reports sudah dibuat oleh migrasi databaseConnection. Fungsi ini hanya
+    // jaring pengaman untuk database lama; jangan jalankan DDL di setiap request.
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    if ($pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rp_share' LIMIT 1")->fetchColumn()) {
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_snippets (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_templates (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS rp_groups (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");

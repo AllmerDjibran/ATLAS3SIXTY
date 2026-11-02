@@ -205,3 +205,21 @@ Seluruh temuan di atas **sudah diperbaiki pada versi 14.5.1**; rincian dan hasil
 | F-06 | `_psRefreshHotspotStates()` menghitung ulang `ps-hs-done`/`ps-hs-warn` untuk seluruh hotspot scene aktif dan dipanggil setiap langkah selesai | Langkah 1 selesai: hotspot 1 berkelas `ps-hs-done`, hotspot 2 kehilangan `ps-hs-warn` tanpa reload panorama |
 
 **Verifikasi akhir 14.5.1:** `bash tests/run.sh` → 17/17 unit JS, **325/325** API; `php -l` 41/41 file valid; `node --check` 20/20 file valid; UI terisolasi hanya mencatat satu error console dari upaya iframe yang sengaja diblokir CSP aplikasi, tanpa error dari kode aplikasi. Server dan direktori uji sudah dihentikan/dihapus; database live, uploads pengguna, dan folder report pengguna tidak disentuh. **Tidak ada commit** yang dibuat.
+
+---
+
+## 8. Tambahan 14.5.2 — data scene terhapus di Data Manager
+
+**Masalah:** setelah scene dihapus lewat Config, halaman Nav Links, Tag Editor, dan Observations masih menampilkan baris milik scene tersebut karena cache `DM_MODES` dan `scenesData` global hanya dimuat sekali.
+
+**Perbaikan:**
+- `dmOnSceneDeleted(sceneId)` di `data-manager.js` menyaring baris ketiga mode berdasarkan `scene_id` (nav link juga `target_scene_id`), membersihkan staging untuk baris yang hilang, mereset filter scene/area yang tidak lagi ada, dan menandai mode perlu dimuat ulang bila tidak ada staging lain.
+- `refreshScenesAfterDelete()` di `scene-management.js` dipanggil setelah hapus scene sukses: menyegarkan `scenesData`/dropdown viewer lewat `fetchScenesFromDB()`, memilih scene pertama yang tersisa di Config, dan memindahkan viewer ke scene tersisa bila panorama yang tampil ikut terhapus.
+- `populateSceneDropdown()` memilih opsi berdasarkan `viewerSceneId` agar index tidak menunjuk scene yang salah setelah daftar bergeser.
+
+**Verifikasi UI terisolasi (dua scene, masing-masing punya nav link, tag, dan observation):**
+1. Cache ketiga mode dimuat lebih dulu → Nav Links 2 baris, Tag Editor 2 baris, Observations 2 baris.
+2. Scene 1 dihapus lewat Config (dengan viewer sedang menampilkan scene 1).
+3. Hasil: Nav Links 0 baris (termasuk link dari scene 2 yang menuju scene 1), Tag Editor 1 baris (SCN-2), Observations 1 baris (SCN-2), filter scene hanya "SCN-2", `scenesData` hanya berisi scene 2, dropdown viewer menunjuk "Scene Two", dan `viewerSceneId` berpindah ke scene 2. Tidak ada error console; `bash tests/run.sh` tetap 17/17 unit JS + 325/325 API.
+
+Server dan direktori uji dihentikan/dihapus; database live dan uploads pengguna tidak disentuh. **Tidak ada commit** yang dibuat.

@@ -23,7 +23,7 @@ dibutuhkan.
 
 | File | Isi | Bergantung pada |
 |---|---|---|
-| `utils.js` | `escapeHtml()`, `atlasToast` (notifikasi), `atlasConfirm` (modal konfirmasi), `atlasPrompt` (modal input nilai), `atlasSnapshot`/`atlasIsDirty` | – |
+| `utils.js` | `escapeHtml()`, `atlasToast` (notifikasi), `atlasConfirm` (modal konfirmasi), `atlasPrompt` (modal input nilai), `atlasSnapshot`/`atlasIsDirty`, `atlasLoadScenes` (request `getScenes.php` bersama) | – |
 | `pannellum-viewer.js` | Variabel global `viewer`, `loadPannellumViewer()` | – |
 | `tab-management.js` | Tab login/register + tab utama aplikasi (Viewer, Config, Tag Editor, dst) | – |
 | `image-preview.js` | Preview gambar panorama saat file dipilih di form Config | – |

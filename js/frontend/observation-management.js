@@ -299,15 +299,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+let obsMetaLoaded = false;   // tipe/status bersifat statis: cukup sekali per halaman
+let obsMetaRequest = null;
+
 async function loadObservations() {
     try {
-        const [obsRes, sceneRes] = await Promise.all([
-            obsRequest(OBS_API),
-            obsRequest('getScenes.php')
-        ]);
-        obsTypes = obsRes.types || [];
-        if (Array.isArray(obsRes.statuses) && obsRes.statuses.length) {
-            obsStatuses = obsRes.statuses;
+        const scenePromise = atlasLoadScenes();
+
+        // Hanya opsi form yang dibutuhkan di sini (?meta=1), bukan seluruh baris
+        // observation. Daftar baris tetap dimuat Data Manager/viewer saat dibuka.
+        let meta = null;
+        if (!obsMetaLoaded) {
+            if (!obsMetaRequest) obsMetaRequest = obsRequest(OBS_API + '?meta=1');
+            try {
+                meta = await obsMetaRequest;
+            } finally {
+                obsMetaRequest = null;
+            }
+        }
+
+        const sceneRes = await scenePromise;
+        if (!sceneRes || sceneRes.status !== 'success') {
+            throw new Error((sceneRes && sceneRes.message) || 'Gagal memuat daftar scene.');
+        }
+        if (meta) {
+            obsTypes = meta.types || [];
+            if (Array.isArray(meta.statuses) && meta.statuses.length) {
+                obsStatuses = meta.statuses;
+            }
+            obsMetaLoaded = true;
         }
         obsScenes = sceneRes.data || [];
     } catch (err) {
@@ -407,6 +427,13 @@ function clearViewerObservations() {
 
 function addObservationMarker(o) {
     if (!viewer || typeof viewer.addHotSpot !== 'function') return;
+
+    // Pannellum baru membuat array hotSpots saat scene selesai dimuat. Jika fetch
+    // scene sebelumnya selesai ketika viewer baru masih memuat, addHotSpot akan
+    // error. Lewati dengan tenang: loadViewerHotspots memuat ulang marker begitu
+    // scene yang benar siap.
+    const cfg = (typeof viewer.getConfig === 'function') ? viewer.getConfig() : null;
+    if (cfg && !Array.isArray(cfg.hotSpots)) return;
 
     const hotspotId = 'obs-' + o.id;
     try {

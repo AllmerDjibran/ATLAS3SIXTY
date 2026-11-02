@@ -45,9 +45,14 @@ function rpNormStatus(s) {
     const map = { open: 'Open', inprogress: 'In Progress', closed: 'Closed' };
     return map[rpStatusKey(s)] || String(s || '');
 }
+let rpSceneTitleRef = null;
+let rpSceneTitleMap = new Map();
 function rpSceneTitle(id) {
-    const s = rpScenes.find(x => String(x.id) === String(id));
-    return s ? (s.title || s.scene_id) : String(id);
+    if (rpSceneTitleRef !== rpScenes) {
+        rpSceneTitleRef = rpScenes;
+        rpSceneTitleMap = new Map((rpScenes || []).map(s => [String(s.id), s.title || s.scene_id]));
+    }
+    return rpSceneTitleMap.get(String(id)) || String(id);
 }
 function rpChip(obs) {
     const k = rpStatusKey(obs.status) || 'open';
@@ -69,13 +74,16 @@ async function rpPost(body) {
     try { j = await res.json(); } catch (e) { /* respons non-JSON */ }
     return j || { status: 'error', message: 'Permintaan gagal (HTTP ' + res.status + ').' };
 }
-function rpPersist(kind, obj) { return rpPost({ action: 'upsert_' + kind, payload: obj }); }
-function rpRemove(kind, id) { return rpPost({ action: 'delete_' + kind, payload: { id } }); }
+function rpPersist(kind, obj) { rpDataCache = null; return rpPost({ action: 'upsert_' + kind, payload: obj }); }
+function rpRemove(kind, id) { rpDataCache = null; return rpPost({ action: 'delete_' + kind, payload: { id } }); }
 function rpPut(arr, obj) { const i = arr.findIndex(x => x.id === obj.id); if (i >= 0) arr[i] = obj; else arr.push(obj); }
 function rpDrop(arr, id) { const i = arr.findIndex(x => x.id === id); if (i >= 0) arr.splice(i, 1); }
 function rpLogAction(action, reportTitle, recipients, fileName) {
     rpPost({ action: 'log', entry: { action, reportTitle, recipients: recipients || [], fileName: fileName || '' } }).catch(() => {});
 }
+
+const RP_DATA_TTL_MS = 30000;
+let rpDataCache = null; // { at, obsRes, tagRes, sn, tpl, grp }
 
 async function rpActivate() {
     if (rpActivating) return;
@@ -83,18 +91,26 @@ async function rpActivate() {
     try {
         rpScenes = (typeof scenesData !== 'undefined' && scenesData.length)
             ? scenesData
-            : (await (await fetch('getScenes.php')).json().catch(() => ({}))).data || [];
-        const [obsRes, tagRes, sn, tpl, grp] = await Promise.all([
-            fetch('observationController.php').then(r => r.json()).catch(() => ({})),
-            fetch('tagController.php?all=1').then(r => r.json()).catch(() => ({})),
-            rpGet('snippets'), rpGet('templates'), rpGet('groups')
-        ]);
-        rpObs = Array.isArray(obsRes.data) ? obsRes.data : [];
-        rpObsTypes = Array.isArray(obsRes.types) ? obsRes.types.map(t => t.name) : [];
-        rpTags = Array.isArray(tagRes.data) ? tagRes.data : [];
-        rpSnippets = sn.map(s => ({ ...s, filterStatus: s.filterStatus ? rpNormStatus(s.filterStatus) : '' }));
-        rpTemplates = tpl;
-        rpGroups = grp;
+            : (await atlasLoadScenes().catch(() => ({}))).data || [];
+
+        // Berpindah sub-tab Reports tidak perlu mengunduh ulang seluruh data.
+        let data = rpDataCache;
+        if (!data || (Date.now() - data.at) >= RP_DATA_TTL_MS) {
+            const [obsRes, tagRes, sn, tpl, grp] = await Promise.all([
+                fetch('observationController.php').then(r => r.json()).catch(() => ({})),
+                fetch('tagController.php?all=1').then(r => r.json()).catch(() => ({})),
+                rpGet('snippets'), rpGet('templates'), rpGet('groups')
+            ]);
+            data = { at: Date.now(), obsRes, tagRes, sn, tpl, grp };
+            rpDataCache = data;
+        }
+
+        rpObs = Array.isArray(data.obsRes.data) ? data.obsRes.data : [];
+        rpObsTypes = Array.isArray(data.obsRes.types) ? data.obsRes.types.map(t => t.name) : [];
+        rpTags = Array.isArray(data.tagRes.data) ? data.tagRes.data : [];
+        rpSnippets = data.sn.map(s => ({ ...s, filterStatus: s.filterStatus ? rpNormStatus(s.filterStatus) : '' }));
+        rpTemplates = data.tpl;
+        rpGroups = data.grp;
     } catch (err) {
         console.error('Gagal memuat data Reports:', err);
     }
@@ -607,14 +623,22 @@ function rpOpenGroupForm(existing = null) {
 }
 
 // ---------- Documents ----------
-async function rpLoadDocs() {
+const RP_DOCS_TTL_MS = 15000;
+let rpDocsCache = null; // { files, at }
+
+async function rpLoadDocs(force = false) {
     const list = rpEl('rpDocList');
     const empty = rpEl('rpDocEmpty');
     list.innerHTML = '<div class="rp-doc-loading">Loading documents…</div>';
     empty.classList.add('hidden');
     let files;
     try {
-        files = await rpGet('docs');
+        if (!force && rpDocsCache && (Date.now() - rpDocsCache.at) < RP_DOCS_TTL_MS) {
+            files = rpDocsCache.files;
+        } else {
+            files = await rpGet('docs');
+            rpDocsCache = { files, at: Date.now() };
+        }
     } catch (e) {
         list.innerHTML = `<div class="rp-widget-empty" style="padding:32px">Failed to load documents: ${rpEsc(e.message)}</div>`;
         return;
@@ -671,7 +695,7 @@ async function rpLoadDocs() {
                 if (!(await atlasConfirm({ message: `Dokumen "${f.name}" akan dihapus. Lanjutkan?` }))) return;
                 try {
                     const result = await rpPost({ action: 'delete_doc', name: f.name, folder: f.folder || '' });
-                    if (result.status === 'success') rpLoadDocs();
+                    if (result.status === 'success') rpLoadDocs(true);
                     atlasToast.respond(result, 'Dokumen gagal dihapus.');
                 } catch (e) { atlasToast.connectionError('menghapus dokumen'); }
             });
@@ -743,7 +767,7 @@ async function rpUploadDocs(files, folder = '') {
             atlasToast.connectionError('mengunggah dokumen');
         }
     }
-    rpLoadDocs();
+    rpLoadDocs(true);
 }
 
 // ---------- Dokumen laporan: SATU template untuk print/Save PDF, isi email, dan PDF Library ----------

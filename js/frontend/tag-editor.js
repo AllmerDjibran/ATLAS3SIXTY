@@ -38,6 +38,11 @@ function teEl(id) { return document.getElementById(id); }
 // ==========================================
 
 function renderTagEditor() {
+    // Tab Tag Editor kini memakai Data Manager; markup tabel lama (teHead/teBody)
+    // sudah tidak dirender. Tanpa guard ini, klik tab tetap memanggil
+    // tagController.php?all=1 padahal tidak ada yang bisa ditampilkan.
+    if (!teEl('teHead') || !teEl('teBody')) return;
+
     // Wiring toolbar hanya sekali
     if (!renderTagEditor._wired) {
         renderTagEditor._wired = true;

@@ -19,6 +19,9 @@ try {
         jsonError('Metode request tidak didukung.', 405);
     }
 
+    // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
+    session_write_close();
+
     $stmt =$pdo->query("SELECT * FROM scenes ORDER BY id DESC");
     $scenes =$stmt->fetchAll(PDO::FETCH_ASSOC);
 

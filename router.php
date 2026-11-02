@@ -46,4 +46,48 @@ if (atlasRouterIsBlocked($path, $root)) {
     return true;
 }
 
+// Padanan mod_deflate untuk server bawaan PHP. zlib hanya mengompres bila klien
+// mengirim Accept-Encoding; respons yang sudah terkompresi tidak disentuh ulang.
+if (PHP_SAPI === 'cli-server' && extension_loaded('zlib') && !ini_get('zlib.output_compression')) {
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    if ($ext === '' || $ext === 'php') {
+        ini_set('zlib.output_compression', '1');
+        ini_set('zlib.output_compression_level', '6');
+    }
+}
+
+// Cache panjang hanya untuk aset statis; JSON API tetap dikirim tanpa cache.
+// Server bawaan PHP membuang header dari router saat file statis dilayani
+// sendiri (return false), jadi aset di bawah ini dikirim langsung dari sini.
+if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js)/#', $path)) {
+    $rootReal = realpath($root);
+    $file = realpath($root . $path);
+    if ($rootReal !== false && $file !== false
+        && strncmp($file, $rootReal . DIRECTORY_SEPARATOR, strlen($rootReal) + 1) === 0
+        && is_file($file)) {
+        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        $types = [
+            'css' => 'text/css; charset=UTF-8',
+            'js' => 'application/javascript; charset=UTF-8',
+            'map' => 'application/json',
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'svg' => 'image/svg+xml',
+            'woff' => 'font/woff',
+            'woff2' => 'font/woff2',
+            'ttf' => 'font/ttf',
+        ];
+        if (isset($types[$ext])) {
+            header('Content-Type: ' . $types[$ext]);
+            header('Cache-Control: public, max-age=2592000');
+            header('Content-Length: ' . filesize($file));
+            readfile($file);
+            return true;
+        }
+    }
+}
+
 return false;

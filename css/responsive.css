@@ -96,6 +96,14 @@
         border-radius: var(--radius);
         box-shadow: var(--shadow-sm);
     }
+    .te-table tr.dm-spacer,
+    .te-table tr.dm-spacer td {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
     .te-table td {
         display: flex;
         align-items: center;

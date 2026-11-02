@@ -43,6 +43,44 @@ function atlasSafeUrl(url) {
 }
 
 // ==========================================
+// DAFTAR SCENE BERSAMA
+// Viewer, Config, Observations, dan Reports membutuhkan getScenes.php yang sama.
+// Panggilan yang berjalan bersamaan (mis. saat halaman dimuat) berbagi satu
+// request, sehingga server single-worker tidak mengerjakan query yang sama
+// berkali-kali. Hasilnya adalah body JSON apa adanya (status + data) agar
+// setiap pemanggil tetap memakai penanganan error/pesannya masing-masing.
+// Hasil sukses juga di-cache sebentar agar berpindah tab tidak memicu request
+// berulang. force = true memaksa request baru (mis. setelah scene disimpan/dihapus).
+// ==========================================
+const ATLAS_SCENES_TTL_MS = 30000;
+let atlasScenesRequest = null;
+let atlasScenesCache = null; // { result, at }
+
+function atlasLoadScenes(force = false) {
+    if (force) atlasScenesCache = null;
+
+    if (!force && atlasScenesCache && (Date.now() - atlasScenesCache.at) < ATLAS_SCENES_TTL_MS) {
+        return Promise.resolve(atlasScenesCache.result);
+    }
+    if (atlasScenesRequest && !force) return atlasScenesRequest;
+
+    const request = fetch('getScenes.php')
+        .then(response => response.json())
+        .then(result => {
+            if (result && result.status === 'success') {
+                atlasScenesCache = { result, at: Date.now() };
+            }
+            return result;
+        })
+        .finally(() => {
+            if (atlasScenesRequest === request) atlasScenesRequest = null;
+        });
+
+    atlasScenesRequest = request;
+    return request;
+}
+
+// ==========================================
 // CSRF: setiap request yang mengubah data (selain GET/HEAD) ke server sendiri
 // otomatis membawa header X-CSRF-Token dari <meta name="csrf-token"> (head.php).
 // ==========================================
@@ -131,7 +169,13 @@ const atlasToast = (() => {
         if (!text) return null;
 
         const wrap = container();
-        while (wrap.children.length >= MAX_VISIBLE) dismiss(wrap.firstElementChild);
+        // dismiss() baru melepas elemen setelah animasi 240 ms, jadi jangan
+        // memutar while pada children.length: elemen pertama tidak hilang
+        // seketika dan loop tidak pernah selesai. Tutup toast aktif tertua
+        // sebanyak kelebihan, dengan snapshot supaya aman.
+        const active = Array.from(wrap.children)
+            .filter(el => !el.classList.contains('atlas-toast-out'));
+        for (let i = 0; i <= active.length - MAX_VISIBLE; i++) dismiss(active[i]);
 
         const el = document.createElement('div');
         el.className = 'atlas-toast atlas-toast-' + type;

@@ -52,8 +52,10 @@ try {
     }
 
     // 2. Ambil data dengan LIMIT, OFFSET, dan pengurutan status
+    // Kolom dipilih eksplisit agar hash password tidak pernah ikut dibaca/dikirim
+    $cols = 'id, username, role, status, created_at, updated_at';
     if ($search !== '') {
-        $sql = "SELECT * FROM users WHERE username LIKE ? ORDER BY 
+        $sql = "SELECT $cols FROM users WHERE username LIKE ? ORDER BY 
                 created_at ASC,
                 CASE status
                     WHEN 'pending' THEN 1
@@ -64,7 +66,7 @@ try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute(["%$search%"]);
     } else {
-        $sql = "SELECT * FROM users ORDER BY 
+        $sql = "SELECT $cols FROM users ORDER BY 
                 created_at ASC,
                 CASE status
                     WHEN 'pending' THEN 1

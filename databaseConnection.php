@@ -1,4 +1,10 @@
 <?php
+// Naikkan angka ini setiap kali ada tabel/kolom/indeks baru pada setup di bawah,
+// agar DDL hanya dijalankan sekali per database (bukan tiap request).
+if (!defined('ATLAS_DB_VERSION')) {
+    define('ATLAS_DB_VERSION', 3);
+}
+
 function getDBConnection() {
     // Satu koneksi per request (skema tidak perlu dicek berulang kali)
     static $cached = null;
@@ -19,7 +25,39 @@ function getDBConnection() {
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         // Aktifkan enforcement FK (SQLite default-nya OFF per koneksi)
         $pdo->exec('PRAGMA foreign_keys = ON');
+        // Jangan langsung gagal saat database sedang ditulis request lain
+        $pdo->exec('PRAGMA busy_timeout = 5000');
 
+        // WAL memungkinkan pembaca dan penulis berjalan bersamaan. Set ATLAS_DB_JOURNAL=delete
+        // bila file DB diletakkan di share jaringan yang tidak mendukung locking WAL.
+        $journalMode = strtolower(trim((string) getenv('ATLAS_DB_JOURNAL')));
+        try {
+            if ($journalMode === 'delete') {
+                $pdo->exec('PRAGMA journal_mode = DELETE');
+                $pdo->exec('PRAGMA synchronous = FULL');
+            } else {
+                $mode = strtolower((string) $pdo->query('PRAGMA journal_mode = WAL')->fetchColumn());
+                $pdo->exec($mode === 'wal' ? 'PRAGMA synchronous = NORMAL' : 'PRAGMA synchronous = FULL');
+            }
+        } catch (Throwable $e) {
+            // Beberapa filesystem (mis. share jaringan) menolak WAL; kembali ke mode aman.
+            error_log('[databaseConnection] WAL tidak tersedia: ' . $e->getMessage());
+            try {
+                $pdo->exec('PRAGMA journal_mode = DELETE');
+                $pdo->exec('PRAGMA synchronous = FULL');
+            } catch (Throwable $ignored) {
+            }
+        }
+
+        // Setup skema (DDL) hanya sekali per database; request berikutnya cukup
+        // membaca PRAGMA user_version yang sangat murah.
+        $needsSetup = (int) $pdo->query('PRAGMA user_version')->fetchColumn() < ATLAS_DB_VERSION;
+
+        if ($needsSetup) {
+        // Kunci tulis agar beberapa worker tidak menjalankan migrasi bersamaan
+        // (mis. ALTER TABLE yang sama dua kali). Worker lain menunggu busy_timeout.
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
         // Buat tabel users jika belum ada
         $pdo->exec("CREATE TABLE IF NOT EXISTS users (
             id INTEGER,
@@ -195,6 +233,15 @@ function getDBConnection() {
             user TEXT,
             timestamp TEXT
         )");
+        // Tautan unduh PDF laporan yang dikirim lewat email
+        $pdo->exec("CREATE TABLE IF NOT EXISTS rp_share (
+            token TEXT NOT NULL PRIMARY KEY,
+            file_name TEXT NOT NULL,
+            folder TEXT NOT NULL DEFAULT '',
+            created_by TEXT,
+            created_at TEXT,
+            expires_at TEXT
+        )");
 
         // Jejak unggah/hapus file di uploads (panorama & media observation)
         $pdo->exec("CREATE TABLE IF NOT EXISTS upload_events (
@@ -240,6 +287,12 @@ function getDBConnection() {
             attempted_at INTEGER NOT NULL
         )");
 
+        // Kehadiran user untuk statistik dashboard; ditulis setiap ping aktivitas.
+        $pdo->exec("CREATE TABLE IF NOT EXISTS user_presence (
+            username TEXT NOT NULL PRIMARY KEY,
+            last_seen TEXT NOT NULL
+        )");
+
         // Index untuk kolom yang sering dipakai filter/join. Idempoten agar aman
         // dijalankan ulang setiap koneksi pada database lama.
         $indexes = [
@@ -248,11 +301,14 @@ function getDBConnection() {
             'idx_tags_scene'        => 'CREATE INDEX IF NOT EXISTS idx_tags_scene ON tags(scene_id)',
             'idx_obs_scene'         => 'CREATE INDEX IF NOT EXISTS idx_obs_scene ON observations(scene_id)',
             'idx_obs_status'        => 'CREATE INDEX IF NOT EXISTS idx_obs_status ON observations(status)',
+            'idx_obs_due'           => 'CREATE INDEX IF NOT EXISTS idx_obs_due ON observations(due_date)',
             'idx_obs_attach'        => 'CREATE INDEX IF NOT EXISTS idx_obs_attach ON observation_attachments(observation_id)',
+            'idx_obs_attach_latest' => 'CREATE INDEX IF NOT EXISTS idx_obs_attach_latest ON observation_attachments(observation_id, id)',
             'idx_obs_history'       => 'CREATE INDEX IF NOT EXISTS idx_obs_history ON observation_status_history(observation_id)',
             'idx_login_ip'          => 'CREATE INDEX IF NOT EXISTS idx_login_ip ON login_attempts(ip, attempted_at)',
             'idx_login_user'        => 'CREATE INDEX IF NOT EXISTS idx_login_user ON login_attempts(username COLLATE NOCASE, attempted_at)',
             'idx_proc_runs_user'    => 'CREATE INDEX IF NOT EXISTS idx_proc_runs_user ON procedure_runs(username)',
+            'idx_proc_runs_scene'   => 'CREATE INDEX IF NOT EXISTS idx_proc_runs_scene ON procedure_runs(scenario_id)',
             'idx_upload_events_time' => 'CREATE INDEX IF NOT EXISTS idx_upload_events_time ON upload_events(created_at)',
         ];
         foreach ($indexes as $sql) {
@@ -265,11 +321,26 @@ function getDBConnection() {
             }
         }
 
+        $pdo->exec('PRAGMA user_version = ' . ATLAS_DB_VERSION);
+        $pdo->exec('COMMIT');
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->exec('ROLLBACK');
+            }
+            throw $e;
+        }
+        }
+
         // Migrasi: username unik (tanpa membedakan huruf besar/kecil). Index baru
-        // bisa dibuat setelah username duplikat yang sudah ada dibereskan admin.
-        $hasDuplicate = $pdo->query("SELECT 1 FROM users GROUP BY username COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1")->fetchColumn();
-        if (!$hasDuplicate) {
-            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username COLLATE NOCASE)");
+        // bisa dibuat setelah username duplikat yang sudah ada dibereskan admin,
+        // jadi pengecekannya tetap dilakukan tiap request (query ini murah).
+        $hasUniqueIndex = $pdo->query("SELECT 1 FROM sqlite_master
+            WHERE type = 'index' AND name = 'ux_users_username' LIMIT 1")->fetchColumn();
+        if (!$hasUniqueIndex) {
+            $hasDuplicate = $pdo->query("SELECT 1 FROM users GROUP BY username COLLATE NOCASE HAVING COUNT(*) > 1 LIMIT 1")->fetchColumn();
+            if (!$hasDuplicate) {
+                $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username COLLATE NOCASE)");
+            }
         }
 
         $cached = $pdo;

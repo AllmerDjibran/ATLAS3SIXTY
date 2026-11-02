@@ -133,12 +133,15 @@ function atlasPiStartPollingForScene(tags) {
 
     // Render ulang juga saat polling gagal, agar label umur/stale tetap akurat
     // meskipun PI tidak bisa dihubungi.
-    const poll = () => atlasPiFetchValues(_atlasPiCurrentPaths)
-        .then(() => atlasPiApplyResults())
-        .catch(err => {
-            console.warn('Polling PI gagal:', err);
-            atlasPiApplyResults();
-        });
+    const poll = () => {
+        if (document.hidden) return;
+        return atlasPiFetchValues(_atlasPiCurrentPaths)
+            .then(() => atlasPiApplyResults())
+            .catch(err => {
+                console.warn('Polling PI gagal:', err);
+                atlasPiApplyResults();
+            });
+    };
     poll();
 
     const intervalSec = Math.max(5, window._atlasPiPollInterval || 60);
@@ -479,8 +482,10 @@ function piMountTagPreviews() {
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Tanpa navbar berarti halaman login/akun pending: endpoint PI butuh sesi.
-    if (!document.getElementById('tabDashboard')) return;
+    // Halaman login tidak punya navbar; akun pending punya tab tapi disembunyikan.
+    // Keduanya tidak boleh memanggil endpoint PI yang butuh akun approved (akan 403).
+    const tabDashboard = document.getElementById('tabDashboard');
+    if (!tabDashboard || tabDashboard.classList.contains('hidden')) return;
 
     piMountSettingsPanels();
     piMountTagPreviews();

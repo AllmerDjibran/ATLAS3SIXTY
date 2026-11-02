@@ -63,6 +63,9 @@ try {
     }
 
     if ($method === 'GET') {
+        // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
+        session_write_close();
+
         // READ SEMUA nav link lintas scene (untuk tabel Data Manager)
         if (!empty($_GET['all'])) {
             $stmt = $pdo->prepare("

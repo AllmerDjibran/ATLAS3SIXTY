@@ -6,6 +6,8 @@
 
 let dashLoaded = false;
 let dashLoading = false;
+let dashLoadedAt = 0;
+const DASH_TTL_MS = 20000; // pindah tab bolak-balik tidak perlu query agregat ulang
 
 function dashEl(id) { return document.getElementById(id); }
 
@@ -159,8 +161,9 @@ function dashRender(stats, canViewUsers) {
     dashEl('dashCardActivity').innerHTML = dashActivityFeed('', stats.activity);
 }
 
-async function dashLoad() {
+async function dashLoad(force = false) {
     if (dashLoading) return;
+    if (!force && dashLoaded && (Date.now() - dashLoadedAt) < DASH_TTL_MS) return;
     dashLoading = true;
     try {
         const res = await fetch('dashboardController.php');
@@ -170,6 +173,7 @@ async function dashLoad() {
         const updated = atlasParseDate(data.generatedAt);
         dashEl('dashUpdatedAt').textContent = 'Diperbarui ' + (updated ? updated.toLocaleTimeString() : data.generatedAt);
         dashLoaded = true;
+        dashLoadedAt = Date.now();
     } catch (e) {
         atlasToast.error('Gagal memuat dashboard: ' + e.message);
     } finally {
@@ -181,8 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const panel = dashEl('panelDashboard');
     if (!panel) return;
 
-    dashEl('btnDashRefresh')?.addEventListener('click', dashLoad);
+    dashEl('btnDashRefresh')?.addEventListener('click', () => dashLoad(true));
 
     const tab = dashEl('tabDashboard');
-    if (tab) tab.addEventListener('click', dashLoad);
+    if (tab) tab.addEventListener('click', () => dashLoad());
 });

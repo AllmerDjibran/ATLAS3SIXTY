@@ -75,7 +75,9 @@ function loadUtils(options = {}) {
         clearTimeout,
         fetch(input, init) {
             fetchCalls.push({ input, init });
-            return Promise.resolve({ ok: true });
+            return options.fetchImpl
+                ? options.fetchImpl(input, init)
+                : Promise.resolve({ ok: true });
         },
     };
     sandbox.window = sandbox;
@@ -86,6 +88,83 @@ function loadUtils(options = {}) {
     // Deklarasi const tidak menjadi properti global; ambil dari konteks.
     const configReturn = vm.runInContext('atlasConfigReturn', sandbox);
     return { sandbox, fetchCalls, configReturn };
+}
+
+function loadUtilsForToast() {
+    let readCount = 0;
+
+    function makeEl(tag) {
+        const kids = [];
+        const el = {
+            tagName: tag,
+            _class: new Set(),
+            _parent: null,
+            style: {},
+            dataset: {},
+            classList: {
+                add: (c) => el._class.add(c),
+                remove: (c) => el._class.delete(c),
+                contains: (c) => el._class.has(c),
+            },
+            setAttribute() {},
+            append(...nodes) { nodes.forEach((n) => el.appendChild(n)); },
+            appendChild(child) { child._parent = el; kids.push(child); return child; },
+            addEventListener() {},
+            remove() {
+                if (!el._parent) return;
+                const i = el._parent.children.indexOf(el);
+                if (i >= 0) el._parent.children.splice(i, 1);
+                el._parent = null;
+            },
+            querySelectorAll() { return []; },
+            textContent: '',
+            className: '',
+        };
+        // Getter berhitung: kode lama yang berputar pada children.length akan
+        // melempar error di sini, bukan menggantung proses tes.
+        Object.defineProperty(el, 'children', {
+            get() {
+                readCount++;
+                if (readCount > 500) throw new Error('loop tak berujung pada children.length');
+                return kids;
+            },
+        });
+        return el;
+    }
+
+    let containerEl = null;
+    const bodyEl = makeEl('body');
+    bodyEl.appendChild = (child) => { containerEl = child; return child; };
+
+    const document = {
+        readyState: 'complete',
+        documentElement: { dataset: {} },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        getElementById(id) { return id === 'atlasToastContainer' ? containerEl : null; },
+        addEventListener() {},
+        createElement: makeEl,
+        body: bodyEl,
+    };
+
+    const sandbox = {
+        console,
+        document,
+        location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
+        localStorage: { getItem() { return null; }, setItem() {} },
+        URL,
+        Headers,
+        Request,
+        setTimeout,
+        clearTimeout,
+        fetch: () => Promise.resolve({ ok: true }),
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+
+    vm.createContext(sandbox);
+    vm.runInContext(source, sandbox, { filename: utilsPath });
+    return { sandbox, containerEl: () => containerEl, toast: vm.runInContext('atlasToast', sandbox) };
 }
 
 function control(props) {
@@ -207,6 +286,59 @@ async function main() {
         assert.equal(configReturn.targetId, null);
     });
 
+    console.log('\n=== atlasLoadScenes ===');
+    await testAsync('panggilan bersamaan berbagi satu request', async () => {
+        let release;
+        const response = new Promise(resolve => { release = resolve; });
+        const { sandbox, fetchCalls } = loadUtils({ fetchImpl: () => response });
+
+        const first = sandbox.atlasLoadScenes();
+        const second = sandbox.atlasLoadScenes();
+        assert.equal(fetchCalls.length, 1);
+
+        release({ json: async () => ({ status: 'success', data: [{ id: 1 }] }) });
+        const [a, b] = await Promise.all([first, second]);
+        assert.equal(a, b);
+        assert.deepEqual(JSON.parse(JSON.stringify(a)), { status: 'success', data: [{ id: 1 }] });
+
+        // Hasil sukses di-cache sebentar: panggilan berikutnya tidak memicu request baru.
+        await sandbox.atlasLoadScenes();
+        assert.equal(fetchCalls.length, 1);
+    });
+    await testAsync('force melewati cache hasil', async () => {
+        const { sandbox, fetchCalls } = loadUtils({
+            fetchImpl: () => Promise.resolve({ json: async () => ({ status: 'success', data: [] }) }),
+        });
+        await sandbox.atlasLoadScenes();
+        await sandbox.atlasLoadScenes();
+        assert.equal(fetchCalls.length, 1);
+        await sandbox.atlasLoadScenes(true);
+        assert.equal(fetchCalls.length, 2);
+    });
+    await testAsync('force memulai request baru', async () => {
+        const { sandbox, fetchCalls } = loadUtils({
+            fetchImpl: () => new Promise(() => {}),
+        });
+        sandbox.atlasLoadScenes();
+        sandbox.atlasLoadScenes(true);
+        assert.equal(fetchCalls.length, 2);
+    });
+    await testAsync('kegagalan tidak menyisakan request berjalan', async () => {
+        let calls = 0;
+        const { sandbox, fetchCalls } = loadUtils({
+            fetchImpl: () => {
+                calls++;
+                return calls === 1
+                    ? Promise.reject(new Error('jaringan'))
+                    : Promise.resolve({ json: async () => ({ status: 'success', data: [] }) });
+            },
+        });
+        await assert.rejects(sandbox.atlasLoadScenes(), /jaringan/);
+        const result = await sandbox.atlasLoadScenes();
+        assert.equal(result.status, 'success');
+        assert.equal(fetchCalls.length, 2);
+    });
+
     console.log('\n=== CSRF fetch wrapper ===');
     await testAsync('POST ke origin sendiri membawa token', async () => {
         await sandbox.fetch('/tagController.php', { method: 'POST' });
@@ -222,6 +354,16 @@ async function main() {
         await sandbox.fetch('https://other.example/api', { method: 'POST' });
         const call = fetchCalls[fetchCalls.length - 1];
         assert.equal(call.init.headers, undefined);
+    });
+
+    console.log('\n=== atlasToast batas tampil ===');
+    test('toast melebihi batas tidak membuat loop tak berujung', () => {
+        const { containerEl, toast } = loadUtilsForToast();
+        for (let i = 0; i < 8; i++) toast.error('Kesalahan ' + i);
+        const wrap = containerEl();
+        assert.ok(wrap, 'kontainer toast dibuat');
+        const active = wrap.children.filter((el) => !el.classList.contains('atlas-toast-out'));
+        assert.equal(active.length, 5);
     });
 
     console.log(`\nHasil: ${pass} lulus, ${fail} gagal`);

@@ -3,18 +3,22 @@
 // ==========================================
 let viewer = null;
 let scenesData = []; 
+let viewerTabActivated = false;   // panorama baru dimuat setelah tab Viewer dibuka
+let sceneDropdownSignature = '';  // hindari membangun ulang <select> bila data sama
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Halaman login/akun pending tidak punya viewer: jangan memanggil endpoint ber-sesi.
-    if (!document.getElementById('tabViewer')) return;
+    // Halaman login tidak punya navbar; akun pending punya tab tapi disembunyikan.
+    // Keduanya tidak boleh memanggil endpoint ber-sesi (akan 403).
+    const tabViewer = document.getElementById('tabViewer');
+    if (!tabViewer || tabViewer.classList.contains('hidden')) return;
 
-    // Ambil data pertama kali saat halaman dimuat
+    // Ambil data pertama kali saat halaman dimuat (panorama ditunda sampai tab dibuka)
     fetchScenesFromDB(false);
 
     // Ketika tab viewer diklik, otomatis ambil data terbaru dari database & resize viewer
-    const tabViewer = document.getElementById('tabViewer');
     if (tabViewer) {
         tabViewer.addEventListener('click', () => {
+            viewerTabActivated = true;
             // Ambil data terbaru secara senyap saat tab dibuka
             fetchScenesFromDB(false);
 
@@ -26,22 +30,29 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /**
- * Mengambil data scene dari getScenes.php
+ * Mengambil data scene dari getScenes.php (dipakai bersama lewat atlasLoadScenes)
  * @param {boolean} showNotification - Apakah ingin menampilkan alert sukses saat di-refresh manual
+ * @param {boolean} force - Paksa request baru setelah data scene berubah
  */
-function fetchScenesFromDB(showNotification = false) {
-    fetch('getScenes.php')
-        .then(response => response.json())
+function fetchScenesFromDB(showNotification = false, force = false) {
+    return atlasLoadScenes(force)
         .then(result => {
-            if (result.status === 'success' && result.data.length > 0) {
+            if (result.status === 'success' && result.data && result.data.length > 0) {
                 // Cek apakah ada data baru dengan membandingkan panjang data atau ID teratas
                 const isNewData = scenesData.length === 0 || result.data[0].id !== scenesData[0].id;
                 
                 scenesData = result.data;
-                populateSceneDropdown(scenesData);
 
-                // Jika viewer belum ada sama sekali, muat scene pertama secara otomatis
-                if (!viewer && scenesData.length > 0) {
+                // Bangun ulang dropdown hanya jika daftar/title berubah (10k scene = mahal)
+                const signature = scenesData.map(s => s.id + ':' + (s.title || '')).join('\u0001');
+                if (signature !== sceneDropdownSignature) {
+                    sceneDropdownSignature = signature;
+                    populateSceneDropdown(scenesData);
+                }
+
+                // Muat panorama pertama hanya setelah tab Viewer benar-benar dibuka,
+                // supaya halaman Dashboard tidak mengunduh gambar besar di awal.
+                if (!viewer && scenesData.length > 0 && viewerTabActivated) {
                     const firstScene = scenesData[0];
                     loadPannellumViewer(
                         firstScene.panorama, 
@@ -73,6 +84,7 @@ function fetchScenesFromDB(showNotification = false) {
 // Memasukkan data ke dalam elemen <select>
 function populateSceneDropdown(scenes) {
     const selectElement = document.getElementById('sceneSelect');
+    if (!selectElement) return;
     const currentValue = selectElement.value; // Simpan pilihan aktif saat ini (jika ada)
     
     selectElement.innerHTML = ''; 
@@ -84,8 +96,14 @@ function populateSceneDropdown(scenes) {
         selectElement.appendChild(option);
     });
 
-    // Jika sebelumnya user sedang memilih index tertentu, pertahankan jika masih valid
-    if (currentValue !== "" && currentValue < scenes.length) {
+    // Prioritaskan scene yang benar-benar tampil di viewer. Setelah scene dihapus,
+    // index lama bisa bergeser dan menunjuk scene yang salah.
+    const activeIndex = (typeof viewerSceneId !== 'undefined' && viewerSceneId !== null)
+        ? scenes.findIndex(s => String(s.id) === String(viewerSceneId))
+        : -1;
+    if (activeIndex !== -1) {
+        selectElement.value = activeIndex;
+    } else if (currentValue !== "" && currentValue < scenes.length) {
         selectElement.value = currentValue;
     }
 }

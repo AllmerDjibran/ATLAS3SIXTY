@@ -172,7 +172,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!vtsEl('tagSearchBar')?.contains(e.target)) vtsCloseResults();
     });
 
-    // Muat ulang data saat tab Viewer dibuka agar hasil selalu segar
-    const tabViewer = vtsEl('tabViewer');
-    if (tabViewer) tabViewer.addEventListener('click', vtsInvalidateCache);
+    // Cache data dibiarkan hidup saat tab Viewer dibuka (TTL singkat), dan
+    // diinvalidasi oleh hook mutasi di data-manager/tag/observation.
 });

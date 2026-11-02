@@ -93,6 +93,9 @@ try {
             tagRespond(['status' => 'error', 'message' => 'Anda tidak punya akses untuk membaca tag.'], 403);
         }
 
+        // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
+        session_write_close();
+
         if (isset($_GET['all']) && $_GET['all'] === '1') {
             $rows = $pdo->query(TAG_SELECT . ' ORDER BY t.scene_id, t.id')->fetchAll(PDO::FETCH_ASSOC);
             tagRespond(['status' => 'success', 'data' => $rows]);
