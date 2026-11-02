@@ -304,6 +304,7 @@ function setupConfigTags(sceneId, sceneChanged) {
 // sedang menampilkan scene yang sama.
 function refreshTags(sceneId) {
     if (!sceneId) return;
+    if (typeof dmInvalidate === 'function') dmInvalidate('tag');
     loadConfigTags(sceneId);
     if (String(viewerSceneId) === String(sceneId)) {
         loadViewerTags(sceneId);

@@ -844,7 +844,7 @@ async function dmOpenObsForm(o) {
     
     dmFillSelect(dmEl('dmObsScene'), '<option value="">Pilih scene...</option>',
         dmScenesSource(), s => s.id, dmSceneOptionLabel);
-    dmEl('dmObsScene').value = o ? o.scene_id : (dmScene || '');
+    dmEl('dmObsScene').value = o ? o.scene_id : (dmScene || dmScenesSource()[0]?.id || '');
 
     dmFillSelect(dmEl('dmObsType'), '<option value="">— Tanpa tipe —</option>',
         (typeof obsTypes !== 'undefined' ? obsTypes : []), t => t.name, t => t.name);
@@ -1021,6 +1021,14 @@ function dmSetMode(mode) {
 
 function dmItemsLoaded(mode) {
     return !!dmLoaded[mode];
+}
+
+// Tandai cache mode tidak segar (mis. setelah perubahan dari halaman Config).
+// Cache tidak dibuang bila masih ada perubahan yang belum disimpan.
+function dmInvalidate(mode) {
+    if (!mode || !dmLoaded[mode]) return;
+    if (Object.keys(DM_MODES[mode].dirty || {}).length) return;
+    dmLoaded[mode] = false;
 }
 
 async function dmLoad(mode) {

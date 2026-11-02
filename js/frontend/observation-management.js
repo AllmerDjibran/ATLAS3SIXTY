@@ -390,6 +390,7 @@ function loadViewerObservations(sceneId) {
 }
 
 function refreshViewerObservations() {
+    if (typeof dmInvalidate === 'function') dmInvalidate('obs');
     if (typeof viewerSceneId !== 'undefined' && viewerSceneId) {
         loadViewerObservations(viewerSceneId);
     }

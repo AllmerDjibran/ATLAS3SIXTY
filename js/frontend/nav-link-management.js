@@ -190,6 +190,7 @@ function loadViewerHotspots(sceneId) {
 // dan perbarui hotspot viewer HANYA jika viewer memang sedang menampilkan scene tersebut.
 function refreshNavLinks(sceneId) {
     if (!sceneId) return;
+    if (typeof dmInvalidate === 'function') dmInvalidate('nav');
     loadConfigNavLinks(sceneId);
     if (String(viewerSceneId) === String(sceneId)) {
         loadViewerHotspots(sceneId);

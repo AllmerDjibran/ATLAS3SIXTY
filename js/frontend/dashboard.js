@@ -184,7 +184,5 @@ document.addEventListener('DOMContentLoaded', () => {
     dashEl('btnDashRefresh')?.addEventListener('click', dashLoad);
 
     const tab = dashEl('tabDashboard');
-    if (tab) tab.addEventListener('click', () => {
-        if (!dashLoaded) dashLoad();
-    });
+    if (tab) tab.addEventListener('click', dashLoad);
 });
