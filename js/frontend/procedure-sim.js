@@ -496,6 +496,23 @@ function _psGetUndonePrevSteps(stepIdx, sc) {
   return undone;
 }
 
+// Segarkan kelas visual hotspot di scene aktif setelah progres berubah.
+// Tanpa ini, hotspot yang tadinya "warn" tetap kuning meski prasyaratnya sudah selesai.
+function _psRefreshHotspotStates() {
+  if (!_psActiveRun) return;
+  const sc = _psScenarios[_psActiveRun.scenarioId];
+  if (!sc) return;
+  (sc.steps || []).forEach((step, i) => {
+    if ((step.sceneId || '') !== _psCurrentSceneId) return;
+    const done = !!_psActiveRun.stepResults[i]?.completed;
+    const warn = !done && _psGetUndonePrevSteps(i, sc).length > 0;
+    document.querySelectorAll(`.ps-sim-hs-${i}`).forEach(el => {
+      el.classList.toggle('ps-hs-done', done);
+      el.classList.toggle('ps-hs-warn', warn);
+    });
+  });
+}
+
 function _psShowStepWarning(_undone, onProceed) {
   const modal = _psEl('psStepWarnModal');
   modal.classList.remove('hidden');
@@ -595,7 +612,7 @@ function _psHandleTaskAction(stepIdx, taskId, correct, feedback, actionsEl, feed
   feedbackEl.className   = 'ps-task-feedback success';
   actionsEl.querySelectorAll('.ps-task-btn').forEach(b => { b.disabled = true; });
 
-  document.querySelectorAll(`.ps-sim-hs-${stepIdx}`).forEach(el => el.classList.add('ps-hs-done'));
+  _psRefreshHotspotStates();
 
   _psRenderChecklist(sc);
 
@@ -1195,6 +1212,20 @@ function openStepEditor(idx) {
   _psEl('psStepEdModal').classList.remove('hidden');
 }
 
+// Ambil nilai input yang sedang diketik ke model sebelum daftar di-render ulang,
+// supaya menambah/menghapus baris tidak membuang isian yang belum disimpan.
+function _psSyncTasksEditor() {
+  if (!_psEditingStep) return;
+  const rows = document.querySelectorAll('#psTaskEdList .ps-task-ed-row');
+  rows.forEach((row, i) => {
+    const task = _psEditingStep.tasks[i];
+    if (!task) return;
+    task.label    = row.querySelector('.ps-task-ed-label')?.value ?? task.label;
+    task.correct  = !!row.querySelector('.ps-task-ed-correct')?.checked;
+    task.feedback = row.querySelector('.ps-task-ed-feedback')?.value ?? task.feedback;
+  });
+}
+
 function _psRenderTasksEditor() {
   const list = _psEl('psTaskEdList');
   if (!list) return;
@@ -1221,6 +1252,7 @@ function _psRenderTasksEditor() {
 
   list.querySelectorAll('.ps-task-del-btn').forEach(btn =>
     btn.addEventListener('click', () => {
+      _psSyncTasksEditor();
       _psEditingStep.tasks.splice(parseInt(btn.dataset.idx), 1);
       _psRenderTasksEditor();
     }));
@@ -1228,6 +1260,7 @@ function _psRenderTasksEditor() {
 
 function psAddTaskRow() {
   if (!_psEditingStep) return;
+  _psSyncTasksEditor();
   _psEditingStep.tasks.push({ id: _psId(), label: '', correct: false, feedback: '' });
   _psRenderTasksEditor();
   const rows = document.querySelectorAll('.ps-task-ed-row');

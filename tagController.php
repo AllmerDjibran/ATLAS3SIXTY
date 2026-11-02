@@ -71,6 +71,16 @@ function tagAngle($value, bool $isPitch, bool $allowNull = false) {
     return $angle;
 }
 
+// Ambang stale PI per tag (menit). Kosong = null (pakai default global),
+// false bila bukan angka atau di luar 1..10080 menit (7 hari).
+function tagStaleMinutes($value) {
+    if ($value === null || trim((string) $value) === '') return null;
+    if (!is_numeric($value)) return false;
+    $minutes = (int) $value;
+    if ($minutes < 1 || $minutes > 10080) return false;
+    return $minutes;
+}
+
 $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
 
@@ -116,7 +126,7 @@ try {
 
             $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
                 'manufacturer', 'model', 'spec', 'location', 'install_date', 'datasheet_url',
-                'pi_tag', 'pi_unit', 'pi_var_name'];
+                'pi_tag', 'pi_unit', 'pi_var_name', 'pi_stale_minutes'];
 
             $saved = 0;
             $pdo->beginTransaction();
@@ -134,6 +144,12 @@ try {
                         if ($value === false) {
                             $pdo->rollBack();
                             tagRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
+                        }
+                    } elseif ($field === 'pi_stale_minutes') {
+                        $value = tagStaleMinutes($value);
+                        if ($value === false) {
+                            $pdo->rollBack();
+                            tagRespond(['status' => 'error', 'message' => 'Batas stale PI harus 1..10080 menit atau dikosongkan.'], 422);
                         }
                     } else {
                         $value = trim((string) ($value ?? ''));
@@ -192,6 +208,11 @@ try {
             tagRespond(['status' => 'error', 'message' => 'Scene tidak ditemukan (mungkin sudah dihapus).'], 404);
         }
 
+        $staleMinutes = tagStaleMinutes($_POST['pi_stale_minutes'] ?? null);
+        if ($staleMinutes === false) {
+            tagRespond(['status' => 'error', 'message' => 'Batas stale PI harus 1..10080 menit atau dikosongkan.'], 422);
+        }
+
         $fields = [
             'icon' => tagField('icon') ?? '📌',
             'description' => tagField('description'),
@@ -206,6 +227,7 @@ try {
             'pi_tag' => tagField('pi_tag'),
             'pi_unit' => tagField('pi_unit'),
             'pi_var_name' => tagField('pi_var_name'),
+            'pi_stale_minutes' => $staleMinutes,
         ];
 
         if (tagSafeUrl($fields['link']) === false || tagSafeUrl($fields['datasheet_url']) === false) {

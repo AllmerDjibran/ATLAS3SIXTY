@@ -2062,6 +2062,24 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 .pi-val-unknown, .pi-val-nocfg { color: var(--ink-faint); }
 .pi-value.pi-val-good { color: var(--brand); }
 
+/* Nilai PI basi: timestamp terakhir lebih lama dari batas stale */
+.hs-pi-badge.pi-val-stale { background: var(--amber-tint); color: var(--amber); }
+.pi-value.pi-val-stale,
+.pi-preview-value.pi-val-stale { color: var(--amber); }
+.pi-stale-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    border-radius: 999px;
+    background: var(--amber-tint);
+    color: var(--amber);
+    vertical-align: middle;
+}
+.pi-timestamp.is-stale { color: var(--amber); font-weight: 600; }
+
 /* ============================================================
    INFO TAG — window detail (modal terpusat, latar redup)
    ============================================================ */

@@ -150,6 +150,7 @@ document.addEventListener('click', async function(e) {
             title: 'Reset password',
             message: 'Tentukan password baru untuk user ' + username + '.',
             label: 'Password baru',
+            inputType: 'password',
             confirmText: 'Simpan'
         });
         if (newPass === null) return;

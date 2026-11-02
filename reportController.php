@@ -594,6 +594,13 @@ try {
                 if (!$real || !unlink($real)) {
                     rpRespond(['status' => 'error', 'message' => 'Dokumen tidak ditemukan.'], 404);
                 }
+                // Folder per-laporan ikut dibersihkan bila sudah kosong; rmdir gagal
+                // (dan diabaikan) bila masih ada file lain atau bila ini folder dasar.
+                $base = realpath(rpReportsDir());
+                $dir  = dirname($real);
+                if ($base !== false && $dir !== $base) {
+                    @rmdir($dir);
+                }
                 rpRespond(['status' => 'success', 'message' => 'Dokumen berhasil dihapus.']);
             case 'save_email_config':
                 if (!rpIsAdmin()) {

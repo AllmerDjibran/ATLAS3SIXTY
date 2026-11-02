@@ -58,6 +58,7 @@ const DM_TAG_COLS = [
     { key: 'pi_tag',       label: 'PI Tag Path',  type: 'text' },
     { key: 'pi_var_name',  label: 'PI Variable',  type: 'text' },
     { key: 'pi_unit',      label: 'PI Unit',      type: 'text' },
+    { key: 'pi_stale_minutes', label: 'Stale (mnt)', type: 'number' },
     { key: 'link',         label: 'Link URL',     type: 'text' },
     { key: '_actions',     label: 'Aksi',         type: 'actions' },
 ];
@@ -533,11 +534,12 @@ function dmExportCsv() {
         },
         tag: {
             head: ['Scene', 'ID', 'Icon', 'Label', 'Pitch', 'Yaw', 'Description', 'EquipID',
-                'Manufacturer', 'Model', 'Spec', 'Location', 'PITag', 'PIVar', 'PIUnit', 'LinkURL'],
+                'Manufacturer', 'Model', 'Spec', 'Location', 'PITag', 'PIVar', 'PIUnit', 'StaleMin', 'LinkURL'],
             row: d => [d.scene_title || d.scene_id, d.id, d.icon || '', d.label || '',
                 d.pitch ?? '', d.yaw ?? '', (d.description || '').replace(/\n/g, ' | '),
                 d.equipment_id || '', d.manufacturer || '', d.model || '', d.spec || '',
-                d.location || '', d.pi_tag || '', d.pi_var_name || '', d.pi_unit || '', d.link || ''],
+                d.location || '', d.pi_tag || '', d.pi_var_name || '', d.pi_unit || '',
+                d.pi_stale_minutes ?? '', d.link || ''],
             file: 'atlas_tags',
         },
         obs: {
@@ -583,7 +585,7 @@ const DM_FORM_FIELDS = {
     nav: ['dmNavScene', 'dmNavTarget', 'dmNavLabel', 'dmNavSymbol', 'dmNavPitch', 'dmNavYaw', 'dmNavArrPitch', 'dmNavArrYaw'],
     tag: ['dmTagScene', 'dmTagIcon', 'dmTagLabel', 'dmTagDesc', 'dmTagLink', 'dmTagPitch', 'dmTagYaw',
         'dmTagEquipId', 'dmTagManufacturer', 'dmTagModel', 'dmTagSpec', 'dmTagLocation', 'dmTagDatasheetUrl',
-        'dmTagPiTag', 'dmTagPiVarName', 'dmTagPiUnit'],
+        'dmTagPiTag', 'dmTagPiVarName', 'dmTagPiUnit', 'dmTagPiStale'],
     obs: ['dmObsScene', 'dmObsType', 'dmObsStatus', 'dmObsTitle', 'dmObsDesc', 'dmObsPic', 'dmObsDue', 'dmObsPitch', 'dmObsYaw']
 };
 
@@ -761,6 +763,7 @@ function dmOpenTagForm(tag) {
     dmEl('dmTagPiTag').value = tag ? (tag.pi_tag || '') : '';
     dmEl('dmTagPiVarName').value = tag ? (tag.pi_var_name || '') : '';
     dmEl('dmTagPiUnit').value = tag ? (tag.pi_unit || '') : '';
+    dmEl('dmTagPiStale').value = tag ? (tag.pi_stale_minutes ?? '') : '';
     dmEl('dmTagFormTitle').textContent = tag ? 'Edit Tag' : 'Tambah Tag';
 
     if (typeof atlasUpdateTagFormPreview === 'function') atlasUpdateTagFormPreview();
@@ -813,6 +816,7 @@ async function dmSaveTag() {
     fd.append('pi_tag', dmEl('dmTagPiTag').value.trim());
     fd.append('pi_var_name', dmEl('dmTagPiVarName').value.trim());
     fd.append('pi_unit', dmEl('dmTagPiUnit').value.trim());
+    fd.append('pi_stale_minutes', dmEl('dmTagPiStale').value.trim());
 
     try {
         const result = await (await fetch(TAG_API, { method: 'POST', body: fd })).json();

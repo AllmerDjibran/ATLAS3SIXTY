@@ -448,7 +448,8 @@
 
 @media (max-width: 900px) {
     #psSimulator { flex-direction: column; height: auto; }
-    #psPanoWrap { height: 52vh; }
+    /* flex:none wajib: flex-basis 0% mengalahkan height dan membuat wrap (serta kanvas) setinggi 0 */
+    #psPanoWrap { flex: none; height: 52vh; min-height: 260px; }
     #psChecklist { width: 100%; max-height: 320px; }
 }
 

@@ -502,6 +502,11 @@
                                 <label for="tagPiUnit">Unit</label>
                                 <input type="text" id="tagPiUnit" placeholder="mis. bar">
                             </div>
+                            <div class="nl-field">
+                                <label for="tagPiStale">Batas Stale (menit)</label>
+                                <input type="number" id="tagPiStale" min="1" max="10080" step="1"
+                                    placeholder="default pengaturan PI" data-pi-stale-input>
+                            </div>
                         </div>
                         <div class="pi-preview-row hidden" data-pi-preview>
                             <span class="pi-preview-label">Nilai terakhir:</span>

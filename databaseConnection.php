@@ -129,6 +129,7 @@ function getDBConnection() {
             pi_tag TEXT,
             pi_unit TEXT,
             pi_var_name TEXT,
+            pi_stale_minutes INTEGER,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(id AUTOINCREMENT),
@@ -217,11 +218,18 @@ function getDBConnection() {
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_password', '')");
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_poll_interval', '60')");
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_insecure_tls', '0')");
+        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_stale_minutes', '5')");
 
         // Migrasi: kolom token sesi untuk guard login bersamaan (satu sesi aktif per user)
         $userCols = $pdo->query("PRAGMA table_info(users)")->fetchAll(PDO::FETCH_ASSOC);
         if (!in_array('session_token', array_column($userCols, 'name'), true)) {
             $pdo->exec("ALTER TABLE users ADD COLUMN session_token TEXT");
+        }
+
+        // Migrasi: ambang stale PI per tag (NULL = pakai ambang default di pengaturan PI)
+        $tagCols = $pdo->query("PRAGMA table_info(tags)")->fetchAll(PDO::FETCH_ASSOC);
+        if (!in_array('pi_stale_minutes', array_column($tagCols, 'name'), true)) {
+            $pdo->exec("ALTER TABLE tags ADD COLUMN pi_stale_minutes INTEGER");
         }
 
         // Catatan login gagal (pembatasan brute-force di auth.php)

@@ -64,6 +64,9 @@ expect_file() {
 expect_no_file() {
     if [ ! -e "$APP/$1" ]; then ok; else bad "$2: file $1 seharusnya sudah dihapus"; fi
 }
+expect_no_dir() {
+    if [ ! -d "$APP/$1" ]; then ok; else bad "$2: folder $1 seharusnya sudah dihapus"; fi
+}
 count_files() { find "$1" -maxdepth 1 -type f 2>/dev/null | wc -l | tr -d ' '; }
 db_scalar() {
     ATLAS_DB_PATH="$DB" php -r '$p = new PDO("sqlite:" . getenv("ATLAS_DB_PATH")); echo $p->query($argv[1])->fetchColumn();' "$1"
@@ -404,9 +407,10 @@ expect_status 200 "Edit scene tanpa panorama baru"
 section "Tag"
 # ==========================================================
 api_form POST "/tagController.php" "$JAR_ADMIN" \
-    "scene_id=$SCENE_A_ID" "label=Tag A" "pitch=5" "yaw=10" "icon=📌"
+    "scene_id=$SCENE_A_ID" "label=Tag A" "pitch=5" "yaw=10" "icon=📌" "pi_stale_minutes=15"
 expect_status 200 "Tambah tag"
 TAG_ID="$(json_get id)"
+[ "$(db_scalar "SELECT pi_stale_minutes FROM tags WHERE id = $TAG_ID")" = "15" ] && ok || bad "Batas stale tag tidak tersimpan"
 
 api_get "/tagController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
 expect_status 200 "Daftar tag per scene"
@@ -420,6 +424,18 @@ expect_json "saved" "1" "Bulk update tag tersimpan"
 api_json POST "/tagController.php" "$JAR_ADMIN" \
     "$(printf '{"updates":[{"id":%s,"link":"javascript:alert(1)"}]}' "$TAG_ID")"
 expect_status 422 "Tag menolak URL berbahaya"
+
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "tag_id=$TAG_ID" "scene_id=$SCENE_A_ID" "label=Tag A" "pitch=5" "yaw=10" "pi_stale_minutes=0"
+expect_status 422 "Tag menolak batas stale 0"
+api_json POST "/tagController.php" "$JAR_ADMIN" \
+    "$(printf '{"updates":[{"id":%s,"pi_stale_minutes":99999}]}' "$TAG_ID")"
+expect_status 422 "Bulk tag menolak batas stale di luar rentang"
+[ "$(db_scalar "SELECT pi_stale_minutes FROM tags WHERE id = $TAG_ID")" = "15" ] && ok || bad "Batas stale tag berubah setelah bulk ditolak"
+api_json POST "/tagController.php" "$JAR_ADMIN" \
+    "$(printf '{"updates":[{"id":%s,"pi_stale_minutes":null}]}' "$TAG_ID")"
+expect_status 200 "Bulk tag mengosongkan batas stale"
+[ "$(db_scalar "SELECT pi_stale_minutes IS NULL FROM tags WHERE id = $TAG_ID")" = "1" ] && ok || bad "Batas stale tag tidak dikosongkan"
 
 api_form POST "/tagController.php" "$JAR_ADMIN" \
     "scene_id=999999" "label=Hantu" "pitch=0" "yaw=0"
@@ -731,13 +747,18 @@ api_form POST "/piController.php?action=settings" "$JAR_ADMIN" "base_url=bukan-u
 expect_status 422 "Base URL PI tidak valid"
 
 api_form POST "/piController.php?action=settings" "$JAR_ADMIN" \
-    "base_url=https://example.invalid/piwebapi" "username=uji" "poll_interval=60"
+    "base_url=https://example.invalid/piwebapi" "username=uji" "poll_interval=60" "stale_minutes=0"
+expect_status 422 "Batas stale default 0 ditolak"
+
+api_form POST "/piController.php?action=settings" "$JAR_ADMIN" \
+    "base_url=https://example.invalid/piwebapi" "username=uji" "poll_interval=60" "stale_minutes=10"
 expect_status 200 "Admin mengubah pengaturan PI"
 
 api_get "/piController.php?action=settings" "$JAR_ADMIN"
 expect_status 200 "Admin membaca pengaturan PI"
 expect_json "data.baseUrl" "https://example.invalid/piwebapi" "Base URL PI tersimpan"
 expect_json "data.hasPassword" "false" "Password PI kosong"
+expect_json "data.staleMinutes" "10" "Batas stale PI tersimpan"
 
 api_json POST "/piController.php?action=batch" "$JAR_ADMIN" '{"paths":[]}'
 expect_status 200 "Batch PI tanpa path"
@@ -991,6 +1012,7 @@ expect_status 404 "Hapus dokumen yang sudah hilang"
 api_json POST "/reportController.php" "$JAR_ADMIN" \
     "$(printf '{"action":"delete_doc","name":"%s","folder":"%s"}' "$DOC_NAME" "$DOC_FOLDER")"
 expect_status 200 "Admin menghapus dokumen library"
+expect_no_dir "data/reports/$DOC_FOLDER" "Folder laporan kosong ikut dihapus"
 
 # ==========================================================
 section "Hapus scene & cascade"

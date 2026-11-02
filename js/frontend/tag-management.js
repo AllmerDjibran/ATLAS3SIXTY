@@ -356,6 +356,7 @@ function openTagForm(existingTag) {
         tagsEl('tagPiTag').value = existingTag.pi_tag || '';
         tagsEl('tagPiVarName').value = existingTag.pi_var_name || '';
         tagsEl('tagPiUnit').value = existingTag.pi_unit || '';
+        tagsEl('tagPiStale').value = existingTag.pi_stale_minutes ?? '';
         // Snapshot SETELAH form terisi penuh; dibandingkan saat Save (atlasIsDirty).
         tagFormBaseline = atlasSnapshot(formWrap);
     } else {
@@ -365,7 +366,7 @@ function openTagForm(existingTag) {
         tagsEl('tagIcon').value = '📌';
         ['tagLabelInput', 'tagDescInput', 'tagLinkInput', 'tagPitchInput', 'tagYawInput',
             'tagEquipId', 'tagManufacturer', 'tagModel', 'tagSpec', 'tagLocation',
-            'tagInstallDate', 'tagDatasheetUrl', 'tagPiTag', 'tagPiVarName', 'tagPiUnit']
+            'tagInstallDate', 'tagDatasheetUrl', 'tagPiTag', 'tagPiVarName', 'tagPiUnit', 'tagPiStale']
             .forEach(id => { tagsEl(id).value = ''; });
     }
 
@@ -465,6 +466,7 @@ async function saveTag() {
     formData.append('pi_tag', tagsEl('tagPiTag').value.trim());
     formData.append('pi_var_name', tagsEl('tagPiVarName').value.trim());
     formData.append('pi_unit', tagsEl('tagPiUnit').value.trim());
+    formData.append('pi_stale_minutes', tagsEl('tagPiStale').value.trim());
 
     try {
         const response = await fetch(TAG_API, { method: 'POST', body: formData });

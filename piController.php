@@ -48,6 +48,7 @@ function piConfig(PDO $pdo) {
         // Password bisa disimpan di environment (ATLAS_PI_PASSWORD) agar tidak ada di database
         'password' => getenv('ATLAS_PI_PASSWORD') ?: piSetting($pdo, 'pi_password'),
         'pollInterval' => intval(piSetting($pdo, 'pi_poll_interval', '60')) ?: 60,
+        'staleMinutes' => max(1, intval(piSetting($pdo, 'pi_stale_minutes', '5')) ?: 5),
         'insecureTls' => piSetting($pdo, 'pi_insecure_tls', '0') === '1',
     ];
 }
@@ -218,6 +219,7 @@ try {
                 'username' => $config['username'],
                 'hasPassword' => $config['password'] !== '',
                 'pollInterval' => $config['pollInterval'],
+                'staleMinutes' => $config['staleMinutes'],
                 'insecureTls' => $config['insecureTls'],
             ],
         ]);
@@ -237,6 +239,11 @@ try {
         $poll = intval($_POST['poll_interval'] ?? 60);
         $poll = max(5, min(3600, $poll));
 
+        $stale = intval($_POST['stale_minutes'] ?? 5);
+        if ($stale < 1 || $stale > 10080) {
+            piRespond(['status' => 'error', 'message' => 'Batas stale default harus 1..10080 menit.'], 422);
+        }
+
         piSetSetting($pdo, 'pi_base_url', $baseUrl);
         piSetSetting($pdo, 'pi_username', trim($_POST['username'] ?? ''));
         $password = $_POST['password'] ?? '';
@@ -244,6 +251,7 @@ try {
             piSetSetting($pdo, 'pi_password', $password);
         }
         piSetSetting($pdo, 'pi_poll_interval', (string) $poll);
+        piSetSetting($pdo, 'pi_stale_minutes', (string) $stale);
         piSetSetting($pdo, 'pi_insecure_tls', !empty($_POST['insecure_tls']) ? '1' : '0');
 
         // Konfigurasi berubah -> cache WebId tidak relevan lagi

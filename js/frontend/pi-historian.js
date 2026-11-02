@@ -8,6 +8,7 @@
 
 window._atlasPiCache = {};     // { piTagPath: {value, timestamp, uom, status, error} }
 window._atlasPiPollInterval = 60;
+window._atlasPiStaleMinutes = 5;
 
 let _atlasPiTimer = null;
 let _atlasPiCurrentPaths = [];
@@ -47,6 +48,31 @@ function atlasTimestampAgo(ts) {
     } catch (e) { return ''; }
 }
 
+// Ambang stale: override per tag (pi_stale_minutes), fallback default pengaturan PI.
+function atlasPiStaleMinutes(tag) {
+    const own = parseInt(tag && tag.pi_stale_minutes, 10);
+    if (Number.isFinite(own) && own > 0) return own;
+    const fallback = parseInt(window._atlasPiStaleMinutes, 10);
+    return Number.isFinite(fallback) && fallback > 0 ? fallback : 5;
+}
+
+// Stale = timestamp terakhir tidak maju melewati ambang. Nilai yang sama dengan
+// polling sebelumnya TIDAK dianggap stale: tag exception-based memang jarang
+// menghasilkan timestamp baru saat nilainya stabil.
+function atlasPiIsStale(cached, tag) {
+    if (!cached || !cached.timestamp) return false;
+    if (cached.status === 'Not Configured' || cached.error || cached.status === 'Error') return false;
+    const ts = Date.parse(cached.timestamp);
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts > atlasPiStaleMinutes(tag) * 60000;
+}
+
+function atlasPiTimeLabel(cached, stale) {
+    const ago = cached ? atlasTimestampAgo(cached.timestamp) : '';
+    if (stale) return '⚠ Tidak update' + (ago ? ' sejak ' + ago : '');
+    return ago ? 'Updated ' + ago : '—';
+}
+
 // ==========================================
 // PENGAMBILAN NILAI (batch via proxy server)
 // ==========================================
@@ -82,8 +108,7 @@ function atlasRefreshSingleValue(piTag, cb) {
 // POLLING PER SCENE
 // ==========================================
 
-function atlasPiApplyResults(results) {
-    if (!results || !results.length) return;
+function atlasPiApplyResults() {
     atlasUpdateOpenPopupPi();
     atlasUpdateHotspotPiBadges();
     atlasUpdateTagFormPreview();
@@ -106,7 +131,14 @@ function atlasPiStartPollingForScene(tags) {
     _atlasPiCurrentPaths = [...new Set((tags || []).map(t => t.pi_tag).filter(Boolean))];
     if (!_atlasPiCurrentPaths.length) return;
 
-    const poll = () => atlasPiFetchValues(_atlasPiCurrentPaths).then(atlasPiApplyResults).catch(console.warn);
+    // Render ulang juga saat polling gagal, agar label umur/stale tetap akurat
+    // meskipun PI tidak bisa dihubungi.
+    const poll = () => atlasPiFetchValues(_atlasPiCurrentPaths)
+        .then(() => atlasPiApplyResults())
+        .catch(err => {
+            console.warn('Polling PI gagal:', err);
+            atlasPiApplyResults();
+        });
     poll();
 
     const intervalSec = Math.max(5, window._atlasPiPollInterval || 60);
@@ -161,7 +193,7 @@ function atlasInjectPiSection(tag) {
 
     const cached = window._atlasPiCache[tag.pi_tag];
     const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
-    const ago = cached ? atlasTimestampAgo(cached.timestamp) : '';
+    const stale = atlasPiIsStale(cached, tag);
 
     const section = document.createElement('div');
     section.className = 'pi-section';
@@ -172,10 +204,11 @@ function atlasInjectPiSection(tag) {
         </div>
         ${tag.pi_var_name ? `<div class="pi-descriptor">${escapeHtml(tag.pi_var_name)}</div>` : ''}
         <div class="pi-value-row">
-            <span class="pi-value ${fmt.cls}" id="piPopupValue">${escapeHtml(fmt.text)}</span>
+            <span class="pi-value ${fmt.cls}${stale ? ' pi-val-stale' : ''}" id="piPopupValue">${escapeHtml(fmt.text)}</span>
+            ${stale ? '<span class="pi-stale-badge" title="Tidak ada update melebihi batas stale">STALE</span>' : ''}
         </div>
         <div class="pi-tag-path" title="${escapeHtml(tag.pi_tag)}">${escapeHtml(tag.pi_tag)}</div>
-        <div class="pi-timestamp" id="piPopupTimestamp">${ago ? 'Updated ' + ago : '—'}</div>
+        <div class="pi-timestamp${stale ? ' is-stale' : ''}" id="piPopupTimestamp">${escapeHtml(atlasPiTimeLabel(cached, stale))}</div>
     `;
 
     const linkEl = document.getElementById('tagPopupLink');
@@ -197,11 +230,26 @@ function atlasUpdateOpenPopupPi() {
 
     const cached = window._atlasPiCache[tag.pi_tag];
     const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
-    const ago = cached ? atlasTimestampAgo(cached.timestamp) : '';
+    const stale = atlasPiIsStale(cached, tag);
 
     valEl.textContent = fmt.text;
-    valEl.className = `pi-value ${fmt.cls}`;
-    if (tsEl) tsEl.textContent = ago ? 'Updated ' + ago : '—';
+    valEl.className = `pi-value ${fmt.cls}${stale ? ' pi-val-stale' : ''}`;
+    if (tsEl) {
+        tsEl.textContent = atlasPiTimeLabel(cached, stale);
+        tsEl.classList.toggle('is-stale', stale);
+    }
+
+    const row = valEl.parentNode;
+    let badge = row ? row.querySelector('.pi-stale-badge') : null;
+    if (stale && row && !badge) {
+        badge = document.createElement('span');
+        badge.className = 'pi-stale-badge';
+        badge.title = 'Tidak ada update melebihi batas stale';
+        badge.textContent = 'STALE';
+        row.appendChild(badge);
+    } else if (!stale && badge) {
+        badge.remove();
+    }
 }
 
 // Badge nilai live pada hotspot tag (dipanggil oleh tag-management saat render pill)
@@ -216,14 +264,17 @@ function atlasUpdateHotspotPiBadges() {
         if (!cached) return;
 
         const fmt = atlasFormatPiValue(cached, tag.pi_unit || null);
+        const stale = atlasPiIsStale(cached, tag);
         let badge = el.querySelector('.hs-pi-badge');
         if (!badge) {
             badge = document.createElement('span');
             badge.className = 'hs-pi-badge';
             el.appendChild(badge);
         }
-        badge.textContent = fmt.cls === 'pi-val-nocfg' ? 'PI ?' : (fmt.cls === 'pi-val-error' ? '⚠ PI' : fmt.text);
-        badge.className = `hs-pi-badge ${fmt.cls}`;
+        badge.textContent = fmt.cls === 'pi-val-nocfg' ? 'PI ?'
+            : (fmt.cls === 'pi-val-error' ? '⚠ PI' : (stale ? '⚠ ' + fmt.text : fmt.text));
+        badge.className = `hs-pi-badge ${fmt.cls}${stale ? ' pi-val-stale' : ''}`;
+        badge.title = stale ? 'Tidak ada update dari PI melebihi batas stale' : '';
     });
 }
 
@@ -255,6 +306,10 @@ function piSettingsMarkup() {
                 <input type="number" class="pi-poll-interval" min="5" max="3600" step="1" value="60">
             </div>
             <div class="nl-field">
+                <label>Batas Stale Default (menit)</label>
+                <input type="number" class="pi-stale-minutes" min="1" max="10080" step="1" value="5">
+            </div>
+            <div class="nl-field">
                 <label class="obs-check"><input type="checkbox" class="pi-insecure-tls"> Abaikan verifikasi TLS (self-signed)</label>
             </div>
         </div>
@@ -277,6 +332,7 @@ function piReadSettingsValues(mount) {
         // selama tidak diketik ulang, isinya tetap placeholder -> dianggap tidak berubah
         password: get('.pi-password')?.value || '',
         pollInterval: get('.pi-poll-interval')?.value || '60',
+        staleMinutes: get('.pi-stale-minutes')?.value || '5',
         insecureTls: !!get('.pi-insecure-tls')?.checked
     };
 }
@@ -284,6 +340,7 @@ function piReadSettingsValues(mount) {
 function piRenderSettings(data) {
     if (!data) return;
     window._atlasPiPollInterval = data.pollInterval || 60;
+    window._atlasPiStaleMinutes = data.staleMinutes || 5;
     document.querySelectorAll('.pi-settings-mount').forEach(mount => {
         const baseUrl = mount.querySelector('.pi-base-url');
         if (!baseUrl) return;
@@ -293,6 +350,7 @@ function piRenderSettings(data) {
         pass.value = data.hasPassword ? PI_PASS_PLACEHOLDER : '';
         pass.placeholder = data.hasPassword ? '(tersimpan – ketik untuk mengganti)' : 'Password';
         mount.querySelector('.pi-poll-interval').value = data.pollInterval || 60;
+        mount.querySelector('.pi-stale-minutes').value = data.staleMinutes || 5;
         mount.querySelector('.pi-insecure-tls').checked = !!data.insecureTls;
     });
     // Semua mount berisi nilai yang sama; ambil baseline dari mount pertama.
@@ -326,6 +384,7 @@ function piSaveSettings(e) {
     formData.append('username', current.username);
     formData.append('password', current.password);
     formData.append('poll_interval', current.pollInterval);
+    formData.append('stale_minutes', current.staleMinutes);
     if (current.insecureTls) formData.append('insecure_tls', '1');
 
     fetch('piController.php', { method: 'POST', body: formData })
@@ -372,26 +431,39 @@ function piMountSettingsPanels() {
 
 function piTagPreviews() {
     return [...document.querySelectorAll('[data-pi-tag-input]')].map(input => {
-        const wrap = (input.closest('section') || document).querySelector('[data-pi-preview]');
-        return wrap ? { input, wrap, value: wrap.querySelector('[data-pi-preview-value]'), button: wrap.querySelector('[data-pi-refresh]') } : null;
+        const scope = input.closest('section') || document;
+        const wrap = scope.querySelector('[data-pi-preview]');
+        return wrap ? {
+            input,
+            wrap,
+            value: wrap.querySelector('[data-pi-preview-value]'),
+            button: wrap.querySelector('[data-pi-refresh]'),
+            staleInput: scope.querySelector('[data-pi-stale-input]'),
+        } : null;
     }).filter(Boolean);
 }
 
 function atlasUpdateTagFormPreview() {
-    piTagPreviews().forEach(({ input, wrap, value }) => {
+    piTagPreviews().forEach(({ input, wrap, value, staleInput }) => {
         const piTag = input.value.trim();
         wrap.classList.toggle('hidden', !piTag);
         if (!piTag || !value) return;
         const cached = window._atlasPiCache[piTag];
-        value.textContent = cached ? atlasFormatPiValue(cached).text : '—';
+        const stale = cached && atlasPiIsStale(cached, { pi_stale_minutes: staleInput ? staleInput.value : '' });
+        value.textContent = cached ? atlasFormatPiValue(cached).text + (stale ? ' · stale' : '') : '—';
+        value.classList.toggle('pi-val-stale', !!stale);
     });
 }
 
 function piMountTagPreviews() {
-    piTagPreviews().forEach(({ input, value, button }) => {
+    piTagPreviews().forEach(({ input, value, button, staleInput }) => {
         if (input.dataset.piPreviewBound === '1') return;
         input.dataset.piPreviewBound = '1';
         input.addEventListener('input', atlasUpdateTagFormPreview);
+        if (staleInput && staleInput.dataset.piStaleBound !== '1') {
+            staleInput.dataset.piStaleBound = '1';
+            staleInput.addEventListener('input', atlasUpdateTagFormPreview);
+        }
         button?.addEventListener('click', () => {
             const piTag = input.value.trim();
             if (!piTag) { atlasToast.warning('Isi PI Tag Path terlebih dahulu.'); return; }

@@ -238,6 +238,11 @@ $dmVisible = ($userRole !== 'guest') && ($userStatus === 'approved');
                         <label for="dmTagPiUnit">Unit</label>
                         <input type="text" id="dmTagPiUnit" placeholder="mis. bar">
                     </div>
+                    <div class="nl-field">
+                        <label for="dmTagPiStale">Batas Stale (menit)</label>
+                        <input type="number" id="dmTagPiStale" min="1" max="10080" step="1"
+                            placeholder="default pengaturan PI" data-pi-stale-input>
+                    </div>
                 </div>
                 <div class="pi-preview-row hidden" data-pi-preview>
                     <span class="pi-preview-label">Nilai terakhir:</span>
