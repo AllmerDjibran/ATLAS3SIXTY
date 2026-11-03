@@ -56,10 +56,11 @@ if (PHP_SAPI === 'cli-server' && extension_loaded('zlib') && !ini_get('zlib.outp
     }
 }
 
-// Cache panjang hanya untuk aset statis; JSON API tetap dikirim tanpa cache.
+// Cache panjang hanya untuk aset statis dan media unggahan (namanya unik/acak,
+// jadi isinya tidak pernah berubah). JSON API tetap dikirim tanpa cache.
 // Server bawaan PHP membuang header dari router saat file statis dilayani
 // sendiri (return false), jadi aset di bawah ini dikirim langsung dari sini.
-if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js)/#', $path)) {
+if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads)/#', $path)) {
     $rootReal = realpath($root);
     $file = realpath($root . $path);
     if ($rootReal !== false && $file !== false
@@ -79,6 +80,11 @@ if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js)/#', $path)) {
             'woff' => 'font/woff',
             'woff2' => 'font/woff2',
             'ttf' => 'font/ttf',
+            'mp4' => 'video/mp4',
+            'webm' => 'video/webm',
+            'mp3' => 'audio/mpeg',
+            'wav' => 'audio/wav',
+            'ogg' => 'audio/ogg',
         ];
         if (isset($types[$ext])) {
             header('Content-Type: ' . $types[$ext]);

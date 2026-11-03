@@ -108,6 +108,165 @@ function populateSceneDropdown(scenes) {
     }
 }
 
+// ==========================================
+// CACHE PANORAMA DI SISI KLIEN
+// ==========================================
+// Pannellum memuat gambar lewat URL. Agar panorama yang sudah pernah dibuka tidak
+// diunduh dan di-parse ulang, gambar diambil sekali sebagai Blob lalu disimpan:
+//   - memori    : object URL, membuat perpindahan scene dalam sesi yang sama instan
+//   - IndexedDB : blob, tetap tersedia setelah halaman di-reload
+// Nama file panorama berasal dari nama acak dan isinya tidak pernah berubah, jadi
+// URL aman dipakai sebagai kunci. Bila IndexedDB/fetch gagal, URL asli dipakai lagi.
+const PANO_CACHE_MEMORY_LIMIT = 6;
+const PANO_CACHE_MEMORY_BYTES_LIMIT = 128 * 1024 * 1024; // panorama 50 MB jangan menahan 6 blob sekaligus
+const PANO_CACHE_DB_NAME = 'atlas-panorama-cache';
+const PANO_CACHE_STORE = 'panoramas';
+const PANO_CACHE_DB_LIMIT = 20;
+const panoCacheMemory = new Map();   // url absolut -> { url: object URL, size } (paling baru di akhir)
+const panoCachePending = new Map();  // url absolut -> Promise object URL (dedupe)
+let panoCacheMemoryBytes = 0;
+let panoCacheActiveKey = null;       // scene yang sedang tampil: URL-nya tidak boleh dicabut
+let panoCacheDbPromise = null;
+let viewerLoadToken = 0;             // validasi scene terakhir saat cache masih dimuat
+
+function panoCacheKey(path) {
+    try {
+        const url = new URL(path, document.baseURI);
+        return (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : '';
+    } catch (e) {
+        return '';
+    }
+}
+
+function panoCacheDb() {
+    if (panoCacheDbPromise) return panoCacheDbPromise;
+    panoCacheDbPromise = new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) { reject(new Error('IndexedDB tidak tersedia')); return; }
+        const req = indexedDB.open(PANO_CACHE_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(PANO_CACHE_STORE)) {
+                const store = db.createObjectStore(PANO_CACHE_STORE, { keyPath: 'url' });
+                store.createIndex('savedAt', 'savedAt');
+            }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('IndexedDB gagal dibuka'));
+    });
+    return panoCacheDbPromise;
+}
+
+function panoCacheDbGet(key) {
+    return panoCacheDb().then(db => new Promise((resolve, reject) => {
+        const req = db.transaction(PANO_CACHE_STORE, 'readonly')
+            .objectStore(PANO_CACHE_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+    }));
+}
+
+function panoCacheDbPut(key, blob) {
+    return panoCacheDb().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction(PANO_CACHE_STORE, 'readwrite');
+        tx.objectStore(PANO_CACHE_STORE).put({ url: key, blob, savedAt: Date.now() });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+    }));
+}
+
+// Buang entri tertua bila cache melebihi batas agar disk pengguna tidak penuh.
+function panoCacheDbPrune(protectKey) {
+    return panoCacheDb().then(db => new Promise(resolve => {
+        const tx = db.transaction(PANO_CACHE_STORE, 'readwrite');
+        const store = tx.objectStore(PANO_CACHE_STORE);
+        const countReq = store.count();
+        countReq.onsuccess = () => {
+            let extra = countReq.result - PANO_CACHE_DB_LIMIT;
+            if (extra <= 0) return;
+            const cursorReq = store.index('savedAt').openCursor();
+            cursorReq.onsuccess = (ev) => {
+                const cursor = ev.target.result;
+                if (!cursor || extra <= 0) return;
+                if (cursor.value.url !== protectKey) {
+                    cursor.delete();
+                    extra--;
+                }
+                cursor.continue();
+            };
+        };
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+    })).catch(() => false);
+}
+
+function panoCacheTrimMemory(protectKey) {
+    while (panoCacheMemory.size > PANO_CACHE_MEMORY_LIMIT || panoCacheMemoryBytes > PANO_CACHE_MEMORY_BYTES_LIMIT) {
+        let victimKey = null;
+        for (const key of panoCacheMemory.keys()) {
+            // Scene yang sedang tampil dan scene yang baru masuk tidak boleh dicabut;
+            // kalau keduanya satu-satunya isi cache, batas boleh terlampaui sedikit.
+            if (key !== protectKey && key !== panoCacheActiveKey) { victimKey = key; break; }
+        }
+        if (!victimKey) break;
+        const victim = panoCacheMemory.get(victimKey);
+        panoCacheMemory.delete(victimKey);
+        panoCacheMemoryBytes -= victim.size || 0;
+        URL.revokeObjectURL(victim.url);
+    }
+}
+
+// Kembalikan URL (biasanya object URL) yang siap dipakai Pannellum. Dedupe lewat
+// panoCachePending sehingga klik cepat pada scene yang sama tidak memicu fetch ganda.
+function atlasPanoramaCachedUrl(path) {
+    const key = panoCacheKey(path);
+    if (!key) return Promise.resolve(path);
+
+    const memHit = panoCacheMemory.get(key);
+    if (memHit) {
+        panoCacheMemory.delete(key);
+        panoCacheMemory.set(key, memHit);
+        return Promise.resolve(memHit.url);
+    }
+    if (panoCachePending.has(key)) return panoCachePending.get(key);
+
+    const task = (async () => {
+        let blob = null;
+        try {
+            const rec = await panoCacheDbGet(key);
+            if (rec && rec.blob) blob = rec.blob;
+        } catch (e) { /* IndexedDB tidak tersedia: lanjut ke jaringan */ }
+
+        if (!blob) {
+            const res = await fetch(key, { credentials: 'same-origin', cache: 'default' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            blob = await res.blob();
+            panoCacheDbPut(key, blob)
+                .then(() => panoCacheDbPrune(key))
+                .catch(() => { /* cache persisten opsional */ });
+        }
+
+        const objectUrl = URL.createObjectURL(blob);
+        const prev = panoCacheMemory.get(key);
+        if (prev) {
+            panoCacheMemoryBytes -= prev.size || 0;
+            URL.revokeObjectURL(prev.url);
+            panoCacheMemory.delete(key);
+        }
+        panoCacheMemory.set(key, { url: objectUrl, size: blob.size });
+        panoCacheMemoryBytes += blob.size;
+        panoCacheTrimMemory(key);
+        return objectUrl;
+    })().catch(err => {
+        console.warn('Cache panorama dilewati:', err);
+        return path;
+    }).finally(() => {
+        panoCachePending.delete(key);
+    });
+
+    panoCachePending.set(key, task);
+    return task;
+}
+
 // Fungsi pemuat Pannellum Viewer
 function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov = 100, northOffset = 0, sceneId = null) {
     // Catat scene yang diminta SEGERA (bukan menunggu event 'load'), agar pemilihan
@@ -120,7 +279,29 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
             clearViewerHotspots();
         }
         viewer.destroy();
+        viewer = null;
     }
+
+    // Token memastikan hanya scene yang dipilih TERAKHIR yang dibuat, meskipun
+    // resolusi cache scene sebelumnya selesai belakangan.
+    const loadToken = ++viewerLoadToken;
+    const buildViewer = (resolvedPath) => {
+        if (loadToken !== viewerLoadToken) return;
+        mountPannellumViewer(resolvedPath, defaultYaw, defaultPitch, hfov, northOffset, sceneId);
+    };
+
+    const isLocalPreview = /^(blob:|data:)/i.test(String(imagePath || ''));
+    // Object URL scene yang sedang/diminta tampil tidak boleh dicabut oleh trim cache.
+    panoCacheActiveKey = isLocalPreview ? null : (panoCacheKey(imagePath) || null);
+
+    if (isLocalPreview) {
+        buildViewer(imagePath);   // preview file lokal tidak perlu cache
+        return;
+    }
+    atlasPanoramaCachedUrl(imagePath).then(buildViewer);
+}
+
+function mountPannellumViewer(imagePath, defaultYaw, defaultPitch, hfov, northOffset, sceneId) {
     const currentViewer = pannellum.viewer('panorama', {
         "type": "equirectangular",
         "panorama": imagePath,

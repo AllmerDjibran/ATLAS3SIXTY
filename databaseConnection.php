@@ -2,7 +2,7 @@
 // Naikkan angka ini setiap kali ada tabel/kolom/indeks baru pada setup di bawah,
 // agar DDL hanya dijalankan sekali per database (bukan tiap request).
 if (!defined('ATLAS_DB_VERSION')) {
-    define('ATLAS_DB_VERSION', 3);
+    define('ATLAS_DB_VERSION', 4);
 }
 
 function getDBConnection() {
@@ -254,12 +254,11 @@ function getDBConnection() {
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )");
 
-        // Pengaturan aplikasi (mis. idle timeout)
+        // Pengaturan aplikasi (mis. integrasi PI)
         $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
             key TEXT NOT NULL PRIMARY KEY,
             value TEXT NOT NULL
         )");
-        $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('idle_minutes', '15')");
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_base_url', '')");
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_username', '')");
         $pdo->exec("INSERT OR IGNORE INTO settings (key, value) VALUES ('pi_password', '')");
@@ -307,6 +306,7 @@ function getDBConnection() {
             'idx_obs_history'       => 'CREATE INDEX IF NOT EXISTS idx_obs_history ON observation_status_history(observation_id)',
             'idx_login_ip'          => 'CREATE INDEX IF NOT EXISTS idx_login_ip ON login_attempts(ip, attempted_at)',
             'idx_login_user'        => 'CREATE INDEX IF NOT EXISTS idx_login_user ON login_attempts(username COLLATE NOCASE, attempted_at)',
+            'idx_login_time'        => 'CREATE INDEX IF NOT EXISTS idx_login_time ON login_attempts(attempted_at)',
             'idx_proc_runs_user'    => 'CREATE INDEX IF NOT EXISTS idx_proc_runs_user ON procedure_runs(username)',
             'idx_proc_runs_scene'   => 'CREATE INDEX IF NOT EXISTS idx_proc_runs_scene ON procedure_runs(scenario_id)',
             'idx_upload_events_time' => 'CREATE INDEX IF NOT EXISTS idx_upload_events_time ON upload_events(created_at)',

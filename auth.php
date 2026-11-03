@@ -36,18 +36,7 @@ function pv_clearLoginFailures(PDO $pdo, string $username): void {
         ->execute([$username, pv_clientIp()]);
 }
 
-// ---------- Sesi: idle timeout & guard login bersamaan ----------
-
-function pv_idleMinutes(PDO $pdo): int {
-    try {
-        $stmt = $pdo->prepare("SELECT value FROM settings WHERE key = 'idle_minutes'");
-        $stmt->execute();
-        $v = (int) $stmt->fetchColumn();
-        return $v > 0 ? $v : 15;
-    } catch (Exception $e) {
-        return 15;
-    }
-}
+// ---------- Sesi: guard login bersamaan ----------
 
 function pv_jsonOut(array $payload): void {
     header('Content-Type: application/json; charset=utf-8');
@@ -57,7 +46,7 @@ function pv_jsonOut(array $payload): void {
 
 // ---------- Kehadiran user (untuk statistik "active users" di dashboard) ----------
 // Baris di-refresh setiap ada aktivitas; dianggap aktif bila last_seen masih
-// dalam jendela idle timeout. Kegagalan tabel ini tidak boleh mengganggu auth.
+// dalam 15 menit terakhir. Kegagalan tabel ini tidak boleh mengganggu auth.
 
 function pv_touchPresence(PDO $pdo): void {
     if (!isset($_SESSION['user'])) return;
@@ -94,7 +83,7 @@ function pv_cookiePath(): string {
  * supaya alamat halaman selalu bersih (index.php tanpa ?...).
  */
 function pv_flashLogoutReason(string $reason): void {
-    $value = in_array($reason, ['idle', 'concurrent'], true) ? $reason : '';
+    $value = $reason === 'concurrent' ? $reason : '';
     setcookie('pv_logout_reason', $value, [
         'expires'  => $value === '' ? time() - 3600 : time() + 30,
         'path'     => pv_cookiePath(),
@@ -122,19 +111,13 @@ function pv_endSession(string $reason): void {
 
 /**
  * Cek status sesi. Return:
- *  ['valid'=>true, 'remainingSeconds'=>int] | ['valid'=>false,'reason'=>'nouser'|'idle'|'concurrent']
+ *  ['valid'=>true] | ['valid'=>false,'reason'=>'nouser'|'concurrent']
+ * Sesi tidak berakhir karena idle; hanya login ulang di perangkat lain atau
+ * akun yang dihapus yang mengakhirinya.
  */
 function pv_sessionState(PDO $pdo): array {
     if (!isset($_SESSION['user'])) {
         return ['valid' => false, 'reason' => 'nouser'];
-    }
-
-    $idleSeconds = pv_idleMinutes($pdo) * 60;
-    $last = (int) ($_SESSION['last_activity'] ?? 0);
-    $remaining = $last > 0 ? ($idleSeconds - (time() - $last)) : $idleSeconds;
-
-    if ($last > 0 && time() - $last > $idleSeconds) {
-        return ['valid' => false, 'reason' => 'idle'];
     }
 
     // Token sesi harus masih sama dengan token di DB → login di perangkat lain menendang sesi ini
@@ -151,16 +134,16 @@ function pv_sessionState(PDO $pdo): array {
         }
     }
 
-    return ['valid' => true, 'remainingSeconds' => max(0, $remaining)];
+    return ['valid' => true];
 }
 
 // Endpoint JSON: pengecekan berkala dari JS (session-idle.js)
 if (isset($_GET['action']) && $_GET['action'] === 'session_check') {
     $state = pv_sessionState($pdo);
     if (!$state['valid'] && isset($_SESSION['user'])) {
-        pv_endSession($state['reason'] ?? 'idle');
+        pv_endSession($state['reason'] ?? 'concurrent');
     }
-    pv_jsonOut($state + ['idleMinutes' => pv_idleMinutes($pdo)]);
+    pv_jsonOut($state);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -183,31 +166,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         pv_csrfReject();
     }
 
-    // Aktivitas user dari JS: perpanjang last_activity
+    // Heartbeat aktivitas user dari JS: perbarui statistik kehadiran
     if ($action_type === 'session_activity') {
         if (isset($_SESSION['user'])) {
-            $_SESSION['last_activity'] = time();
             pv_touchPresence($pdo);
             pv_jsonOut(['ok' => true]);
         }
         pv_jsonOut(['ok' => false, 'reason' => 'nouser']);
-    }
-
-    // Admin: atur menit idle timeout
-    if ($action_type === 'set_idle_minutes') {
-        if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-            http_response_code(403);
-            pv_jsonOut(['status' => 'error', 'message' => 'Hanya admin yang dapat mengubah pengaturan ini.']);
-        }
-        $val = (int) ($_POST['idle_minutes'] ?? 0);
-        if ($val < 1 || $val > 720) {
-            http_response_code(422);
-            pv_jsonOut(['status' => 'error', 'message' => 'Masukkan jumlah menit antara 1 - 720.']);
-        }
-        $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('idle_minutes', :v)
-                               ON CONFLICT(key) DO UPDATE SET value = :v");
-        $stmt->execute([':v' => (string) $val]);
-        pv_jsonOut(['status' => 'success', 'message' => "Pengaturan idle berhasil diperbarui ({$val} menit).", 'idleMinutes' => $val]);
     }
 
     // 1. PROSES REGISTER
@@ -286,7 +251,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['role'] = $user['role'];
                 $_SESSION['status'] = $user['status'];
                 $_SESSION['token'] = $token;
-                $_SESSION['last_activity'] = time();
                 
                 // Hapus pesan error login sebelumnya jika ada
                 unset($_SESSION['login_error']);
@@ -320,16 +284,15 @@ function checkUserLogin() {
 }
 
 // ---------- Guard untuk seluruh page load ----------
-// Sesi kedaluwarsa (idle / ditendang login lain) → paksa logout lalu redirect
+// Sesi tidak valid (ditendang login lain / akun dihapus) → paksa logout lalu redirect
 if (isset($_SESSION['user'])) {
     $pv_state = pv_sessionState($pdo);
     if (!$pv_state['valid']) {
-        pv_endSession($pv_state['reason'] ?? 'idle');
+        pv_endSession($pv_state['reason'] ?? 'concurrent');
         header('Location: index.php');
         exit;
     }
-    // Setiap navigasi halaman dihitung sebagai aktivitas
-    $_SESSION['last_activity'] = time();
+    // Setiap navigasi halaman dihitung sebagai aktivitas kehadiran
     pv_touchPresence($pdo);
 }
 ?>

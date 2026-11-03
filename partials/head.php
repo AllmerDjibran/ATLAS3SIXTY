@@ -5,12 +5,10 @@
 <meta name="csrf-token" content="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
 <!-- Pannellum viewer (local - works offline) -->
-<link rel="stylesheet" href="lib/pannellum.css" />
-<script src="lib/pannellum.js"></script>
+<link rel="stylesheet" href="<?= pv_asset('lib/pannellum.css') ?>" />
 
 <!-- Leaflet map (local – works offline) -->
-<link rel="stylesheet" href="lib/leaflet.css" />
-<script src="lib/leaflet.js"></script>
+<link rel="stylesheet" href="<?= pv_asset('lib/leaflet.css') ?>" />
 
 <!-- style.css -->
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="<?= pv_asset('css/style.css') ?>" />

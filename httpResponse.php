@@ -18,6 +18,40 @@ function httpRespond(array $payload, ?int $code = null): void
     exit;
 }
 
+// Daftar baris besar dikirim bertahap: baris di-encode satu per satu sehingga
+// puncak memori tidak sebesar seluruh payload. Hasil byte-nya sama dengan
+// httpRespond(['status'=>..., 'data'=>$rows] + $after).
+function httpRespondRows(array $before, iterable $rows, array $after = [], ?int $code = null): void
+{
+    if ($code === null) {
+        $code = (($before['status'] ?? '') === 'error') ? 400 : 200;
+    }
+
+    http_response_code($code);
+
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
+
+    $parts = [];
+    foreach ($before as $key => $value) {
+        $parts[] = json_encode((string) $key) . ':' . json_encode($value);
+    }
+    echo '{' . implode(',', $parts) . ',"data":[';
+    $first = true;
+    foreach ($rows as $row) {
+        if (!$first) echo ',';
+        $first = false;
+        echo json_encode($row);
+    }
+    echo ']';
+    foreach ($after as $key => $value) {
+        echo ',' . json_encode((string) $key) . ':' . json_encode($value);
+    }
+    echo '}';
+    exit;
+}
+
 function jsonError(string $message, int $code = 422, array $extra = []): void
 {
     httpRespond(['status' => 'error', 'message' => $message] + $extra, $code);

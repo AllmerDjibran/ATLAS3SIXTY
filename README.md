@@ -262,6 +262,29 @@ endpoint/field API. Hasil yang terlihat hanya halaman terasa lebih ringan.
 - **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate) dan aset `css/js/lib`
   memakai `Cache-Control` 30 hari, sedangkan endpoint PHP tetap `no-store`.
 
+### Optimasi lanjutan v14.7.0 — data 100k & beban 24/7
+
+Diuji pada database seed **1.000 scene / 100.000 observation / 200.000 lampiran /
+20.000 tag / 100 user** (≈69 MB) memakai instance terpisah (`ATLAS_DB_PATH`).
+
+| Metrik | Sebelum | Sesudah |
+| --- | --- | --- |
+| `observationController` 100k baris | 3,3–3,6 s · 80,3 MB | 2,2–2,5 s · **byte identik** |
+| Payload Data Manager (`?compact=1`) | — | 48,0 MB (40% lebih kecil) |
+| Respons penuh via gzip | fatal (melebihi `memory_limit`) | 6,4 MB terkirim |
+| `tagController?all=1` / `navLinkController?all=1` | materialisasi penuh | 0,19 s / 0,06 s, streaming |
+| Filter Data Manager 100k baris | — | 1.111 hasil dalam 282 ms |
+| Bulk update nav link (300 baris) | 2 query/baris | ±12 ms (prefetch berkelompok) |
+| Baca cepat (1 worker dev) | — | ±150 rps, p99 88 ms @ c=10 |
+| Tulis bulk / campuran 80:20 | — | ±85 rps / ±145 rps tanpa `SQLITE_BUSY` |
+| Login storm 20 user / unggah paralel 5 file | — | 20/20 · 5/5 |
+| Soak 5 menit campuran | — | 41.388 request, 0 error aplikasi |
+| Backup online `VACUUM INTO` 100k | — | 550 ms, `integrity_check=ok`, uji pulih OK |
+
+Rincian metode, tabel p50/p95/p99 seluruh skenario, analisis bottleneck, estimasi
+kapasitas, dan checklist 24/7 ada di
+[`docs/OPTIMIZATION_REPORT_2.md`](docs/OPTIMIZATION_REPORT_2.md).
+
 ---
 
 ## Keamanan
@@ -614,3 +637,10 @@ version 14.6.0
 - **database & jaringan**: WAL + `busy_timeout=5000` (fallback DELETE lewat `ATLAS_DB_JOURNAL`), DDL dijaga `PRAGMA user_version` sehingga tidak dijalankan tiap request, indeks baru untuk due date/lampiran terbaru/run prosedur, GET melepas session lock lebih awal; respons dikompres dan aset statis memakai cache 30 hari (`.htaccess` + `router.php`)
 - **bug ditemukan saat uji fungsional**: `atlasToast` tidak lagi berputar tanpa henti ketika toast melebihi 5 (dismiss baru melepas elemen setelah animasi 240 ms); marker observation tidak lagi memicu `TypeError` saat fetch scene lama selesai ketika viewer baru masih memuat panorama; halaman akun pending tidak lagi memanggil `getScenes.php`/`piController.php?settings` (403) karena guard kini memeriksa tab yang benar-benar terlihat
 - verifikasi: `bash tests/run.sh` lulus **22/22 unit JS + 325/325 API**; `php -l` seluruh file PHP dan `node --check` bersih; suite UI browser terisolasi (DB seed 10.000 observation) **49/49 lulus** — login/register/logout, idle, login ganda, CSRF, role admin/visitor, Viewer, Config, Nav/Tag/Observation, Reports (tanpa membuka dialog print), Procedures, Dashboard, Users, responsif 360/768/1280/1920, tanpa error console dan tanpa 4xx/5xx tak terduga
+
+version 14.7.0
+- **optimasi lanjutan untuk data 100k dan beban 24/7** tanpa perubahan UX/API/DOM: daftar besar dikirim **streaming per baris** (`httpRespondRows()`) sehingga puncak memori tidak lagi sebesar seluruh payload dan kompresi gzip tidak fatal; Data Manager Observation memakai payload ringkas `?compact=1` (80,3 MB → 48,0 MB) dengan kolom, CSV, dan modal yang sama; `tagController?all=1` dan `navLinkController?all=1` ikut streaming
+- **session lock GET dilepas** juga di Reports (`session_write_close()`), bulk update nav link memakai **prefetch berkelompok** (2 query per baris → 1 query per 400 id; 300 baris ≈12 ms), media unggahan mendapat `Cache-Control` 30 hari + MIME video (`mp4/webm/mp3/wav/ogg`), dan `login_attempts(attempted_at)` diindeks lewat migrasi `ATLAS_DB_VERSION` 4
+- hasil ukur seed 1.000 scene/100.000 observation: observation penuh 2,2–2,5 s (sebelumnya 3,3–3,6 s) dengan **byte JSON identik**, gzip penuh 6,4 MB (sebelumnya fatal), tag 0,19 s, nav 0,06 s; UI: tab Observation termuat dengan hanya 20 baris DOM, filter 100k baris 282 ms, simpan edit 552 ms tanpa reload penuh, ekspor CSV 1.111 baris 111 ms
+- uji beban (server dev 1 worker, tier 100k): baca ±150 rps (p99 88 ms @ c=10), tulis bulk ±85 rps, campuran 80:20 ±145 rps, login storm 20/20, unggah paralel 5/5, soak 5 menit 41.388 request tanpa error aplikasi maupun `SQLITE_BUSY`; backup `VACUUM INTO` 100k = 550 ms dengan uji pulih berhasil. Bottleneck utama adalah arsitektur `php -S` 1 worker dan payload daftar raksasa — rincian, tabel p50/p95/p99, estimasi kapasitas, dan checklist 24/7 di `docs/OPTIMIZATION_REPORT_2.md`
+- verifikasi akhir: `bash tests/run.sh` lulus **22/22 unit JS + 325/325 API**; `php -l` dan `node --check` bersih; UI terisolasi (Chrome headless) memverifikasi virtual scroll, filter, edit/simpan observation, CSV, Reports/Config tanpa error; database, unggahan, dan aplikasi live tidak disentuh (semua uji memakai `ATLAS_DB_PATH` sementara)

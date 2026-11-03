@@ -55,6 +55,26 @@ const OBS_SELECT = "SELECT o.*,
     FROM observations o
     JOIN scenes s ON s.id = o.scene_id";
 
+// Versi ringkas untuk tabel Data Manager: kolom yang tidak dipakai tabel
+// (title_or_description, created_at/updated_at, created_by, duplikat alias)
+// tidak dikirim. Nama field yang dipakai UI tetap sama.
+const OBS_SELECT_COMPACT = "SELECT o.id, o.observation_id, o.scene_id, o.status, o.type,
+        o.title, o.person_in_charge AS pic, o.due_date, o.pitch, o.yaw,
+        o.detailed_description AS description,
+        o.status_change_date   AS status_changed_at,
+        s.scene_id             AS scene_code,
+        s.title                AS scene_title,
+        s.area                 AS scene_area,
+        (SELECT oa.file_path FROM observation_attachments oa
+         WHERE oa.observation_id = o.observation_id
+           AND (LOWER(oa.file_path) LIKE '%.jpg' OR LOWER(oa.file_path) LIKE '%.jpeg'
+                OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
+          ORDER BY oa.id DESC LIMIT 1) AS photo,
+        (SELECT COUNT(*) FROM observation_attachments oa
+          WHERE oa.observation_id = o.observation_id) AS media_count
+    FROM observations o
+    JOIN scenes s ON s.id = o.scene_id";
+
 // Error karena input user (ditampilkan apa adanya ke user)
 class ObsInputException extends Exception {}
 
@@ -367,8 +387,9 @@ function obsTypeList() {
 
 function obsActionList(PDO $pdo) {
     $sceneId = (isset($_GET['scene_id']) && $_GET['scene_id'] !== '') ? (int)$_GET['scene_id'] : null;
+    $compact = $sceneId === null && ($_GET['compact'] ?? '') === '1';
 
-    $sql = OBS_SELECT;
+    $sql = $compact ? OBS_SELECT_COMPACT : OBS_SELECT;
     $params = [];
     if ($sceneId !== null) {
         $sql .= ' WHERE o.scene_id = :scene_id';
@@ -380,6 +401,21 @@ function obsActionList(PDO $pdo) {
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
+
+    // Daftar seluruh observation bisa ratusan ribu baris. Kirim per baris agar
+    // memori server tidak menampung seluruh payload sekaligus.
+    if ($sceneId === null) {
+        $rows = (function () use ($stmt) {
+            while (($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
+                yield obsDecorate($row);
+            }
+        })();
+        httpRespondRows(['status' => 'success'], $rows, [
+            'types'    => obsTypeList(),
+            'statuses' => OBS_STATUSES
+        ]);
+    }
+
     $rows = array_map('obsDecorate', $stmt->fetchAll(PDO::FETCH_ASSOC));
 
     obsRespond([

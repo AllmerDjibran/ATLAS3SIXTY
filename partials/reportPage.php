@@ -1,7 +1,7 @@
 <?php
 $rpIsAdmin = (($userRole === 'admin') && ($userStatus === 'approved'));
 ?>
-<link rel="stylesheet" href="css/reports.css" />
+<link rel="stylesheet" href="<?= pv_asset('css/reports.css') ?>" />
 <div id="panelReports" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden"
      data-admin="<?php echo $rpIsAdmin ? '1' : '0'; ?>"
      data-user="<?php echo htmlspecialchars($_SESSION['user'] ?? 'Unknown', ENT_QUOTES); ?>">

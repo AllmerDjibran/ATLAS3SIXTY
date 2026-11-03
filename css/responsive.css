@@ -17,7 +17,7 @@
     #panoForm input, #panoForm select, #panoForm textarea,
     .navlink-form input, .navlink-form select, .navlink-form textarea,
     #addAccountForm input, #addAccountForm select,
-    #searchUsername, #idleMinutesInput,
+    #searchUsername,
     .obs-toolbar input, .obs-toolbar select,
     .rp-toolbar input, .rp-toolbar select,
     .dm-filterbar input, .dm-filterbar select,
@@ -25,7 +25,7 @@
 
     /* sasaran sentuh minimum */
     .btn-sm, .obs-save, .btnOrientation, .btnPrimary, .btnSecondary, .btnDanger,
-    .acct-btn, #btnToggleAddForm, #btnCloseAddForm, #btnApplyIdleMinutes,
+    .acct-btn, #btnToggleAddForm, #btnCloseAddForm,
     .nav-menu button, .rp-tabs button, .ps-tab-btn,
     #paginationContainer a, #paginationContainer button {
         min-height: var(--tap);
@@ -40,12 +40,8 @@
     .ps-cl-step { min-height: 44px; }
 }
 
-/* ---------- 1. Navbar: tetap pakai #navIdleTimer di layar sempit ---------- */
+/* ---------- 1. Navbar ---------- */
 @media (max-width: 720px) {
-    /* style.css menyembunyikan semua span #userHeader; aktifkan kembali penghitung sesi */
-    #userHeader span { display: inline-flex; }
-    #userHeader > span:not(#navIdleTimer) { display: none; }
-    #navIdleTimer { font-size: .78rem; }
     .nav-user-info { padding-left: 6px; }
 }
 
@@ -241,7 +237,7 @@
     /* Toolbar halaman */
     .te-toolbar { gap: 8px; }    .te-toolbar-left, .te-toolbar-right { width: 100%; }
     .dm-filterbar .te-toolbar-left select { flex: 1 1 48%; }
-    #idleTimeoutCard, .acct-toolbar { padding: 12px; }
+    .acct-toolbar { padding: 12px; }
     #addAccountFormContainer { padding: 14px; }
     #addAccountForm { grid-template-columns: 1fr; }
     .acct-field-actions { flex-wrap: wrap; }
@@ -363,7 +359,7 @@
     .rp-btn-primary, .rp-btn-secondary, .rp-btn-danger, .rp-btn-success,
     .btnPrimary, .btnSecondary, .btnDanger,
     #btnToggleAddForm, #addAccountForm button[type="submit"],
-    #btnCloseAddForm, #btnApplyIdleMinutes { padding: 7px 14px !important; }
+    #btnCloseAddForm { padding: 7px 14px !important; }
 
     /* Kartu, tabel, toolbar */
     .te-card { padding: 12px 16px; }

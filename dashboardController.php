@@ -56,15 +56,14 @@ try {
         return $stmt->fetchColumn() > 0;
     };
 
-    // Jendela "aktif" = idle timeout (settings.idle_minutes, default 15)
-    $stmt = $pdo->query("SELECT value FROM settings WHERE key = 'idle_minutes'");
-    $idleMinutes = max(1, (int) ($stmt->fetchColumn() ?: 15));
+    // User dianggap aktif bila presence dalam 15 menit terakhir
+    $activeMinutes = 15;
     $activeUsers = null;
     if ($tableExists('user_presence')) {
         // user_presence.last_seen ditulis UTC (auth.php), jadi pembandingnya 'now' (UTC)
         $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence
                                 WHERE datetime(last_seen) >= datetime('now', ?)",
-                               ["-{$idleMinutes} minutes"]);
+                               ["-{$activeMinutes} minutes"]);
     }
     // Saved Documents = file di data/reports (dibuat modul Reports), kedalaman 2
     $savedDocuments = 0;
@@ -123,7 +122,7 @@ try {
         'openObs'        => $scalar("SELECT COUNT(*) FROM observations WHERE status = 'Open'"),
         'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND date(due_date) < date('now')"),
         'activeUsers'    => $activeUsers,
-        'idleMinutes'    => $idleMinutes,
+        'idleMinutes'    => $activeMinutes,
         'savedDocuments' => $savedDocuments,
         'scenarios'      => $scenarios,
         'simRuns'        => $simRuns,

@@ -13,7 +13,7 @@
 const DM_MODES = {
     nav: { label: 'Nav Links',    iconLabel: '🔗 Nav Links',    tabId: 'tabNavLinks',     items: [], dirty: {}, endpoint: 'navLinkController.php?all=1' },
     tag: { label: 'Tag Editor',   iconLabel: '📌 Tag Editor',   tabId: 'tabTagEditor',    items: [], dirty: {}, endpoint: TAG_API + '?all=1' },
-    obs: { label: 'Observations', iconLabel: '👁️ Observations', tabId: 'tabObservations', items: [], dirty: {}, endpoint: OBS_API },
+    obs: { label: 'Observations', iconLabel: '👁️ Observations', tabId: 'tabObservations', items: [], dirty: {}, endpoint: OBS_API + '?compact=1' },
 };
 
 let dmMode = 'nav';
@@ -113,8 +113,19 @@ function dmScenesSource() {
         : (typeof scenesData !== 'undefined' ? scenesData : []);
 }
 
+let dmSceneLookupSource = null;
+let dmSceneLookup = new Map();
+
 function dmFindScene(id) {
-    return dmScenesSource().find(s => String(s.id) === String(id)) || null;
+    // Filter/pencarian memanggil ini untuk setiap baris; pencarian linear pada
+    // ribuan scene membuat pencarian 100k baris sangat lambat. Map dibangun
+    // ulang hanya saat array scene diganti (mis. setelah simpan/hapus scene).
+    const src = dmScenesSource();
+    if (dmSceneLookupSource !== src) {
+        dmSceneLookupSource = src;
+        dmSceneLookup = new Map(src.map(s => [String(s.id), s]));
+    }
+    return dmSceneLookup.get(String(id)) || null;
 }
 
 function dmSceneOptionLabel(s) {

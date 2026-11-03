@@ -97,8 +97,11 @@ try {
         session_write_close();
 
         if (isset($_GET['all']) && $_GET['all'] === '1') {
-            $rows = $pdo->query(TAG_SELECT . ' ORDER BY t.scene_id, t.id')->fetchAll(PDO::FETCH_ASSOC);
-            tagRespond(['status' => 'success', 'data' => $rows]);
+            // Tag Editor bisa memuat puluhan ribu tag; stream per baris agar
+            // memori tidak menampung seluruh payload sekaligus.
+            $stmt = $pdo->query(TAG_SELECT . ' ORDER BY t.scene_id, t.id');
+            $stmt->setFetchMode(PDO::FETCH_ASSOC);
+            httpRespondRows(['status' => 'success'], $stmt);
         }
 
         $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;

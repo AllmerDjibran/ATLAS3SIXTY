@@ -78,7 +78,8 @@ try {
                 ORDER BY nl.scene_id, nl.id
             ");
             $stmt->execute();
-            nlRespond(['status' => 'success', 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+            $stmt->setFetchMode(PDO::FETCH_ASSOC);
+            httpRespondRows(['status' => 'success'], $stmt);
         }
 
         // READ: Mengambil semua nav link berdasarkan id scene saat ini
@@ -110,17 +111,41 @@ try {
             }
 
             $editable = ['target_scene_id', 'label', 'symbol', 'pitch', 'yaw', 'target_pitch', 'target_yaw'];
+
+            // Prefetch sekali di awal: loop bulk tidak perlu dua query per baris
+            // (isi asal link dan validitas scene tujuan). Dipecah per 400 id agar
+            // daftar IN tetap kecil untuk database lama.
+            $linkIds = [];
+            $targetIds = [];
+            foreach ($updates as $u) {
+                $lid = intval($u['id'] ?? 0);
+                if ($lid > 0) $linkIds[$lid] = true;
+                if (array_key_exists('target_scene_id', $u)) {
+                    $tid = intval($u['target_scene_id']);
+                    if ($tid > 0) $targetIds[$tid] = true;
+                }
+            }
+            $linkScenes = [];
+            foreach (array_chunk(array_keys($linkIds), 400) as $chunk) {
+                $stmt = $pdo->query('SELECT id, scene_id FROM nav_links WHERE id IN (' . implode(',', $chunk) . ')');
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $linkScenes[intval($r['id'])] = intval($r['scene_id']);
+                }
+            }
+            $validTargets = [];
+            foreach (array_chunk(array_keys($targetIds), 400) as $chunk) {
+                $stmt = $pdo->query('SELECT id FROM scenes WHERE id IN (' . implode(',', $chunk) . ')');
+                foreach ($stmt->fetchAll(PDO::FETCH_NUM) as $r) {
+                    $validTargets[intval($r[0])] = true;
+                }
+            }
+
             $saved = 0;
             $pdo->beginTransaction();
             try {
                 foreach ($updates as $u) {
                     $linkId = intval($u['id'] ?? 0);
-                    if ($linkId <= 0) continue;
-
-                    $stmt = $pdo->prepare('SELECT scene_id FROM nav_links WHERE id = ?');
-                    $stmt->execute([$linkId]);
-                    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                    if (!$row) continue;
+                    if ($linkId <= 0 || !isset($linkScenes[$linkId])) continue;
 
                     $fields = [];
                     $params = [];
@@ -143,7 +168,7 @@ try {
                             }
                         } elseif ($col === 'target_scene_id') {
                             $val = intval($val);
-                            if ($val <= 0 || $val === intval($row['scene_id']) || !sceneExists($pdo, $val)) {
+                            if ($val <= 0 || $val === $linkScenes[$linkId] || !isset($validTargets[$val])) {
                                 throw new InvalidArgumentException('Scene tujuan tidak valid.');
                             }
                         } else {

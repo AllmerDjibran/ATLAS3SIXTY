@@ -2,7 +2,7 @@
 // Panel Procedure Simulator. $userRole / $userStatus didefinisikan index.php sebelum include.
 $psCanManage = ($userRole === 'admin') && ($userStatus === 'approved');
 ?>
-<link rel="stylesheet" href="css/procedures.css">
+<link rel="stylesheet" href="<?= pv_asset('css/procedures.css') ?>">
 <div id="panelProcedures" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden"
      data-admin="<?php echo $psCanManage ? '1' : '0'; ?>"
      data-user="<?php echo htmlspecialchars($_SESSION['user'] ?? '', ENT_QUOTES); ?>">

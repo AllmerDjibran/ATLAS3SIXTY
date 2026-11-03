@@ -1,13 +1,4 @@
 <div id="panelUsers" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved')) ? '' : 'hidden'; ?> hidden">
-    <!-- Pengaturan Session Idle Timeout -->
-    <div id="idleTimeoutCard">
-        <strong class="acct-title">⏱ Session Idle Timeout</strong>
-        <label class="acct-inline-label" for="idleMinutesInput">Menit
-            <input type="number" id="idleMinutesInput" min="1" max="720" value="<?php echo htmlspecialchars((string) (pv_idleMinutes($pdo) ?? 15)); ?>">
-        </label>
-        <button type="button" id="btnApplyIdleMinutes" class="btn-sm">Terapkan</button>
-    </div>
-
     <div class="acct-toolbar">
         <!-- searchbar username -->
         <input type="text" id="searchUsername" placeholder="Cari username..." autocomplete="off">

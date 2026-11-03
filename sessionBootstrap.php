@@ -14,6 +14,10 @@ require_once __DIR__ . '/databaseConnection.php';
 require_once __DIR__ . '/httpResponse.php';
 
 if (session_status() === PHP_SESSION_NONE) {
+    // Tanpa batas idle: sesi server tetap hidup selama cookie sesi masih ada di browser.
+    ini_set('session.gc_maxlifetime', (string) (60 * 60 * 24 * 30));
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '1000');
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Lax',

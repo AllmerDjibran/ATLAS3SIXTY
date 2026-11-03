@@ -38,7 +38,6 @@
                 <?php 
                 $pv_logout_reason = $_COOKIE['pv_logout_reason'] ?? '';
                 $pv_logout_messages = [
-                    'idle'       => '⏱ Anda logout otomatis karena tidak ada aktivitas terlalu lama.',
                     'concurrent' => '⚠ Sesi Anda dihentikan karena akun ini login di tempat lain.',
                 ];
                 if (isset($_SESSION['login_error'])) {

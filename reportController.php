@@ -493,6 +493,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 try {
     if ($method === 'GET') {
+        // Semua GET Reports hanya membaca; lepas lock sesi agar tab lain tidak
+        // menunggu saat dokumen/daftar laporan sedang dipindai.
+        session_write_close();
+
         // Tautan share dibuka dari email: token acak berperan sebagai kredensial, jadi tidak butuh sesi login
         if (($_GET['action'] ?? '') === 'share') {
             rpServeShare($pdo);

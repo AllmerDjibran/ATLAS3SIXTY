@@ -314,15 +314,11 @@ expect_status 302 "Logout dengan CSRF"
 api_get "/getScenes.php" "$JAR_LOGOUT"
 expect_status 401 "Sesi berakhir setelah logout"
 
-api_form POST "/auth.php" "$JAR_VISITOR" "action_type=set_idle_minutes" "idle_minutes=30"
-expect_status 403 "Non-admin mengubah idle timeout"
-api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=0"
-expect_status 422 "Idle timeout di luar batas"
-api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=30"
-expect_status 200 "Admin mengubah idle timeout"
-expect_json "idleMinutes" "30" "Idle timeout tersimpan"
-api_form POST "/auth.php" "$JAR_ADMIN" "action_type=set_idle_minutes" "idle_minutes=15"
-expect_status 200 "Kembalikan idle timeout"
+# Sesi tidak boleh berakhir karena idle: session_check tetap valid tanpa heartbeat
+sleep 2
+api_get "/auth.php?action=session_check" "$JAR_ADMIN"
+expect_status 200 "Session check tanpa aktivitas"
+expect_json "valid" "true" "Sesi tetap valid saat idle"
 
 # ==========================================================
 section "Scene & panorama (P0)"
