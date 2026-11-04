@@ -21,6 +21,14 @@
     <!-- Container untuk Pannellum Viewer -->
     <div id="panorama"></div>
 
+    <!-- Status pemuatan panorama: unduh (progress bar) atau muat (spinner) -->
+    <div id="panoStatus" class="hidden" role="status" aria-live="polite">
+        <div class="pano-status-spinner" aria-hidden="true"></div>
+        <div class="pano-status-text">Memuat panorama…</div>
+        <div class="pano-status-bar" aria-hidden="true"><div class="pano-status-fill"></div></div>
+        <div class="pano-status-detail" aria-live="off"></div>
+    </div>
+
     <!-- Panel Kontrol Kustom Baru (Zoom In, Zoom Out, Fullscreen) di Pojok Kiri Bawah -->
     <div id="customViewerControls">
         <button type="button" id="customZoomIn" title="Perbesar (Zoom In)">+</button>

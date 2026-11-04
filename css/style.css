@@ -629,6 +629,71 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     margin-bottom: 0 !important;
 }
 
+/* Status panorama: unduh (progress bar) vs muat dari cache (spinner) */
+#panoStatus {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+    color: #fff;
+    background: rgba(10, 15, 20, .55);
+    pointer-events: none; /* kontrol & pemilih scene tetap bisa dipakai */
+}
+.pano-status-spinner {
+    width: 44px;
+    height: 44px;
+    border: 4px solid rgba(255, 255, 255, .25);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: panoStatusSpin .9s linear infinite;
+}
+.pano-status-text { font-size: .95rem; font-weight: 600; }
+.pano-status-bar {
+    width: min(320px, 70%);
+    height: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, .2);
+    border-radius: 99px;
+}
+.pano-status-fill {
+    width: 0;
+    height: 100%;
+    background: var(--brand, #e94560);
+    border-radius: inherit;
+    transition: width .15s linear;
+}
+.pano-status-detail {
+    min-height: 1em;
+    font-size: .82rem;
+    font-variant-numeric: tabular-nums;
+    opacity: .85;
+}
+/* Mode unduh: progress bar, tanpa spinner */
+#panoStatus.is-download .pano-status-spinner { display: none; }
+/* Mode muat / unduh tanpa Content-Length: spinner, bar disembunyikan */
+#panoStatus.is-load .pano-status-bar { display: none; }
+#panoStatus.is-indeterminate .pano-status-detail { display: none; }
+#panoStatus.is-indeterminate .pano-status-fill {
+    width: 100%;
+    transform-origin: left;
+    animation: panoStatusSlide 1.2s ease-in-out infinite;
+}
+@keyframes panoStatusSpin { to { transform: rotate(360deg); } }
+@keyframes panoStatusSlide {
+    0% { transform: scaleX(.05); opacity: .6; }
+    55% { transform: scaleX(.7); opacity: 1; }
+    100% { transform: scaleX(1); opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pano-status-spinner, #panoStatus.is-indeterminate .pano-status-fill { animation-duration: 2.4s; }
+}
+
 /* ==========================================
    PENYESUAIAN KONTROL PANNELLUM & SCENE SELECTOR
    ========================================== */

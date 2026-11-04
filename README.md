@@ -30,7 +30,7 @@ Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
 
 | Halaman | Isi |
 | --- | --- |
-| **Viewer** | Panorama 360°, penanda tag, minimap + sektor FOV, pencarian tag realtime, popup detail observation, media foto/video dengan lightbox |
+| **Viewer** | Panorama 360° dengan cache client-side, penanda tag, minimap + sektor FOV, pencarian tag realtime, popup detail observation, media foto/video dengan lightbox |
 | **Config** | CRUD scene: unggah panorama, latitude/longitude, tanggal, default pitch/yaw, pembacaan EXIF dari file gambar, kalibrasi North Offset lewat dial kompas yang bisa diklik/di-drag |
 | **Nav Links** | Manajemen panah penghubung antar scene: label, posisi pin, orientasi kedatangan, filter per scene, simpan massal |
 | **Tag Editor** | CRUD tag peralatan (label, posisi, tautan datasheet) + pengaturan PI Historian |
@@ -256,11 +256,16 @@ endpoint/field API. Hasil yang terlihat hanya halaman terasa lebih ringan.
 - **Cache Reports** — data observation/tag/snippet/template/group di-cache 30 detik dan
   daftar dokumen 15 detik, lalu diinvalidasi setiap kali data diubah.
 - **PI lebih hemat** — polling dihentikan saat tab browser tidak aktif (`document.hidden`).
+- **Cache panorama client-side** — panorama disimpan sebagai Blob di memori dan
+  IndexedDB setelah dibuka sekali, sehingga perpindahan scene berikutnya (bahkan setelah
+  reload) tidak mengunduh ulang; unduhan pertama menampilkan progress bar, scene ter-cache
+  cukup spinner saat decode. Memori dibatasi 6 entri / 128 MB dan scene aktif dilindungi.
 - **Database** — WAL + `busy_timeout=5000`, DDL dijaga `PRAGMA user_version` (sekali per
   database, bukan tiap request), plus indeks untuk due date, lampiran terbaru, dan run
   prosedur. GET melepas session lock lewat `session_write_close()` sebelum query.
 - **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate) dan aset `css/js/lib`
-  memakai `Cache-Control` 30 hari, sedangkan endpoint PHP tetap `no-store`.
+  memakai `Cache-Control` 30 hari dengan query `?v=filemtime` (perubahan file langsung
+  terpakai), sedangkan endpoint PHP tetap `no-store`.
 
 ### Optimasi lanjutan v14.7.0 — data 100k & beban 24/7
 
@@ -300,6 +305,10 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   (konflik), 422 (validasi), 405 (aksi/metode), 413 (kuota upload), 502 (SMTP/PI),
   dan 500 (database) — bukan lagi 200 berisi `status:error`.
 - **Cookie sesi**: `HttpOnly`, `SameSite=Lax`, `Secure` otomatis saat HTTPS.
+- **Sesi tanpa batas idle**: sesi tidak berakhir karena tidak ada aktivitas; yang
+  mengakhirinya hanya logout, penutupan browser (cookie sesi), penghapusan akun, atau
+  login di perangkat lain (token sesi tunggal per user). `session.gc_maxlifetime`
+  diperpanjang 30 hari agar PHP tidak membersihkan sesi yang lama tidak disentuh.
 - **Security header**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`.
 - **Hak akses selalu dari database**: role dan status disegarkan tiap request, sehingga
@@ -644,3 +653,11 @@ version 14.7.0
 - hasil ukur seed 1.000 scene/100.000 observation: observation penuh 2,2–2,5 s (sebelumnya 3,3–3,6 s) dengan **byte JSON identik**, gzip penuh 6,4 MB (sebelumnya fatal), tag 0,19 s, nav 0,06 s; UI: tab Observation termuat dengan hanya 20 baris DOM, filter 100k baris 282 ms, simpan edit 552 ms tanpa reload penuh, ekspor CSV 1.111 baris 111 ms
 - uji beban (server dev 1 worker, tier 100k): baca ±150 rps (p99 88 ms @ c=10), tulis bulk ±85 rps, campuran 80:20 ±145 rps, login storm 20/20, unggah paralel 5/5, soak 5 menit 41.388 request tanpa error aplikasi maupun `SQLITE_BUSY`; backup `VACUUM INTO` 100k = 550 ms dengan uji pulih berhasil. Bottleneck utama adalah arsitektur `php -S` 1 worker dan payload daftar raksasa — rincian, tabel p50/p95/p99, estimasi kapasitas, dan checklist 24/7 di `docs/OPTIMIZATION_REPORT_2.md`
 - verifikasi akhir: `bash tests/run.sh` lulus **22/22 unit JS + 325/325 API**; `php -l` dan `node --check` bersih; UI terisolasi (Chrome headless) memverifikasi virtual scroll, filter, edit/simpan observation, CSV, Reports/Config tanpa error; database, unggahan, dan aplikasi live tidak disentuh (semua uji memakai `ATLAS_DB_PATH` sementara)
+
+version 14.8.0
+- **cache panorama di sisi klien**: panorama yang sudah pernah dibuka diambil sekali sebagai Blob lalu disimpan di memori dan IndexedDB (`atlas-panorama-cache`, maksimal 20 entri, entri tertua dipangkas). Scene yang sudah pernah dibuka tidak diunduh lagi, termasuk setelah reload maupun browser ditutup. Memori dibatasi 6 entri / 128 MB dengan scene aktif selalu dilindungi; request yang bersamaan didedupe dan token urutan mencegah panorama scene lama menimpa scene yang dipilih terakhir saat pindah cepat
+- **status pemuatan dua fase di Viewer**: scene baru menampilkan `Mengunduh panorama…` dengan progress bar berisi persentase dan ukuran (dari XHR `onprogress`, atau bar indeterminate bila server tidak mengirim `Content-Length`), sedangkan scene yang sudah di cache hanya menampilkan `Memuat panorama…` dengan spinner karena tidak ada transfer jaringan. Overlay ditutup saat Pannellum selesai memuat atau gagal
+- **idle timeout dihapus**: user tidak lagi ditendang karena tidak ada aktivitas. Sesi hanya berakhir saat logout, browser ditutup, akun dihapus, atau akun login di perangkat lain (guard satu sesi aktif tetap berjalan). Heartbeat aktivitas masih memperbarui presence Dashboard dengan jendela 15 menit, dan `session.gc_maxlifetime` diperpanjang 30 hari; kartu pengaturan idle di tab Users, timer di navbar, pesan logout karena idle, serta field `idle_minutes` dihapus
+- **aset frontend selalu segar**: seluruh CSS/JS dimuat lewat `pv_asset()` dengan `?v=filemtime`, sehingga perubahan UI langsung terpakai meski browser menyimpan aset statis hingga 30 hari
+- **Reports**: kotak tab (Snippets/Templates/Groups/Documents/History) kini selebar tombolnya, tidak lagi melar memenuhi toolbar; blok aksi di kanan (termasuk tombol Upload di tab Documents) selalu rata kanan seperti "+ Add Snippet"/"+ Add Group"
+- verifikasi: `bash tests/run.sh` lulus **22/22 unit JS + 322/322 API** (tes `set_idle_minutes` diganti regresi sesi tetap valid tanpa aktivitas); `php -l` dan `node --check` bersih. Uji Chrome headless dengan throttling 8 Mbps pada panorama 6 MB/3 MB membuktikan progress bar berjalan (hingga 97%), scene yang sudah di cache dibuka kembali **tanpa request panorama** dan overlay hilang ~160 ms, serta screenshot mengonfirmasi tampilan kedua fase. Uji UI Reports mengonfirmasi lebar kotak tab 486 px untuk konten 485 px dan tombol Upload sejajar dengan + Add Snippet (tepi kanan sama)

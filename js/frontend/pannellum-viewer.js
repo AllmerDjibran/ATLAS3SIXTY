@@ -215,6 +215,72 @@ function panoCacheTrimMemory(protectKey) {
     }
 }
 
+// ---------- Status pemuatan panorama ----------
+// Dua mode: "download" (belum pernah dibuka, progress bar) dan "load"
+// (sudah di cache, cukup spinner karena tidak ada transfer jaringan).
+
+function panoStatusEl() {
+    return document.getElementById('panoStatus');
+}
+
+function panoStatusShow(mode) {
+    const el = panoStatusEl();
+    if (!el) return;
+    el.classList.remove('hidden', 'is-download', 'is-load', 'is-indeterminate');
+    el.classList.add(mode === 'download' ? 'is-download' : 'is-load');
+    const text = el.querySelector('.pano-status-text');
+    if (text) text.textContent = mode === 'download' ? 'Mengunduh panorama…' : 'Memuat panorama…';
+    const fill = el.querySelector('.pano-status-fill');
+    if (fill) fill.style.width = '0%';
+    const detail = el.querySelector('.pano-status-detail');
+    if (detail) detail.textContent = '';
+}
+
+function panoStatusProgress(key, loaded, total) {
+    if (key !== panoCacheActiveKey) return; // progres scene lama diabaikan
+    const el = panoStatusEl();
+    if (!el || el.classList.contains('hidden') || !el.classList.contains('is-download')) return;
+    const fill = el.querySelector('.pano-status-fill');
+    const detail = el.querySelector('.pano-status-detail');
+    if (!total) {
+        el.classList.add('is-indeterminate');
+        return;
+    }
+    el.classList.remove('is-indeterminate');
+    const percent = Math.min(100, Math.round(loaded / total * 100));
+    if (fill) fill.style.width = percent + '%';
+    if (detail) detail.textContent = `${percent}% · ${panoFormatBytes(loaded)} / ${panoFormatBytes(total)}`;
+}
+
+function panoStatusHide() {
+    panoStatusEl()?.classList.add('hidden');
+}
+
+function panoFormatBytes(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+    return bytes + ' B';
+}
+
+// Unduh lewat XHR agar onprogress bisa memberi persentase tanpa menyalin chunk manual.
+function panoFetchBlob(url, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'blob';
+        xhr.onprogress = (e) => {
+            if (e.lengthComputable) onProgress(e.loaded, e.total);
+            else onProgress(e.loaded, 0);
+        };
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+            else reject(new Error('HTTP ' + xhr.status));
+        };
+        xhr.onerror = () => reject(new Error('Jaringan gagal'));
+        xhr.send();
+    });
+}
+
 // Kembalikan URL (biasanya object URL) yang siap dipakai Pannellum. Dedupe lewat
 // panoCachePending sehingga klik cepat pada scene yang sama tidak memicu fetch ganda.
 function atlasPanoramaCachedUrl(path) {
@@ -237,13 +303,14 @@ function atlasPanoramaCachedUrl(path) {
         } catch (e) { /* IndexedDB tidak tersedia: lanjut ke jaringan */ }
 
         if (!blob) {
-            const res = await fetch(key, { credentials: 'same-origin', cache: 'default' });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            blob = await res.blob();
+            if (key === panoCacheActiveKey) panoStatusShow('download');
+            blob = await panoFetchBlob(key, (loaded, total) => panoStatusProgress(key, loaded, total));
             panoCacheDbPut(key, blob)
                 .then(() => panoCacheDbPrune(key))
                 .catch(() => { /* cache persisten opsional */ });
         }
+        // Unduhan selesai (atau cache hit): sisa waktu adalah decode Pannellum.
+        if (key === panoCacheActiveKey) panoStatusShow('load');
 
         const objectUrl = URL.createObjectURL(blob);
         const prev = panoCacheMemory.get(key);
@@ -258,6 +325,7 @@ function atlasPanoramaCachedUrl(path) {
         return objectUrl;
     })().catch(err => {
         console.warn('Cache panorama dilewati:', err);
+        if (key === panoCacheActiveKey) panoStatusShow('load'); // Pannellum memuat URL asli
         return path;
     }).finally(() => {
         panoCachePending.delete(key);
@@ -294,6 +362,9 @@ function loadPannellumViewer(imagePath, defaultYaw = 0, defaultPitch = 0, hfov =
     // Object URL scene yang sedang/diminta tampil tidak boleh dicabut oleh trim cache.
     panoCacheActiveKey = isLocalPreview ? null : (panoCacheKey(imagePath) || null);
 
+    // Tampilkan status segera; berubah ke mode unduh bila cache miss.
+    panoStatusShow('load');
+
     if (isLocalPreview) {
         buildViewer(imagePath);   // preview file lokal tidak perlu cache
         return;
@@ -323,9 +394,15 @@ function mountPannellumViewer(imagePath, defaultYaw, defaultPitch, hfov, northOf
         // Instance lama yang sudah di-destroy masih bisa menyelesaikan load-nya
         // belakangan; abaikan agar hotspot scene lama tidak menimpa scene yang tampil.
         if (viewer !== currentViewer) return;
+        panoStatusHide();
         if (typeof loadViewerHotspots === 'function' && sceneId) {
             loadViewerHotspots(sceneId);
         }
+    });
+
+    currentViewer.on('error', () => {
+        if (viewer !== currentViewer) return;
+        panoStatusHide(); // biarkan indikator error bawaan Pannellum terlihat
     });
 
     // Sinkronkan kompas custom begitu viewer siap
