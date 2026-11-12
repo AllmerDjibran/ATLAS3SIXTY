@@ -42,14 +42,14 @@ const AtlasShell = (() => {
   async function renderNavCounts() {
     const scope = document.getElementById('navScope');
     if (!scope && !document.getElementById('navObsCount')) return;
-    const [sc, obs] = await Promise.all([atlasApi('getScenes.php'), atlasApi('observationController.php')]);
+    const [sc, obs] = await Promise.all([atlasApi('getScenes.php'), atlasApi('observationController.php?summary=1')]);
     if (scope && sc && sc.status === 'success' && Array.isArray(sc.data)) {
       const areas = new Set(sc.data.map((s) => s.area).filter(Boolean));
       scope.textContent = `${sc.data.length} scene di ${areas.size} area`;
     }
     const count = document.getElementById('navObsCount');
-    if (count && obs && obs.status === 'success' && Array.isArray(obs.data)) {
-      const open = obs.data.filter((o) => o.status !== 'Closed').length;
+    const open = obs && obs.status === 'success' && obs.data ? Number(obs.data.open) || 0 : 0;
+    if (count) {
       count.textContent = open ? String(open) : '';
       count.setAttribute('aria-label', `${open} temuan belum selesai`);
     }
@@ -73,7 +73,7 @@ const AtlasShell = (() => {
     if (!sheet || !s || s.status !== 'approved') return;
 
     let r = (location.hash || '').replace(/^#/, '') || 'ringkasan';
-    if (!TITLES[r] || !pages[r]) r = fallbackRoute();
+    if (!TITLES[r]) r = fallbackRoute();
     if (!r) return;
 
     const link = routeLinks().find((a) => a.dataset.route === r);
@@ -119,7 +119,11 @@ const AtlasShell = (() => {
     const page = pages[r];
     active = page;
     try {
-      await page.render(sheet, context);
+      await atlasEnsurePage(r);
+      if (!context.isCurrent()) return;
+      if (!pages[r]) throw new Error('Halaman tidak tersedia.');
+      active = pages[r];
+      await active.render(sheet, context);
     } catch (e) {
       if (!context.isCurrent()) return;
       console.error('[atlas] gagal merender', r, e);

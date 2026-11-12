@@ -1,4 +1,9 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 // Audit file uploads yang tidak direferensikan database.
 //
 //   php tools/audit_uploads.php                 -> laporan saja (dry-run)

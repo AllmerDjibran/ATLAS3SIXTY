@@ -182,6 +182,7 @@ function atlasPaginateReport(doc, opts) {
 }
 
 async function atlasReportPdf(data, opts) {
+  await atlasEnsureLib('pdf');
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0';
   frame.setAttribute('sandbox', 'allow-same-origin');

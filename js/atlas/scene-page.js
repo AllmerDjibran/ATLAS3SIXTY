@@ -172,6 +172,8 @@ async function atlasPreparePanorama(file) {
 
   async function render(sheet) {
     const token = ++generation;
+    await atlasEnsureLib('leaflet');
+    if (token !== generation || !sheet.isConnected) return;
     const loaded = await load();
     if (token !== generation || !sheet.isConnected) return;
     data = loaded;

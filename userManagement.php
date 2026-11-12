@@ -6,6 +6,30 @@ $pdo = getDBConnection();
 const UM_ROLES = ['admin', 'contributor', 'visitor'];
 const UM_STATUSES = ['pending', 'approved', 'rejected'];
 
+// Username mengikuti aturan pendaftaran: maksimal 50 karakter, tanpa karakter kontrol
+// atau karakter yang bermasalah di HTML (& < > " ').
+function umUsernameError(string $username): ?string {
+    if (mb_strlen($username) > 50 || preg_match('/[\x00-\x1F\x7F<>"\'&]/', $username)) {
+        return 'Username maksimal 50 karakter dan tidak boleh mengandung karakter < > " \' &.';
+    }
+    return null;
+}
+
+// Cegah akun admin aktif terakhir diturunkan/dihapus (aplikasi tanpa admin).
+function umAssertAdminRemains(PDO $pdo, int $targetId): void {
+    $stmt = $pdo->prepare('SELECT role, status FROM users WHERE id = ?');
+    $stmt->execute([$targetId]);
+    $target = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$target || $target['role'] !== 'admin' || $target['status'] !== 'approved') {
+        return;
+    }
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'approved' AND id != ?");
+    $stmt->execute([$targetId]);
+    if ((int) $stmt->fetchColumn() === 0) {
+        throw new Exception('Tidak dapat menurunkan atau menghapus admin aktif terakhir.', 409);
+    }
+}
+
 // Pastikan hanya admin yang sudah approved yang dapat mengakses file ini
 if (!isset($_SESSION['user'])) {
     jsonError('Silakan login terlebih dahulu.', 401);
@@ -27,6 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($username === '' || $password === '') {
                     throw new Exception('Username dan password wajib diisi.', 422);
+                }
+                $usernameError = umUsernameError($username);
+                if ($usernameError !== null) {
+                    throw new Exception($usernameError, 422);
                 }
                 if (!in_array($role, UM_ROLES, true)) {
                     throw new Exception('Role tidak valid.', 422);
@@ -60,8 +88,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id <= 0 || $username === '') {
                     throw new Exception('Data tidak valid.', 422);
                 }
+                $usernameError = umUsernameError($username);
+                if ($usernameError !== null) {
+                    throw new Exception($usernameError, 422);
+                }
                 if (!in_array($role, UM_ROLES, true) || !in_array($status, UM_STATUSES, true)) {
                     throw new Exception('Role atau status tidak valid.', 422);
+                }
+
+                // Menurunkan role/status admin harus menyisakan admin aktif lain.
+                if ($role !== 'admin' || $status !== 'approved') {
+                    umAssertAdminRemains($pdo, $id);
                 }
 
                 // Cegah admin mengunci dirinya sendiri dengan menurunkan role/status.
@@ -139,6 +176,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($username === false) {
                     throw new Exception('Akun tidak ditemukan.', 404);
                 }
+
+                umAssertAdminRemains($pdo, $id);
 
                 $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
                 $stmtDelete->execute([$id]);

@@ -1,4 +1,9 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 // Mengisi database uji dari tests/fixtures/demo-data.json (data contoh prototipe).
 // Usage: ATLAS_DB_PATH=/path/db.sqlite ATLAS_DB_JOURNAL=delete \
 //        php tests/fixtures/seed_demo.php /path/app

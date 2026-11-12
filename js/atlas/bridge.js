@@ -177,4 +177,62 @@ function atlasTogglePwd(btn) {
   btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
 }
 
-Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal });
+// ---------- pemuat library berat & modul halaman (on-demand) ----------
+// Versi file ikut disuntik index.php (ATLAS_ASSET_V) supaya cache 30 hari tidak
+// menyajikan skrip lama. Promise di-cache agar halaman yang dibuka berulang
+// tidak memuat skrip yang sama dua kali.
+const AtlasAssets = (() => {
+  const versions = window.ATLAS_ASSET_V || {};
+  const defs = {
+    pannellum: ['lib/pannellum.js'],
+    leaflet: ['lib/leaflet.js'],
+    pdf: ['lib/html2canvas.min.js', 'lib/jspdf.umd.min.js'],
+  };
+  // Modul per rute dimuat berurutan agar dependensi (mis. viewer sebelum editor)
+  // dieksekusi dengan urutan yang sama seperti tag <script> sebelumnya.
+  const pageDefs = {
+    viewer: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/pano-cache.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js'],
+    scene: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/exif.js', 'js/atlas/viewer-edit.js', 'js/atlas/scene-page.js'],
+    tag: ['js/atlas/tags-page.js'],
+    tautan: ['js/atlas/links-page.js'],
+    laporan: ['js/atlas/reports-page.js'],
+    prosedur: ['js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js', 'js/atlas/procedure-score.js', 'js/atlas/procedure-run.js', 'js/atlas/procedures-page.js'],
+    pengguna: ['js/atlas/users-page.js'],
+    pengaturan: ['js/atlas/settings-page.js'],
+  };
+  const cache = {};
+  const loading = {};
+  const load = (src) => {
+    if (loading[src]) return loading[src];
+    loading[src] = new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src + (versions[src] ? '?v=' + versions[src] : '');
+      el.async = true;
+      el.onload = () => resolve(src);
+      el.onerror = () => { delete loading[src]; reject(new Error('Gagal memuat ' + src)); };
+      document.head.appendChild(el);
+    });
+    return loading[src];
+  };
+  const ensure = (key) => {
+    if (cache[key]) return cache[key];
+    const files = defs[key];
+    if (!files) return Promise.reject(new Error('Aset tidak dikenal: ' + key));
+    cache[key] = Promise.all(files.map(load)).then(() => true)
+      .catch((e) => { delete cache[key]; throw e; });
+    return cache[key];
+  };
+  const ensurePage = (route) => {
+    if (cache['page:' + route]) return cache['page:' + route];
+    const files = pageDefs[route];
+    if (!files) return Promise.resolve(false);
+    cache['page:' + route] = (async () => {
+      for (const file of files) await load(file);
+      return true;
+    })().catch((e) => { delete cache['page:' + route]; throw e; });
+    return cache['page:' + route];
+  };
+  return { ensure, ensurePage };
+})();
+
+Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal, atlasEnsureLib: AtlasAssets.ensure, atlasEnsurePage: AtlasAssets.ensurePage });

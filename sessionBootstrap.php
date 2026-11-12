@@ -27,6 +27,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 if (!headers_sent()) {
+    // Jangan bocorkan versi PHP lewat header (bila expose_php aktif).
+    header_remove('X-Powered-By');
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     // Ke situs lain hanya origin yang dikirim (tile OpenStreetMap mewajibkan Referer)

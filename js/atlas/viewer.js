@@ -428,6 +428,8 @@ const AtlasViewer = (() => {
       const mount = ++mountToken;
       mountedSheet = sheet; renderContext = context;
       sheet.innerHTML = layout();
+      await Promise.all([atlasEnsureLib('pannellum'), atlasEnsureLib('leaflet')]);
+      if (mount !== mountToken || !isMounted()) return;
       const sc = await atlasApi('getScenes.php');
       if (mount !== mountToken || !isMounted()) return;
       state.scenes = atlasRequire(sc).slice().sort((a, b) => a.id - b.id);

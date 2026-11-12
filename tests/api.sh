@@ -622,6 +622,10 @@ expect_json "data.0.media.0" "$MEDIA_PATH" "Media per baris daftar observation"
 api_get "/observationController.php?compact=1" "$JAR_ADMIN"
 expect_status 200 "Daftar observation ringkas membawa media"
 expect_json "data.0.media.0" "$MEDIA_PATH" "Media per baris daftar ringkas"
+api_get "/observationController.php?summary=1" "$JAR_ADMIN"
+expect_status 200 "Ringkasan observation"
+expect_json "data.total" "$(db_scalar "SELECT COUNT(*) FROM observations")" "Total observation ringkas"
+expect_json "data.open" "$(db_scalar "SELECT COALESCE(SUM(CASE WHEN status <> 'Closed' THEN 1 ELSE 0 END), 0) FROM observations")" "Observation belum selesai"
 
 api_form POST "/observationController.php" "$JAR_ADMIN" \
     "action=save" "id=$OBS_ID" "title=Obs A" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" \

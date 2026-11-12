@@ -1,4 +1,9 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 // Seed akun uji pada database sementara (dipanggil tests/api.sh).
 // Usage: ATLAS_DB_PATH=/path/db.sqlite php tests/fixtures/seed.php /path/app
 

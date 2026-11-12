@@ -20,6 +20,15 @@ const appErrors = () => page.consoleErrors().filter((e) => !/favicon\.ico/.test(
 
 const routes = () => page.eval(() => [...document.querySelectorAll('.shell-nav a[data-route]')].map((a) => a.dataset.route));
 const scripts = () => page.eval(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src').split('/').pop().split('?')[0]));
+async function visit(route) {
+  await page.eval((r) => { location.hash = '#' + r; }, route);
+  await page.waitFor((r) => document.getElementById('appSheet')?.dataset.route === r, { timeout: 30000 }, route);
+}
+async function visitBlocked(route) {
+  await page.eval((r) => { location.hash = '#' + r; }, route);
+  await page.eval(() => new Promise((r) => setTimeout(r, 400)));
+  assert.equal(await page.eval(() => document.getElementById('appSheet')?.dataset.route), 'ringkasan', `rute #${route} harus dialihkan`);
+}
 
 test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   await fresh(page, server, { as: null, route: null });
@@ -143,9 +152,14 @@ test('menu dan skrip admin mencakup halaman admin', async () => {
   assert.deepEqual(await routes(), [
     'ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur', 'pengguna', 'pengaturan',
   ]);
+  const initial = await scripts();
+  for (const name of ['users-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'reports-page.js', 'procedures-page.js']) {
+    assert.ok(!initial.includes(name), `${name} tidak boleh dimuat saat startup`);
+  }
+  for (const route of ['scene', 'tag', 'tautan', 'pengguna', 'pengaturan']) await visit(route);
   const loaded = await scripts();
   for (const name of ['users-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js']) {
-    assert.ok(loaded.includes(name), `${name} harus dimuat untuk admin`);
+    assert.ok(loaded.includes(name), `${name} harus dimuat untuk admin saat halamannya dibuka`);
   }
   assert.deepEqual(appErrors(), []);
 });
@@ -154,12 +168,15 @@ test('kontributor mendapat penyuntingan lapangan tetapi bukan halaman admin', as
   await fresh(page, server, { as: 'contributor' });
 
   assert.deepEqual(await routes(), ['ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur']);
+  for (const route of ['scene', 'tag', 'tautan']) await visit(route);
   const loaded = await scripts();
   for (const name of ['tags-page.js', 'links-page.js', 'scene-page.js']) {
-    assert.ok(loaded.includes(name), `${name} harus dimuat untuk kontributor`);
+    assert.ok(loaded.includes(name), `${name} harus dimuat untuk kontributor saat halamannya dibuka`);
   }
-  assert.ok(!loaded.includes('users-page.js'), 'users-page.js tidak boleh dimuat untuk kontributor');
-  assert.ok(!loaded.includes('settings-page.js'), 'settings-page.js tidak boleh dimuat untuk kontributor');
+  await visitBlocked('pengguna');
+  const afterBlocked = await scripts();
+  assert.ok(!afterBlocked.includes('users-page.js'), 'users-page.js tidak boleh dimuat untuk kontributor');
+  assert.ok(!afterBlocked.includes('settings-page.js'), 'settings-page.js tidak boleh dimuat untuk kontributor');
   assert.deepEqual(appErrors(), []);
 });
 
@@ -167,16 +184,10 @@ test('pengunjung tanpa menu penyuntingan dan rute admin dialihkan', async () => 
   await fresh(page, server, { as: 'visitor' });
 
   assert.deepEqual(await routes(), ['ringkasan', 'viewer', 'temuan', 'laporan', 'prosedur']);
+  for (const route of ['scene', 'tag', 'tautan', 'pengguna', 'pengaturan']) await visitBlocked(route);
   const loaded = await scripts();
   for (const name of ['tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'users-page.js', 'settings-page.js']) {
     assert.ok(!loaded.includes(name), `${name} tidak boleh dimuat untuk pengunjung`);
   }
-
-  await page.eval(() => { location.hash = '#pengguna'; });
-  const route = await page.waitFor(() => {
-    const sheet = document.getElementById('appSheet');
-    return sheet && sheet.dataset.route === 'ringkasan' ? sheet.dataset.route : null;
-  }, { timeout: 15000 });
-  assert.equal(route, 'ringkasan', 'rute yang tidak diizinkan kembali ke Ringkasan');
   assert.deepEqual(appErrors(), []);
 });

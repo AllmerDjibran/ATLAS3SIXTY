@@ -130,6 +130,7 @@ test('BUG-28: preview dan PDF tabel panjang memakai halaman identik, header beru
     const heads = preview.filter((el) => el.querySelector('table:has(thead)')).every((el) => [...el.querySelectorAll('table:has(thead)')].every((table) => table.tHead.rows[0].cells.length === 6));
     const statRow = preview[0].querySelector('table:not(:has(thead)) tr');
     const statTops = [...statRow.cells].map((td) => td.getBoundingClientRect().top);
+    await window.atlasEnsureLib('pdf');
     const captured = [], original = window.html2canvas;
     window.html2canvas = async (el, options) => { captured.push(el.textContent); return original(el, options); };
     let pdf;

@@ -4,6 +4,7 @@ RedirectMatch 403 "(?i)(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)"
 RedirectMatch 403 "(^|/)\."
 RedirectMatch 403 "(?i)\.(db|sqlite|sqlite3|md|log|bak)$"
 RedirectMatch 403 "(?i)(^|/)uploads/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$"
+RedirectMatch 403 "(?i)(^|/)(tests|tools)/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh)$"
 
 # Respons JSON/JS/CSS bisa sangat besar (daftar observation puluhan MB); kompres bila
 # mod_deflate tersedia. Bila AllowOverride None, blok ini diabaikan diam-diam.
@@ -14,6 +15,8 @@ RedirectMatch 403 "(?i)(^|/)uploads/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh|asp|a
 </IfModule>
 
 <IfModule mod_headers.c>
+    # Jangan bocorkan versi PHP.
+    Header always unset X-Powered-By
     # Cache hanya untuk aset statis. API PHP tetap no-store agar data selalu segar.
     <FilesMatch "\.(css|js)$">
         Header set Cache-Control "public, max-age=2592000"

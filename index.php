@@ -18,6 +18,18 @@ function pv_asset(string $path): string
     return $path . ($mtime ? '?v=' . $mtime : '');
 }
 
+// Library berat dan modul halaman dimuat on-demand oleh bridge.js; versinya tetap
+// dibawa agar cache 30 hari tidak menyajikan file lama setelah file diperbarui.
+$pvLibAssetVersions = [];
+$pvLazyAssets = array_merge(
+    ['lib/pannellum.js', 'lib/leaflet.js', 'lib/html2canvas.min.js', 'lib/jspdf.umd.min.js'],
+    array_map(fn ($file) => 'js/atlas/' . basename($file), glob(__DIR__ . '/js/atlas/*.js') ?: [])
+);
+foreach ($pvLazyAssets as $pvLibAsset) {
+    $mtime = @filemtime(__DIR__ . '/' . $pvLibAsset);
+    if ($mtime) $pvLibAssetVersions[$pvLibAsset] = $mtime;
+}
+
 // Habiskan cookie alasan logout (sekali pakai) — nilainya masih bisa dibaca partial ini
 if (!empty($_COOKIE['pv_logout_reason'])) {
     setcookie('pv_logout_reason', '', ['expires' => time() - 3600, 'path' => pv_cookiePath()]);
@@ -53,6 +65,7 @@ $pvSessionJson = json_encode([
         <?php endif; ?>
 
         <script>window.ATLAS_SESSION = <?php echo $pvSessionJson; ?>;</script>
+        <script>window.ATLAS_ASSET_V = <?php echo json_encode($pvLibAssetVersions, JSON_UNESCAPED_SLASHES); ?>;</script>
 
         <!-- Ikon outline + jembatan API: dipakai layar masuk (tombol sandi) maupun aplikasi -->
         <script src="<?= pv_asset('js/frontend/icons.js') ?>"></script>
@@ -65,42 +78,18 @@ $pvSessionJson = json_encode([
         <script src="<?= pv_asset('js/frontend/session-idle.js') ?>"></script>
         <?php else: ?>
         <script src="<?= pv_asset('js/atlas/utils.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/map.js') ?>"></script>
         <script src="<?= pv_asset('js/atlas/router.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/horizon.js') ?>"></script>
 
-        <!-- Library viewer & laporan dimuat di akhir body agar tidak menahan render awal -->
-        <script src="<?= pv_asset('lib/pannellum.js') ?>"></script>
-        <script src="<?= pv_asset('lib/leaflet.js') ?>"></script>
-        <script src="<?= pv_asset('lib/html2canvas.min.js') ?>"></script>
-        <script src="<?= pv_asset('lib/jspdf.umd.min.js') ?>"></script>
-
-        <script src="<?= pv_asset('js/atlas/pano-cache.js') ?>"></script>
+        <!-- Inti yang dipakai lintas halaman saat boot (lencana, pencarian cepat,
+             dan antrean Viewer). -->
         <script src="<?= pv_asset('js/atlas/viewer.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/entity-forms.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/viewer-edit.js') ?>"></script>
-
-        <?php if ($isEditor): ?>
-        <!-- Penyuntingan data lapangan hanya untuk admin & kontributor -->
-        <script src="<?= pv_asset('js/atlas/exif.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/scene-page.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/tags-page.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/links-page.js') ?>"></script>
-        <?php endif; ?>
-
         <script src="<?= pv_asset('js/atlas/charts.js') ?>"></script>
         <script src="<?= pv_asset('js/atlas/dashboard-page.js') ?>"></script>
         <script src="<?= pv_asset('js/atlas/observations-page.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/procedure-score.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/procedures-page.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/procedure-run.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/reports-page.js') ?>"></script>
 
-        <?php if ($isAdmin): ?>
-        <!-- Manajemen akun & pengaturan integrasi khusus admin -->
-        <script src="<?= pv_asset('js/atlas/users-page.js') ?>"></script>
-        <script src="<?= pv_asset('js/atlas/settings-page.js') ?>"></script>
-        <?php endif; ?>
+        <!-- Pannellum, Leaflet, html2canvas, jsPDF, dan modul per rute dimuat saat
+             halaman yang membutuhkannya dibuka (atlasEnsureLib/atlasEnsurePage di
+             bridge.js), bukan saat startup. -->
 
         <script src="<?= pv_asset('js/frontend/session-idle.js') ?>"></script>
         <?php endif; ?>

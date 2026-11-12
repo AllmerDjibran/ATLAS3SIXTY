@@ -212,17 +212,21 @@ try {
     // ---------- READ settings ----------
     if ($method === 'GET' && $action === 'settings') {
         $config = piConfig($pdo);
-        piRespond([
-            'status' => 'success',
-            'data' => [
+        // Detail koneksi (URL, akun, status password) hanya untuk admin.
+        // Viewer/Tag cukup butuh interval polling dan batas stale.
+        $data = [
+            'pollInterval' => $config['pollInterval'],
+            'staleMinutes' => $config['staleMinutes'],
+        ];
+        if (piIsAdmin()) {
+            $data += [
                 'baseUrl' => $config['baseUrl'],
                 'username' => $config['username'],
                 'hasPassword' => $config['password'] !== '',
-                'pollInterval' => $config['pollInterval'],
-                'staleMinutes' => $config['staleMinutes'],
                 'insecureTls' => $config['insecureTls'],
-            ],
-        ]);
+            ];
+        }
+        piRespond(['status' => 'success', 'data' => $data]);
     }
 
     // ---------- WRITE settings (admin) ----------
@@ -260,8 +264,11 @@ try {
         piRespond(['status' => 'success', 'message' => 'Pengaturan PI berhasil diperbarui.']);
     }
 
-    // ---------- TEST connection ----------
+    // ---------- TEST connection (admin) ----------
     if ($action === 'test') {
+        if (!piIsAdmin()) {
+            piRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat menguji koneksi PI.'], 403);
+        }
         $config = piConfig($pdo);
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . '/system/versions', $config);
         if (!$ok) {
@@ -289,19 +296,39 @@ try {
             $pathsInput
         ))));
 
-        if (!count($paths)) {
-            piRespond(['status' => 'success', 'data' => []]);
-        }
         if (count($paths) > 100) {
             piRespond(['status' => 'error', 'message' => 'Maksimal 100 tag per permintaan batch.'], 422);
         }
 
+        // Non-admin hanya boleh membaca tag yang memang dipakai di aplikasi,
+        // agar kredensial PI tidak bisa dipakai memindai tag lain.
+        $denied = [];
+        if (!piIsAdmin() && $paths) {
+            $allowed = $pdo->query("SELECT DISTINCT pi_tag FROM tags WHERE pi_tag IS NOT NULL AND pi_tag <> ''")
+                ->fetchAll(PDO::FETCH_COLUMN);
+            $allowed = array_flip(array_map('strval', $allowed));
+            $allowedPaths = [];
+            foreach ($paths as $p) {
+                if (isset($allowed[$p])) {
+                    $allowedPaths[] = $p;
+                } else {
+                    $denied[] = ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '',
+                        'status' => 'Error', 'error' => 'Tag tidak diizinkan.'];
+                }
+            }
+            $paths = $allowedPaths;
+        }
+
+        if (!count($paths)) {
+            piRespond(['status' => 'success', 'data' => $denied]);
+        }
+
         $config = piConfig($pdo);
         if ($config['baseUrl'] === '') {
-            piRespond(['status' => 'success', 'data' => array_map(
+            piRespond(['status' => 'success', 'data' => array_merge($denied, array_map(
                 fn($p) => ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Not Configured', 'error' => 'PI not configured'],
                 $paths
-            )]);
+            ))]);
         }
 
         // 1. Resolve semua WebId (tercache di DB)
@@ -345,7 +372,7 @@ try {
             $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'error' => $message];
         }
 
-        piRespond(['status' => 'success', 'data' => $results]);
+        piRespond(['status' => 'success', 'data' => array_merge($results, $denied)]);
     }
 
     piRespond(['status' => 'error', 'message' => 'Aksi PI tidak dikenal.'], 405);

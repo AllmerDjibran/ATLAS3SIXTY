@@ -1,4 +1,9 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 // Ambil nilai bertingkat dari file JSON. Path dipisah titik, mis. "data.0.id".
 // Exit 1 bila file bukan JSON atau path tidak ditemukan.
 

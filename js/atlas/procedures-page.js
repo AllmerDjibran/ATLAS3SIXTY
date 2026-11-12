@@ -125,8 +125,14 @@
   }
 
   // PDF hasil satu run (setara _psDownloadRunPdf aplikasi): teks A4 dengan ringkasan dan status tiap langkah.
-  function runPdf(p, r) {
+  async function runPdf(p, r) {
     if (!p || !r) return;
+    try {
+      await atlasEnsureLib('pdf');
+    } catch (e) {
+      atlasToast.show('error', 'PDF gagal dibuat. Coba lagi.');
+      return;
+    }
     const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     let y = 18;
     const line = (text, size = 10, bold = false) => {

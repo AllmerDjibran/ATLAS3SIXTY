@@ -26,7 +26,7 @@ pada suite regresi. Perubahan yang paling terasa:
 
 Rincian per temuan, bukti uji, batasan, dan perintah migrasi ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md). Hasil regresi
-terakhir: 18 unit JS, 367 pemeriksaan API, dan 51 uji browser — semuanya lulus.
+terakhir: 18 unit JS, 370 pemeriksaan API, dan 51 uji browser — semuanya lulus.
 
 ---
 
@@ -168,8 +168,16 @@ Cukup untuk uji internal, bukan untuk pemakaian bersamaan.
 
 Arahkan `DocumentRoot` ke folder ini dan pastikan `AllowOverride FileInfo` aktif agar
 `.htaccess` berlaku (termasuk kompresi `mod_deflate` dan cache aset `mod_headers`).
-Untuk PHP built-in server, peran `.htaccess` digantikan `router.php` (kompresi zlib otomatis
-dan cache aset statis).
+Untuk PHP built-in server, peran `.htaccess` digantikan `router.php` (kompresi gzip
+otomatis untuk CSS/JS dan cache aset statis).
+
+Aktifkan **OPcache** di php.ini produksi (`opcache.enable=1`, `opcache.memory_consumption=128`).
+Diukur pada salinan terisolasi, OPcache menaikkan throughput `index.php` dari 151 ke
+223 rps (+48%, p50 5→3 ms). Untuk `php -S` di Windows/XAMPP:
+
+```bash
+php -d zend_extension=php_opcache.dll -d opcache.enable=1 -d opcache.enable_cli=1 -S 0.0.0.0:8000 router.php
+```
 
 ### Variabel lingkungan (opsional)
 
@@ -308,9 +316,15 @@ sekarang memuat data per halaman dan tetap memakai optimasi server yang sama.
 - **Daftar besar** — `observationController`, `tagController?all=1`, dan
   `navLinkController?all=1` mengirim baris secara streaming (`httpRespondRows()`) supaya
   puncak memori tidak sebesar seluruh payload.
-- **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate) dan aset `css/js/lib`
-  memakai `Cache-Control` 30 hari dengan query `?v=filemtime` (perubahan file langsung
-  terpakai), sedangkan endpoint PHP tetap `no-store`.
+- **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate), aset `css/js/lib`
+  memakai `Cache-Control` 30 hari dengan query `?v=filemtime`, dan `router.php` mengirim
+  CSS/JS dengan **gzip** (226,6 KB → 54,5 KB untuk aset shell, −76%) sehingga kontroler
+  PHP tetap `no-store` tanpa mengorbankan ukuran transfer. Library berat (Pannellum,
+  Leaflet, html2canvas, jsPDF ≈907 KB) dan modul per rute dimuat **on-demand**
+  (`atlasEnsureLib`/`atlasEnsurePage`), jadi startup hanya memuat inti halaman.
+- **Lencana sidebar** — `observationController?summary=1` menghitung total/belum selesai
+  di SQL (6,5 ms pada 100k baris) alih-alih mengunduh seluruh daftar observation setiap
+  boot; payload dan waktu render awal tidak lagi tumbuh mengikuti jumlah temuan.
 
 ### Optimasi lanjutan v14.7.0 — data 100k & beban 24/7
 
@@ -355,9 +369,19 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   login di perangkat lain (token sesi tunggal per user). `session.gc_maxlifetime`
   diperpanjang 30 hari agar PHP tidak membersihkan sesi yang lama tidak disentuh.
 - **Security header**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`.
+  `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`; header
+  `X-Powered-By` dihapus agar versi PHP tidak terbaca dari respons.
+- **Skrip bantu hanya lewat CLI**: `tools/` dan `tests/fixtures/` menolak eksekusi
+  HTTP (404) dan diblokir `router.php`/`.htaccess`, sehingga pesan error atau path
+  absolut server tidak bocor.
 - **Hak akses selalu dari database**: role dan status disegarkan tiap request, sehingga
   akun yang ditolak atau dihapus langsung kehilangan akses tanpa perlu logout.
+- **Akses PI berlapis**: uji koneksi dan detail koneksi (URL, akun, status password)
+  hanya untuk admin, sedangkan permintaan batch non-admin dibatasi ke tag PI yang
+  terdaftar di aplikasi.
+- **Perlindungan akun admin**: admin terakhir yang masih aktif tidak dapat diturunkan
+  atau dihapus, dan username dari manajemen pengguna mengikuti aturan yang sama dengan
+  pendaftaran (maksimal 50 karakter, tanpa karakter kontrol/HTML).
 - **Anti brute-force login**: 5 kegagalan per username+IP atau 20 per IP mengunci 15 menit
   (tabel `login_attempts`).
 - **Kebijakan password**: minimal 8 karakter, tidak boleh sama dengan username,
@@ -720,3 +744,18 @@ version 15.0.0
 - **Cakupan grup laporan tidak melebar diam-diam**: grup yang scene terakhirnya dihapus tidak berubah menjadi "semua scene" tanpa konfirmasi; base URL publik yang tidak ditampilkan form tetap dipertahankan, dan pengosongan hanya terjadi bila diminta eksplisit
 - **Audit UI 12 November 2026**: 34 temuan (11 P1, 18 P2, 5 P3) diperbaiki dan diuji; rincian per temuan, bukti uji, batasan, dan migrasi ada di `docs/BUG_AUDIT_UI_2026-11-12.md`
 - verifikasi: `bash tests/run.sh` lulus **18/18 unit JS + 367/367 pemeriksaan API**; tujuh berkas e2e browser lulus **51/51** (auth 8, backend 16, procedures 2, reports 6, scene 4, smoke 2, ui 13); `php -l` dan `node --check` bersih. Seluruh pengujian memakai salinan aplikasi + database + uploads terisolasi; aplikasi live port 8000, database, dan unggahan asli tidak disentuh, tanpa email nyata maupun koneksi PI produksi
+
+version 15.1.0
+- **transfer awal jauh lebih kecil**: `router.php` kini mengirim CSS/JS statis dengan gzip (226,6 KB → 54,5 KB untuk aset shell, −76%) dan `Cache-Control` 30 hari tetap berlaku. Dashboard dingin turun dari 34 request / 1.409,7 KB mentah / 375,5 KB gzip menjadi **14 request / 295,3 KB / 81,1 KB**; biaya CPU gzip hanya ±4% pada benchmark 150 request aset
+- **library berat dan modul halaman dimuat on-demand**: Pannellum, Leaflet, html2canvas, dan jsPDF (≈907 KB) tidak lagi dimuat saat startup; modul per rute (`scene`, `laporan`, `prosedur`, `pengguna`, `pengaturan`, `tag`, `tautan`, editor Viewer) dimuat berurutan lewat `atlasEnsurePage()` saat halamannya dibuka. Pindah rute berulang tidak mengunduh modul yang sama dua kali, dan Viewer baru mengunduh Pannellum+Leaflet (343,2 KB mentah → 71,6 KB gzip) saat benar-benar dibuka
+- **lencana sidebar tanpa payload raksasa**: `observationController?summary=1` menghitung total/belum selesai di SQL (6,5 ms pada 100k baris) sehingga boot tidak lagi mengunduh seluruh daftar observation; respons ringkas menggantikan daftar penuh yang sebelumnya dipakai hanya untuk menghitung angka
+- **OPcache terdokumentasi**: pada salinan terisolasi, OPcache menaikkan throughput `index.php` 151 → 223 rps (+48%, p50 5 → 3 ms); cara mengaktifkannya untuk Apache maupun `php -S` ada di bagian Production
+- verifikasi: `bash tests/run.sh` lulus **18/18 unit JS + 370/370 pemeriksaan API**; e2e browser lulus **34/34** pada auth (8), procedures (2), reports tanpa email (5), scene (4), smoke (2), dan ui (13), termasuk pemeriksaan bahwa modul rute hanya dimuat saat dibuka dan rute terlarang tidak memuat modulnya; `php -l` dan `node --check` bersih. Semua uji memakai salinan aplikasi + database + uploads terisolasi; aplikasi live port 8000, database, dan unggahan asli tidak disentuh, dan tidak ada koneksi PI/SMTP nyata
+
+version 15.2.0
+- **audit keamanan menyeluruh**: sesi/autentikasi, otorisasi seluruh endpoint, validasi input, SQL, unggahan, penyajian file, XSS/CSRF, dan header diperiksa. Tidak ditemukan SQL injection, bypass autentikasi/otorisasi, bypass CSRF, stored XSS, maupun path traversal yang dapat dieksploitasi; rincian temuan, bukti uji, dan risiko yang diterima ada di `docs/SECURITY_AUDIT_2026-11-12.md`
+- **skrip bantu hanya lewat CLI**: `router.php`/`.htaccess` memblokir skrip di bawah `tests/`/`tools/` dengan 403, dan `tools/audit_uploads.php` serta `tests/fixtures/{seed,seed_demo,json_get}.php` juga memasang guard CLI (404) sebagai lapisan kedua. Sebelumnya akses HTTP memicu warning/fatal yang membocorkan path absolut server; aset statis seperti `tests/fixtures/tile.png` tetap tersedia untuk e2e
+- **akses PI berlapis**: `action=test` hanya untuk admin, GET settings non-admin hanya mengembalikan `pollInterval`/`staleMinutes` (detail koneksi, akun, dan status password hanya untuk admin), dan batch non-admin dibatasi ke `pi_tag` yang terdaftar di tabel `tags` sehingga kredensial PI tidak bisa dipakai memindai tag lain. Viewer/Tag Editor tetap berfungsi karena hanya memakai dua field tersebut dan tag yang memang dipakai
+- **manajemen pengguna diperkuat**: admin aktif terakhir tidak dapat diturunkan atau dihapus (409), dan username dari tambah/ubah akun mengikuti aturan pendaftaran (maksimal 50 karakter, tanpa karakter kontrol atau `& < > " '`)
+- **header lebih aman**: `X-Powered-By` dihapus dari respons PHP, aset statis `router.php`, dan Apache (`.htaccess`). CSP `script-src` sengaja belum ditambahkan karena halaman masih memakai inline script; nonce/hash menjadi langkah berikutnya
+- verifikasi: `bash tests/run.sh` lulus **18/18 unit JS + 370/370 pemeriksaan API**; e2e browser lulus **51/51** pada auth (8), backend (16), procedures (2), reports (6), scene (4), smoke (2), dan ui (13). Uji HTTP terisolasi memastikan skrip `tools/`/`tests/` dibalas 403, `tile.png` tetap 200, dan `X-Powered-By` tidak ada; uji manajemen pengguna memastikan username `bad<script>` ditolak 422, admin kedua bisa diturunkan/dipulihkan, dan penurunan akun sendiri tetap 409. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tidak ada koneksi PI/SMTP nyata maupun commit/push

@@ -2,6 +2,7 @@
 // ==========================================
 // OBSERVATION CONTROLLER
 // GET  [?scene_id=ID]        -> daftar observation + daftar tipe (semua user yang approved)
+// GET  ?summary=1            -> jumlah total & belum selesai untuk lencana sidebar
 // GET  ?id=ID                -> satu observation + riwayat status (untuk window detail)
 // POST action=save|set_status|delete -> hanya admin & contributor yang approved
 // ==========================================
@@ -437,6 +438,19 @@ function obsActionMeta() {
     ]);
 }
 
+// Hitungan untuk lencana sidebar; menghindari mengirim seluruh daftar observation.
+function obsActionSummary(PDO $pdo) {
+    $row = $pdo->query("SELECT COUNT(*) AS total,
+                               COALESCE(SUM(CASE WHEN status <> 'Closed' THEN 1 ELSE 0 END), 0) AS open
+                        FROM observations")->fetch(PDO::FETCH_ASSOC);
+    obsRespond([
+        'status'   => 'success',
+        'data'     => ['total' => (int)$row['total'], 'open' => (int)$row['open']],
+        'types'    => obsTypeList(),
+        'statuses' => OBS_STATUSES
+    ]);
+}
+
 function obsActionDetail(PDO $pdo) {
     $id = (int)$_GET['id'];
     $row = obsFetchOne($pdo, $id);
@@ -823,6 +837,9 @@ try {
         // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
         session_write_close();
 
+        if (isset($_GET['summary']) && $_GET['summary'] === '1') {
+            obsActionSummary($pdo);
+        }
         if (isset($_GET['meta']) && !in_array($_GET['meta'], ['', '0'], true)) {
             obsActionMeta();
         }

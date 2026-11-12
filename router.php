@@ -9,6 +9,11 @@ $root = __DIR__;
 $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/');
 $path = str_replace('\\', '/', $path);
 
+// Berlaku juga untuk aset statis yang dilayani langsung oleh server bawaan PHP.
+if (!headers_sent()) {
+    header_remove('X-Powered-By');
+}
+
 // File ini adalah skrip router: kalau diminta langsung, server bawaan PHP
 // mengeksekusinya dua kali (sekali sebagai router, sekali sebagai file)
 // sehingga fungsi di bawah dideklarasikan ulang dan Fatal error membocorkan
@@ -27,6 +32,8 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
     if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', rtrim($path, '/. '))) return true;
     // Folder uploads hanya untuk media; jangan pernah mengeksekusi skrip di sana.
     if (preg_match('#^/?uploads/.*\.(php\d*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$#i', $path)) return true;
+    // Skrip pengujian/alat bantu tidak boleh dijalankan lewat HTTP (hanya CLI).
+    if (preg_match('#^/?(tests|tools)/.*\.(php\d*|phtml|phar|cgi|pl|py|sh)$#i', $path)) return true;
 
     // Cek ulang setelah path dinormalisasi filesystem (mis. "database./" di Windows)
     $real = realpath($root . $path);
@@ -35,6 +42,7 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
         if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
         if (preg_match('#(^|/)\.#', $rel)) return true;
         if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', $rel)) return true;
+        if (preg_match('#^/?(tests|tools)/.*\.(php\d*|phtml|phar|cgi|pl|py|sh)$#i', $rel)) return true;
     }
     return false;
 }
@@ -89,6 +97,19 @@ if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads|assets)/#', 
         if (isset($types[$ext])) {
             header('Content-Type: ' . $types[$ext]);
             header('Cache-Control: public, max-age=2592000');
+            // Aset teks dikompres saat klien mendukung; browser menyimpannya 30 hari.
+            if (in_array($ext, ['css', 'js', 'map', 'svg'], true)) {
+                header('Vary: Accept-Encoding');
+                if (preg_match('/\bgzip\b/i', $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '')) {
+                    $compressed = gzencode(file_get_contents($file), 6);
+                    if ($compressed !== false) {
+                        header('Content-Encoding: gzip');
+                        header('Content-Length: ' . strlen($compressed));
+                        echo $compressed;
+                        return true;
+                    }
+                }
+            }
             header('Content-Length: ' . filesize($file));
             readfile($file);
             return true;
