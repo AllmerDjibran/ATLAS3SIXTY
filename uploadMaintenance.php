@@ -1,6 +1,6 @@
 <?php
 // Audit dan pembersihan file uploads yang tidak lagi direferensikan database.
-// Hanya menyentuh uploads/panos dan uploads/observations.
+// Hanya menyentuh folder panorama, lampiran, dan datasheet di uploads.
 
 require_once __DIR__ . '/databaseConnection.php';
 
@@ -18,6 +18,7 @@ function uploadRootDirs(): array
     return [
         'panos'        => __DIR__ . '/uploads/panos',
         'observations' => __DIR__ . '/uploads/observations',
+        'datasheets'   => __DIR__ . '/uploads/datasheets',
     ];
 }
 
@@ -30,6 +31,7 @@ function uploadCategoryForPath(string $path): ?string
     if (strpos($path, 'uploads/observations/') === 0) {
         return 'observation_media';
     }
+    if (strpos($path, 'uploads/datasheets/') === 0) return 'datasheet';
     return null;
 }
 
@@ -106,13 +108,37 @@ function uploadReferencedPaths(PDO $pdo): array
         $refs[uploadNormalizePath((string) $row['file_path'])] = true;
     }
 
+    $stmt = $pdo->query("SELECT datasheet_url FROM tags WHERE datasheet_url IS NOT NULL AND datasheet_url <> ''");
+    foreach ($stmt as $row) {
+        $refs[uploadNormalizePath((string) $row['datasheet_url'])] = true;
+    }
     return $refs;
 }
 
-/**
- * Daftar file di disk yang tidak direferensikan scenes.panorama maupun
- * observation_attachments.file_path.
- */
+function uploadDeleteUnreferenced(PDO $pdo, string $path): bool
+{
+    if ($pdo->inTransaction() || preg_match('#^(?:[a-z][a-z0-9+.-]*:|[/\\\\])#i', $path)) return false;
+    $real = realpath(__DIR__ . '/' . $path);
+    if ($real === false || !is_file($real)) return false;
+    $allowed = false;
+    foreach (uploadRootDirs() as $dir) {
+        $base = realpath($dir);
+        if ($base !== false && strpos($real, $base . DIRECTORY_SEPARATOR) === 0) $allowed = true;
+    }
+    if (!$allowed) return false;
+    foreach (uploadReferencedPaths($pdo) as $ref => $_) {
+        if (uploadNormalizePath($path) === $ref || realpath(__DIR__ . '/' . $ref) === $real) return false;
+    }
+    $bytes = filesize($real);
+    if (!@unlink($real)) {
+        error_log('[uploadMaintenance] Gagal menghapus file: ' . $path);
+        return false;
+    }
+    uploadLogEvent($pdo, 'delete', $path, $bytes);
+    return true;
+}
+
+// Daftar file lokal tanpa referensi panorama, lampiran, atau datasheet.
 function uploadOrphanFiles(PDO $pdo, int $olderThanSeconds = 0, ?int $now = null): array
 {
     $now = $now ?? time();
@@ -158,18 +184,8 @@ function uploadDeleteOrphanFiles(PDO $pdo, int $olderThanSeconds = 0): array
     $deleted = [];
 
     foreach (uploadOrphanFiles($pdo, $olderThanSeconds) as $orphan) {
-        $base = realpath(dirname($orphan['absolute']));
-        $real = realpath($orphan['absolute']);
-        if ($base === false || $real === false
-            || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
-            continue;
-        }
-
-        if (@unlink($real)) {
-            uploadLogEvent($pdo, 'delete', $orphan['path'], $orphan['size']);
+        if (uploadDeleteUnreferenced($pdo, $orphan['path'])) {
             $deleted[] = $orphan;
-        } else {
-            error_log('[uploadMaintenance] Gagal menghapus file orphan: ' . $orphan['path']);
         }
     }
 

@@ -8,6 +8,26 @@ operator, dan laporan otomatis.
 Akses masuk dilindungi login dengan tiga peran (admin / contributor / visitor) dan
 status akun (pending / approved / rejected).
 
+## Perbaikan audit UI — 12 November 2026
+
+Audit menyeluruh pada UI baru menemukan 34 bug; seluruhnya sudah diperbaiki dan diuji
+pada suite regresi. Perubahan yang paling terasa:
+
+- **Sesi**: logout/heartbeat sesi lama tidak lagi mencabut token sesi baru.
+- **Simulasi Prosedur**: run dimulai dan dinilai di server, memakai snapshot skenario,
+  enrollment berbasis ID, hasil simpan yang bisa diulang, dan identitas `user_id`.
+- **File**: panorama/lampiran/datasheet yang masih dipakai entitas lain tidak dihapus;
+  datasheet ikut kuota dan pembersihan orphan.
+- **Viewer**: respons basi, callback PI, picker titik, dan editor tag/temuan terikat ke
+  lifecycle scene/halaman; draf dan foto pengganti bertahan saat pindah halaman.
+- **Laporan**: pratinjau, cetak, PDF, pustaka, dan lampiran email memakai satu dokumen
+  dengan paginasi A4; log email ditulis server; cakupan grup tidak melebar tanpa
+  konfirmasi; lampiran invalid ditolak sebelum SMTP.
+
+Rincian per temuan, bukti uji, batasan, dan perintah migrasi ada di
+[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md). Hasil regresi
+terakhir: 18 unit JS, 367 pemeriksaan API, dan 51 uji browser — semuanya lulus.
+
 ---
 
 ## Tech stack
@@ -20,6 +40,7 @@ status akun (pending / approved / rejected).
 | Panorama | Pannellum (lokal di `lib/`) |
 | Peta | Leaflet (lokal di `lib/`) + tile OpenStreetMap |
 | Email laporan | PHPMailer v7.1.1 (lokal di `lib/phpmailer/`, tanpa Composer) |
+| PDF laporan | html2canvas + jsPDF (lokal di `lib/`) dengan paginasi A4 di browser |
 | Data industri | PI Web API lewat curl (`piController.php`) |
 
 Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
@@ -30,44 +51,51 @@ Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
 
 | Halaman | Isi |
 | --- | --- |
-| **Viewer** | Panorama 360° dengan cache client-side, penanda tag, minimap + sektor FOV, pencarian tag realtime, popup detail observation, media foto/video dengan lightbox |
-| **Config** | CRUD scene: unggah panorama, latitude/longitude, tanggal, default pitch/yaw, pembacaan EXIF dari file gambar, kalibrasi North Offset lewat dial kompas yang bisa diklik/di-drag |
-| **Nav Links** | Manajemen panah penghubung antar scene: label, posisi pin, orientasi kedatangan, filter per scene, simpan massal |
-| **Tag Editor** | CRUD tag peralatan (label, posisi, tautan datasheet) + pengaturan PI Historian |
-| **Observations** | Catatan lapangan per titik: status, temuan, riwayat perubahan status, lampiran media |
-| **Data Manager** | Tiga tab (Nav Links / Tag / Observations) berbagi satu panel: mode seleksi, staging perubahan, Save All, Discard, ekspor CSV |
-| **Reports** | Snippet, template, widget, pembuatan PDF, unggah dokumen, riwayat laporan, pengiriman email |
-| **Procedures** | Simulator prosedur operator: skenario, langkah, evaluasi urutan, penyimpanan hasil run |
-| **Dashboard** | KPI (scene, tag, dokumen, user aktif + ringkasan Pending), rata-rata skor simulasi, tren hasil simulasi |
-| **Users** | Khusus admin: daftar akun, tambah akun, ubah role/status, reset password, hapus akun |
+| **Ringkasan** | KPI scene/tag/temuan/pengguna, rata-rata skor simulasi, tren hasil run, aktivitas terbaru |
+| **Viewer 360°** | Panorama dengan cache client-side (memori + IndexedDB), hotspot tag, minimap + sektor FOV, horizon, pencarian tag, nilai PI, editor tag/temuan dan pemilihan titik |
+| **Temuan** | Daftar observation: status, PIC, tenggat, lampiran foto/video + lightbox, riwayat status |
+| **Tag peralatan** | CRUD tag, posisi, datasheet, titik PI, dan ambang stale |
+| **Tautan scene** | Panah penghubung antar scene: posisi pin, orientasi kedatangan, filter per scene, simpan massal |
+| **Scene** | CRUD scene: unggah panorama, koordinat, tanggal, pitch/yaw, H.FOV, north offset, EXIF, peta |
+| **Laporan** | Snippet, template, grup cakupan, susun laporan, pratinjau/cetak, PDF, pustaka dokumen, riwayat, email |
+| **Prosedur** | Skenario dan langkah, simulasi dengan penilaian server, riwayat run + PDF, enrollment peserta |
+| **Pengguna** | Khusus admin: daftar akun, tambah akun, ubah role/status, reset password, hapus akun |
+| **Pengaturan** | Khusus admin: PI Web API (termasuk ambang stale) dan SMTP laporan |
+
+Navigasi memakai hash route (`#ringkasan`, `#viewer`, `#temuan`, `#tag`, `#tautan`,
+`#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#pengaturan`); tiap halaman
+didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 
 ---
 
 ## Struktur folder
 
 ```
-rebuildFromZero/
-├── index.php                 front controller: pilih halaman lewat ?page=
+ATLAS 3SIXTY/
+├── index.php                 front controller + shell (memilih halaman lewat hash)
 ├── auth.php                  login, register, logout, session_check
 ├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
-├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespond)
-├── databaseConnection.php    koneksi SQLite + pembuatan skema + index
-├── uploadMaintenance.php     audit/pembersihan file uploads + kuota + log unggahan
+├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
+├── databaseConnection.php    koneksi SQLite + pembuatan skema + index + migrasi
+├── uploadMaintenance.php     referensi uploads + kuota + pembersihan orphan
 ├── router.php                penjaga path untuk server bawaan PHP
 ├── .htaccess                 padanan router.php untuk Apache
 ├── *Controller.php           endpoint JSON per modul (config, observation, tag, pi,
 │                             navLink, report, procedures, dashboard)
+├── procedureSchema.php       migrasi aditif procedure_runs (dipakai tools/)
 ├── getAccounts.php           daftar akun (admin only)
 ├── userManagement.php        aksi tulis akun (admin only)
 ├── deleteScene.php           hapus scene + nav link/tag/observation terkait (transaksi)
-├── tools/audit_uploads.php   laporan/hapus file orphan dari CLI
-├── tests/                    unit test JS + tes integrasi API terisolasi
-├── partials/                 potongan HTML tiap halaman + navbar + head
-├── js/frontend/              logika browser per modul (utils.js dimuat lebih dulu)
-├── css/                      style.css (design token) + responsive.css (paling akhir)
-├── lib/                      Pannellum, Leaflet, dan phpmailer/ lokal
+├── tools/                    audit_uploads.php, migrate_procedures.php
+├── tests/                    unit JS + integrasi API + e2e browser terisolasi
+├── partials/                 head, navbar/shell, login, akun pending, ikon
+├── js/atlas/                 UI baru: router, bridge, halaman per rute, Viewer, editor
+├── js/frontend/              ikon SVG + heartbeat sesi (session-idle.js)
+├── css/                      style.css (token) + atlas-pages.css + atlas-shell.css
+├── lib/                      Pannellum, Leaflet, PHPMailer, html2canvas, jsPDF
+├── data/reports/             dokumen laporan (jangan diakses lewat HTTP)
 ├── database/                 database.db (jangan diakses lewat HTTP)
-└── uploads/                  panos/ dan observations/
+└── uploads/                  panos/, observations/, datasheets/
 ```
 
 ---
@@ -80,7 +108,7 @@ rebuildFromZero/
 terbuka lewat HTTP:
 
 ```bash
-cd rebuildFromZero
+cd "ATLAS 3SIXTY"
 php -S localhost:8000 router.php
 ```
 
@@ -94,14 +122,31 @@ bash tests/run.sh
 
 `tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
 lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
-sedang berjalan tidak disentuh. Saat ini suite berisi 22 unit test JS dan **325
+sedang berjalan tidak disentuh. Saat ini suite berisi **18 unit test JS** dan **367
 pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
-user management, PI/dashboard, Reports (CRUD snippet/template/group, dokumen, email
-config), Procedures (skor & kepemilikan run), kuota/keamanan unggahan, blokir router,
-serta tools audit uploads. Unit test JS juga mengunci batas tampil toast (anti-loop)
-dan wrapper CSRF. Tes ini tidak membuka browser; smoke test UI memakai
-instance terisolasi dan checklist manual ada di `TESTING_REPORT.md`.
+user management, PI/dashboard, Laporan (CRUD snippet/template/group, dokumen, email
+config, lampiran), Prosedur (skor kanonis, snapshot, identitas run), kuota/keamanan
+unggahan, blokir router, serta tools audit uploads.
+
+Uji browser memakai Chrome/Edge lewat `tests/e2e/` (tanpa dependensi npm) dan
+menjalankan aplikasi pada salinan terisolasi dengan database fixture:
+
+```bash
+node --test tests/e2e/auth.test.mjs
+node --test tests/e2e/smoke.test.mjs
+node --test tests/e2e/scene-layout.test.mjs
+node --test tests/e2e/ui-audit.test.mjs
+node --test tests/e2e/backend-audit.test.mjs
+node --test tests/e2e/reports-audit.test.mjs
+node --test tests/e2e/procedures-audit.test.mjs
+```
+
+Ketujuh berkas e2e saat ini berisi **51 uji** (login/pending/menu per peran, layout
+Scene, alur UI dan backend audit, laporan, prosedur, serta smoke test). Ringkasan
+temuan dan status perbaikannya ada di
+[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md); checklist manual
+tambahan ada di `TESTING_REPORT.md`.
 
 ### Akses dari perangkat lain di jaringan lokal
 
@@ -156,45 +201,48 @@ Jika database diletakkan di share jaringan yang tidak mendukung WAL, set
 
 ## Email laporan (SMTP)
 
-Reports → tombol **Email Setup** (khusus admin) menyimpan konfigurasi SMTP di tabel
-`settings`; setelah tersimpan, semua akun admin/contributor bisa mengirim laporan
-lewat **Send Email** (dan dokumen bisa ikut dilampirkan).
+Konfigurasi SMTP disimpan lewat halaman **Pengaturan** (khusus admin) ke tabel
+`settings`; setelah tersimpan, semua akun admin/contributor dapat mengirim laporan
+dari halaman **Laporan** dan dokumen PDF bisa ikut dilampirkan.
 
 ### Satu format dokumen untuk semua jalur
 
-Pratinjau/cetak, PDF yang disimpan ke Document Library, dan isi email kini memakai
-SATU template HTML yang sama (`rpBuildReportDoc()` → `rpReportDocBody()` di
-`js/frontend/reporting.js`). Konsekuensinya yang terlihat pengguna:
+Pratinjau/cetak, PDF (unduhan, pustaka, lampiran email), dan isi email memakai SATU
+sumber isi yang sama: `atlasBuildReportBody()` di `js/atlas/reports-page.js`, dibungkus
+`atlasBuildReportHtml()` untuk tampilan dan `atlasBuildReportEmail()` untuk badan email.
+Konsekuensinya yang terlihat pengguna:
 
-- **Print / Save PDF**: tombol membuat PDF yang sama dengan unduhan
-  (`rpRenderReportPDF()`) dan membukanya di tab baru; pencetakan dilakukan lewat
-  tombol Print pada penampil PDF (Paper A4, Actual size, Margins None). Pratinjau
-  tetap memakai HTML `@media print` dengan bar judul/footer `<thead>`/`<tfoot>` agar
-  tampilan di layar sama dengan PDF.
-- **Save as PDF to Library** dan **⬇ Download PDF**: kedua tombol memakai pipeline
-  render yang sama (`rpRenderReportPDF()`); yang satu mengunggah ke Library, yang
-  satu menyimpan ke disk komputer tanpa menyimpan apa pun di server.
-- **Send Email**: badan email memakai body dokumen yang sama (semua style inline,
-  tanpa `<style>`, tanpa flex, pakai `float`+`clear` agar aman di klien email) plus
-  baris statis berisi tombol **⬇ Download PDF**.
+- **Pratinjau dan Cetak** memakai dokumen yang dipaginasi ke lembar A4 tetap
+  (`atlasPaginateReport()`): setiap `.report-page` berukuran 794×1122,94 px, header/footer
+  berulang, tabel panjang dipecah per baris dengan `<thead>` berulang, dan baris tidak
+  terpotong di tengah. Tombol **Cetak** menunggu pratinjau terbaru selesai dirender, lalu
+  mencetak bingkai yang sama.
+- **Unduh PDF** dan **Simpan ke pustaka** memakai dokumen tersebut lewat
+  `html2canvas` + `jsPDF` per halaman, sehingga hasilnya identik dengan pratinjau. PDF
+  yang sama dipakai sebagai lampiran email.
+- **Kirim email** memakai body dokumen yang sama (semua style inline, tanpa `<style>`
+  dan tanpa flex agar aman di klien email), dengan catatan nama file bila PDF dilampirkan.
 
 | Opsi pada baris email | Efek |
 | --- | --- |
-| ✔ 📎 Lampirkan PDF + tautan unduh | PDF dokumen yang sama jadi lampiran email, DAN tombol/link unduh di badan email |
-| ✖ (tidak dicentang) | Email terkirim tanpa lampiran dan tanpa tombol unduh |
+| ✔ Lampirkan PDF | PDF dokumen yang sama diunggah ke pustaka, dilampirkan ke email, dan namanya dicatat di badan email |
+| ✖ (tidak dicentang) | Email terkirim tanpa lampiran PDF |
 
 Tautan unduh di email memakai token acak di tabel `rp_share` (`?action=share&token=…`),
 berlaku **30 hari** (`RP_SHARE_DAYS`), dan dapat dibuka penerima tanpa login. Karena
 tokenlah kredensialnya, endpoint `share` dievaluasi sebelum guard sesi. File yang
 dilampirkan/dibagikan divalidasi ulang lewat `rpSafeDocPath()` (harus benar-benar ada
-di dalam `data/reports/`, ekstensi wajib PDF).
+di dalam `data/reports/`, ekstensi wajib PDF) dan diperiksa sebelum SMTP dimulai —
+lampiran yang tidak valid menolak pengiriman, bukan dilewati diam-diam.
 
-Agar tautan itu bisa dibuka dari luar, isikan **Public base URL** di Email Setup
-(mis. `https://atlas.example.com/balikpapan`). Bila kosong, alamat diturunkan dari
-request yang sedang dibuka — cukup untuk uji lokal, tapi tidak boleh dipakai di
-produksi karena penerima email akan mendapat link ke host internal.
+Agar tautan itu bisa dibuka dari luar, isi setting **Public base URL**
+(`settings.rp_public_base`, mis. `https://atlas.example.com/balikpapan`). UI baru tidak
+menampilkan field ini; nilai yang sudah tersimpan dipertahankan saat konfigurasi email
+disimpan, dan nilai kosong hanya terhapus bila dikirim eksplisit. Bila kosong, alamat
+diturunkan dari request yang sedang dibuka — cukup untuk uji lokal, tapi tidak boleh
+dipakai di produksi karena penerima email akan mendapat link ke host internal.
 
-Catatan:
+Contoh isian Gmail:
 
 | Field | Isi |
 | --- | --- |
@@ -208,7 +256,7 @@ Catatan:
 Catatan:
 
 - **Host kosong** → sistem memakai `mail()` bawaan PHP (umumnya tidak jalan tanpa
-  mail server lokal). Jadi isi Host lalu klik **Save Settings**, baru **Test Connection**.
+  mail server lokal). Jadi isi Host lalu klik **Simpan**, baru **Kirim email uji**.
 - **Gmail**: aktifkan 2-Step Verification lalu buat App Password di
   https://myaccount.google.com/apppasswords. Password akun biasa selalu ditolak.
 - Password disimpan hanya di server: endpoint `email_config` membalas `hasPassword`
@@ -216,7 +264,7 @@ Catatan:
 - **SMTPAuth hanya aktif bila Username DAN Password diisi.** Server SMTP internal yang
   tidak minta login (relay lokal) cukup diisi Host+Port; dulu syaratnya `OR` sehingga
   relay tanpa password tetap mencoba AUTH dan gagal.
-- Baris **email** di tab History kini menampilkan penerima beserta nama file lampirannya
+- Baris **email** di tab Riwayat kini menampilkan penerima beserta nama file lampirannya
   (`recipients · file_name`); email tanpa lampiran ditandai "Lampiran: tidak ada".
 - Guard: menyimpan konfigurasi = admin; pengiriman = admin/contributor berstatus approved.
 - Gagal kirim → toast berisi pesan SMTP dari PHPMailer (mis. login ditolak, timeout,
@@ -226,10 +274,11 @@ Catatan:
 
 ## Kinerja dan optimasi
 
-Optimasi efisiensi (Fase 2–3) tidak mengubah tampilan, alur, label, maupun nama
-endpoint/field API. Hasil yang terlihat hanya halaman terasa lebih ringan.
+Optimasi efisiensi tidak mengubah kontrak endpoint/field API. Angka pada subbagian
+**Hasil ukur UI sebelumnya** berasal dari UI Data Manager versi 14.6; UI shell yang
+sekarang memuat data per halaman dan tetap memakai optimasi server yang sama.
 
-### Hasil ukur (DB seed: 300 scene, 10.000 observation, 5.000 tag, 3.000 nav link)
+### Hasil ukur UI sebelumnya (v14.6, DB seed: 300 scene, 10.000 observation, 5.000 tag, 3.000 nav link)
 
 | Metrik | Sebelum | Sesudah |
 | --- | --- | --- |
@@ -242,27 +291,23 @@ endpoint/field API. Hasil yang terlihat hanya halaman terasa lebih ringan.
 | `observationController?meta=1` | 285,2 ms / 20,45 MB | 6,8 ms / 541 B |
 | GET paralel (session lock) | 593–649 ms | 416–458 ms |
 
-### Yang membuatnya lebih ringan
+### Yang masih berlaku di UI sekarang
 
-- **Satu daftar scene bersama** — `atlasLoadScenes()` (`utils.js`) menggabungkan request
-  `getScenes.php` yang berjalan bersamaan dan menyimpan hasil sukses selama 30 detik;
-  Viewer, Config, Observations, dan Reports tidak lagi mengunduh daftar yang sama berulang.
-- **Data Manager bertahap** — tabel di layar lebar (>150 baris) memakai virtual scroll
-  (hanya baris yang terlihat dirender); di layar sempit tetap memakai layout kartu yang
-  sudah ada. Pencarian diberi debounce, opsi filter di-cache, dan fokus input dipertahankan
-  saat baris di-unmount.
-- **Tab dimuat saat dibuka** — panorama viewer dan daftar scene Config tidak lagi dimuat
-  saat halaman pertama tampil; panorama baru diambil setelah tab Viewer diklik.
-- **Cache Reports** — data observation/tag/snippet/template/group di-cache 30 detik dan
-  daftar dokumen 15 detik, lalu diinvalidasi setiap kali data diubah.
-- **PI lebih hemat** — polling dihentikan saat tab browser tidak aktif (`document.hidden`).
+- **Halaman dimuat saat rute dibuka** — `js/atlas/router.js` hanya merender halaman yang
+  aktif, sehingga data Viewer, Tag, Tautan, Temuan, dan Laporan tidak diminta bersamaan
+  saat aplikasi pertama tampil.
 - **Cache panorama client-side** — panorama disimpan sebagai Blob di memori dan
   IndexedDB setelah dibuka sekali, sehingga perpindahan scene berikutnya (bahkan setelah
   reload) tidak mengunduh ulang; unduhan pertama menampilkan progress bar, scene ter-cache
   cukup spinner saat decode. Memori dibatasi 6 entri / 128 MB dan scene aktif dilindungi.
+- **PI berhenti bersama Viewer** — polling dan callback PI diikat ke lifecycle halaman;
+  timer dihentikan saat Viewer dibongkar, dan hasil yang datang terlambat diabaikan.
 - **Database** — WAL + `busy_timeout=5000`, DDL dijaga `PRAGMA user_version` (sekali per
   database, bukan tiap request), plus indeks untuk due date, lampiran terbaru, dan run
   prosedur. GET melepas session lock lewat `session_write_close()` sebelum query.
+- **Daftar besar** — `observationController`, `tagController?all=1`, dan
+  `navLinkController?all=1` mengirim baris secara streaming (`httpRespondRows()`) supaya
+  puncak memori tidak sebesar seluruh payload.
 - **Jaringan** — respons JSON/HTML dikompres (zlib/mod_deflate) dan aset `css/js/lib`
   memakai `Cache-Control` 30 hari dengan query `?v=filemtime` (perubahan file langsung
   terpakai), sedangkan endpoint PHP tetap `no-store`.
@@ -297,7 +342,7 @@ kapasitas, dan checklist 24/7 ada di
 Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 
 - **CSRF**: token per sesi, wajib untuk semua request selain GET/HEAD/OPTIONS.
-  `js/frontend/utils.js` membungkus `fetch` sehingga header `X-CSRF-Token` terkirim
+  `js/atlas/bridge.js` membungkus `fetch` sehingga header `X-CSRF-Token` terkirim
   otomatis; form native (login/register) memakai field `csrf` tersembunyi, dan logout
   menuntut `?csrf=` sehingga tidak bisa dipicu situs lain.
 - **Status HTTP konsisten**: `httpResponse.php` menjadi helper JSON terpusat; error
@@ -336,19 +381,20 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 - **Tautan unduh laporan**: hanya file di dalam `data/reports/` dengan ekstensi PDF yang
   bisa dilayani, dan hanya lewat token acak 32 karakter dari tabel `rp_share` yang
   kedaluwarsa dalam 30 hari — tidak ada enumerasi nama file.
-- **Tanpa JavaScript inline** pada paginasi daftar akun (celah XSS), dan iframe pratinjau
-  Reports memakai `sandbox`.
+- **Tanpa JavaScript inline** pada daftar akun (celah XSS), dan iframe pratinjau
+  Laporan memakai `sandbox`.
 - **Pesan error** tidak membocorkan detail internal; penyebab asli dicatat ke `error_log`.
 
 ### Matriks hak akses
 
 | Aksi | visitor | contributor | admin |
 | --- | --- | --- | --- |
-| Melihat scene, tag, observation, dashboard | ✔ (approved) | ✔ | ✔ |
-| Menyimpan scene / tag / observation / nav link | ✘ | ✔ | ✔ |
-| Reports: membuat dan mengirim email | ✘ | ✔ | ✔ |
-| Hasil simulasi Procedures | ✔ milik sendiri | ✔ | ✔ |
-| Halaman Users (daftar, tambah, reset, hapus) | ✘ | ✘ | ✔ |
+| Melihat scene, tag, temuan, ringkasan | ✔ (approved) | ✔ | ✔ |
+| Menyimpan scene / tag / temuan / tautan scene | ✘ | ✔ | ✔ |
+| Laporan: membuat dan mengirim email | ✘ | ✔ | ✔ |
+| Hasil simulasi Prosedur | ✔ milik sendiri | ✔ | ✔ |
+| Halaman Pengguna (daftar, tambah, reset, hapus) | ✘ | ✘ | ✔ |
+| Halaman Pengaturan (PI, SMTP) | ✘ | ✘ | ✔ |
 
 ---
 
@@ -359,8 +405,9 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   untuk aksi destruktif, dan `atlasPrompt` untuk input nilai.
 - Aturan simpan seragam: tidak ada perubahan → "Tidak ada perubahan untuk disimpan";
   berhasil → "{Entitas} berhasil diperbarui / ditambahkan / dihapus" dari backend.
-- Seluruh aturan tampilan perangkat ada di `css/responsive.css` yang dimuat paling akhir;
-  tabel berubah menjadi kartu pada layar sempit lewat atribut `data-label`.
+- Tata letak shell ada di `css/atlas-shell.css` yang dimuat paling akhir: sidebar menjadi
+  rel ikon pada tablet (≤860 px) dan drawer pada ponsel (≤640 px), sedangkan halaman
+  memakai kartu dengan area scroll sendiri.
 - Skema warna = biru (tema terang dan gelap). Sumber kebenaran HANYA design token di blok
   `:root` / `html[data-theme="dark"]` pada `css/style.css` — jangan menambah hex warna baru
   di file CSS/JS lain; warna status (`--amber`/`--danger`/`--success`/`--info`) dan penanda
@@ -661,3 +708,15 @@ version 14.8.0
 - **aset frontend selalu segar**: seluruh CSS/JS dimuat lewat `pv_asset()` dengan `?v=filemtime`, sehingga perubahan UI langsung terpakai meski browser menyimpan aset statis hingga 30 hari
 - **Reports**: kotak tab (Snippets/Templates/Groups/Documents/History) kini selebar tombolnya, tidak lagi melar memenuhi toolbar; blok aksi di kanan (termasuk tombol Upload di tab Documents) selalu rata kanan seperti "+ Add Snippet"/"+ Add Group"
 - verifikasi: `bash tests/run.sh` lulus **22/22 unit JS + 322/322 API** (tes `set_idle_minutes` diganti regresi sesi tetap valid tanpa aktivitas); `php -l` dan `node --check` bersih. Uji Chrome headless dengan throttling 8 Mbps pada panorama 6 MB/3 MB membuktikan progress bar berjalan (hingga 97%), scene yang sudah di cache dibuka kembali **tanpa request panorama** dan overlay hilang ~160 ms, serta screenshot mengonfirmasi tampilan kedua fase. Uji UI Reports mengonfirmasi lebar kotak tab 486 px untuk konten 485 px dan tombol Upload sejajar dengan + Add Snippet (tepi kanan sama)
+
+version 15.0.0
+- **UI baru berbasis shell satu halaman**: seluruh halaman kini didaftarkan lewat `AtlasShell.register()` di `js/atlas/` dan dipilih dengan hash route (`#ringkasan`, `#viewer`, `#temuan`, `#tag`, `#tautan`, `#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#pengaturan`). Sidebar berkelompok (Ringkasan/Viewer, Data lapangan, Pelaporan, Admin) menyusut menjadi rel ikon pada tablet (≤860 px) dan drawer pada ponsel (≤640 px); tata letak shell ada di `css/atlas-shell.css` yang dimuat paling akhir, dan tiap halaman memakai kartu dengan area scroll sendiri. Partial halaman lama dan JS `js/frontend/*` yang digantikan dihapus
+- **Simulasi Prosedur berjalan di server**: run dibuat dan dinilai backend dengan id `run_<hex>`, snapshot skenario per run, skor kanonik, dan log aksi idempoten per `requestId` sehingga simpan yang gagal bisa diulang tanpa menggandakan hasil. Riwayat run memakai snapshot saat run dibuat (bukan skenario terbaru), enrollment dan kepemilikan memakai `user_id` yang tidak berubah, dan run lama tanpa identitas/snapshot tetap dibaca sebagai data historis
+- **Migrasi aditif Procedures**: kolom `user_id`, `scenario_snapshot`, `run_state`, `action_log` + indeks `idx_proc_runs_user_id` ditambahkan lewat `procedureSchema.php`. Database yang sudah ada dimigrasikan dengan `php tools/migrate_procedures.php --db=path/database.db --backup=path/backup-baru.db` (membuat backup `VACUUM INTO` lebih dulu); tidak ada pemetaan dari username lama
+- **Laporan satu dokumen**: pratinjau, cetak, PDF Library, dan lampiran email dibangun dari satu sumber (`atlasBuildReportBody()` dibungkus `atlasBuildReportHtml()`/`atlasBuildReportEmail()`) lalu dipaginasi ke halaman A4 tetap (`atlasPaginateReport()`, 794×1122,94 px) dengan header/footer berulang dan tabel yang tidak terbelah di tengah baris. Cetak menunggu pratinjau terbaru; PDF dibuat per halaman dengan html2canvas + jsPDF; log email ditulis server; lampiran divalidasi sebelum SMTP
+- **Sesi dan hak akses**: logout/heartbeat sesi lama tidak lagi mencabut token sesi baru (guard login ganda tetap berlaku), dan status/role tetap disegarkan dari database setiap request
+- **File tidak lagi terhapus saat masih dipakai**: panorama, lampiran observation, dan datasheet tag hanya dihapus bila tidak direferensikan entitas lain; datasheet ikut dihitung dalam kuota penyimpanan dan pembersihan orphan (`uploadMaintenance.php` + `tools/audit_uploads.php`)
+- **Viewer dan editor tahan perpindahan cepat**: request scene lama, callback PI, pemilihan titik, serta editor tag/temuan terikat pada lifecycle scene/halaman (`sheet.isConnected` + token render); respons basi tidak menimpa scene aktif, listener horizon tidak menumpuk, dan draf/foto pengganti bertahan saat pindah halaman
+- **Cakupan grup laporan tidak melebar diam-diam**: grup yang scene terakhirnya dihapus tidak berubah menjadi "semua scene" tanpa konfirmasi; base URL publik yang tidak ditampilkan form tetap dipertahankan, dan pengosongan hanya terjadi bila diminta eksplisit
+- **Audit UI 12 November 2026**: 34 temuan (11 P1, 18 P2, 5 P3) diperbaiki dan diuji; rincian per temuan, bukti uji, batasan, dan migrasi ada di `docs/BUG_AUDIT_UI_2026-11-12.md`
+- verifikasi: `bash tests/run.sh` lulus **18/18 unit JS + 367/367 pemeriksaan API**; tujuh berkas e2e browser lulus **51/51** (auth 8, backend 16, procedures 2, reports 6, scene 4, smoke 2, ui 13); `php -l` dan `node --check` bersih. Seluruh pengujian memakai salinan aplikasi + database + uploads terisolasi; aplikasi live port 8000, database, dan unggahan asli tidak disentuh, tanpa email nyata maupun koneksi PI produksi

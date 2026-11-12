@@ -78,7 +78,7 @@ function rpList(PDO $pdo, $table) {
 }
 
 function rpEntityLabel($table) {
-    return ['rp_snippets' => 'Snippet', 'rp_templates' => 'Template', 'rp_groups' => 'Grup laporan'][$table] ?? 'Data laporan';
+    return ['rp_snippets' => 'Bagian laporan', 'rp_templates' => 'Template', 'rp_groups' => 'Grup laporan'][$table] ?? 'Data laporan';
 }
 
 function rpUpsert(PDO $pdo, $table) {
@@ -87,15 +87,55 @@ function rpUpsert(PDO $pdo, $table) {
         rpRespond(['status' => 'error', 'message' => 'Payload tanpa id.'], 400);
     }
     $id = (string) $payload['id'];
-    $check = $pdo->prepare("SELECT COUNT(*) FROM $table WHERE id = ?");
+    $check = $pdo->prepare("SELECT data FROM $table WHERE id = ?");
     $check->execute([$id]);
+    $existing = $check->fetchColumn();
+    if ($table === 'rp_groups') {
+        $old = $existing !== false ? json_decode($existing, true) : null;
+        $oldAll = is_array($old) && (($old['scope'] ?? null) === 'all'
+            || (!isset($old['scope']) && isset($old['sceneIds']) && $old['sceneIds'] === []));
+        if (!isset($payload['sceneIds']) || !is_array($payload['sceneIds'])) {
+            rpRespond(['status' => 'error', 'message' => 'Cakupan scene wajib dinyatakan.'], 422);
+        }
+        foreach ($payload['sceneIds'] as $sceneId) {
+            if (!is_scalar($sceneId) || !preg_match('/\A[1-9][0-9]*\z/', (string) $sceneId)) {
+                rpRespond(['status' => 'error', 'message' => 'Id scene tidak valid.'], 422);
+            }
+        }
+        $payload['sceneIds'] = array_values(array_unique(array_map('strval', $payload['sceneIds'])));
+        // Legacy all-scene groups remain all; an empty selection must never broaden a restricted group.
+        $scope = $payload['scope'] ?? ($oldAll && !$payload['sceneIds'] ? 'all' : 'selected');
+        if (!in_array($scope, ['all', 'selected'], true) || ($scope === 'selected' && !$payload['sceneIds'])
+            || ($scope === 'all' && $payload['sceneIds'])) {
+            rpRespond(['status' => 'error', 'message' => 'Pilih scene atau nyatakan cakupan semua scene secara eksplisit.'], 422);
+        }
+        if ($scope === 'all' && !$oldAll && ($payload['confirmScopeAll'] ?? false) !== true) {
+            rpRespond(['status' => 'error', 'message' => 'Konfirmasi diperlukan untuk memperluas cakupan ke semua scene.'], 422);
+        }
+        $payload['scope'] = $scope;
+        unset($payload['confirmScopeAll']);
+    }
     $label = rpEntityLabel($table);
-    $message = $check->fetchColumn() ? "$label berhasil diperbarui." : "$label berhasil ditambahkan.";
+    $message = $existing !== false ? "$label berhasil diperbarui." : "$label berhasil ditambahkan.";
 
     $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP");
     $stmt->execute([$id, json_encode($payload)]);
     rpRespond(['status' => 'success', 'message' => $message, 'data' => ['id' => $id]]);
+}
+
+// Bagian yang dihapus juga dikeluarkan dari daftar snippetIds semua template.
+function rpStripSnippetFromTemplates(PDO $pdo, string $snippetId): void {
+    $stmt = $pdo->query('SELECT id, data FROM rp_templates');
+    $upd = $pdo->prepare('UPDATE rp_templates SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $data = json_decode((string) $row['data'], true);
+        if (!is_array($data) || !isset($data['snippetIds']) || !is_array($data['snippetIds'])) continue;
+        $kept = array_values(array_filter($data['snippetIds'], fn ($id) => (string) $id !== $snippetId));
+        if (count($kept) === count($data['snippetIds'])) continue;
+        $data['snippetIds'] = $kept;
+        $upd->execute([json_encode($data), $row['id']]);
+    }
 }
 
 function rpDelete(PDO $pdo, $table) {
@@ -104,9 +144,22 @@ function rpDelete(PDO $pdo, $table) {
     if ($id === '') {
         rpRespond(['status' => 'error', 'message' => 'Id tidak valid.'], 400);
     }
-    $stmt = $pdo->prepare("DELETE FROM $table WHERE id = ?");
-    $stmt->execute([$id]);
-    if ($stmt->rowCount() === 0) {
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("DELETE FROM $table WHERE id = ?");
+        $stmt->execute([$id]);
+        $missing = $stmt->rowCount() === 0;
+        if ($missing) {
+            $pdo->rollBack();
+        } else {
+            if ($table === 'rp_snippets') rpStripSnippetFromTemplates($pdo, $id);
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    if ($missing) {
         rpRespond(['status' => 'error', 'message' => rpEntityLabel($table) . ' tidak ditemukan (mungkin sudah dihapus).'], 404);
     }
     rpRespond(['status' => 'success', 'message' => rpEntityLabel($table) . ' berhasil dihapus.', 'data' => ['id' => $id]]);
@@ -159,20 +212,36 @@ function rpSafeDocPath($name, $folder) {
     return $real;
 }
 
-function rpDocs() {
+function rpDocs(PDO $pdo) {
     $base = realpath(rpReportsDir());
     if ($base === false) return [];
+    $metadata = $pdo->query("SELECT key, value FROM settings WHERE key GLOB 'rp_doc_meta:*'")->fetchAll(PDO::FETCH_KEY_PAIR);
     $out = [];
     $skip = ['.', '..'];
+    // path dipakai kartu Pustaka untuk mengunduh lewat endpoint ber-sesi.
+    // Nama simpanan berawalan <epoch_ms>_ (lihat rpStoreUpload); buang saat ditampilkan.
+    $entryOut = function ($name, $folder, $full) use ($metadata) {
+        $meta = json_decode($metadata['rp_doc_meta:' . $folder . '/' . $name] ?? 'null', true);
+        return [
+            'created_by'   => $meta['created_by'] ?? null,
+            'created_at'   => $meta['created_at'] ?? null,
+            'name'         => $name,
+            'display_name' => preg_replace('/^\d{10,}_/', '', $name),
+            'folder'       => $folder,
+            'size'         => filesize($full),
+            'mtime'        => filemtime($full),
+            'path'         => 'reportController.php?action=download&name=' . rawurlencode($name) . '&folder=' . rawurlencode($folder),
+        ];
+    };
     foreach (array_diff(scandir($base), $skip) as $entry) {
         $p1 = $base . DIRECTORY_SEPARATOR . $entry;
         if (is_file($p1)) {
-            $out[] = ['name' => $entry, 'folder' => '', 'size' => filesize($p1), 'mtime' => filemtime($p1)];
+            $out[] = $entryOut($entry, '', $p1);
         } elseif (is_dir($p1)) {
             foreach (array_diff(scandir($p1), $skip) as $f) {
                 $p2 = $p1 . DIRECTORY_SEPARATOR . $f;
                 if (is_file($p2)) {
-                    $out[] = ['name' => $f, 'folder' => $entry, 'size' => filesize($p2), 'mtime' => filemtime($p2)];
+                    $out[] = $entryOut($f, $entry, $p2);
                 }
             }
         }
@@ -303,11 +372,18 @@ function rpSendEmail(PDO $pdo) {
     // Lampiran hanya diterima bila benar-benar PDF di dalam data/reports (nama file dari klien, jadi divalidasi ulang)
     $attach = null;
     $req = $body['attachment'] ?? null;
-    if (is_array($req) && !empty($req['name'])) {
-        $real = rpSafeDocPath((string) $req['name'], (string) ($req['folder'] ?? ''));
-        if ($real && strtolower(pathinfo($real, PATHINFO_EXTENSION)) === 'pdf' && filesize($real) <= RP_DOC_MAX_BYTES) {
-            $attach = ['path' => $real, 'name' => rpSanitizedName((string) ($req['display_name'] ?? basename($real)))];
+    if ($req !== null) {
+        if (!is_array($req) || !is_string($req['name'] ?? null) || $req['name'] === ''
+            || (isset($req['folder']) && !is_string($req['folder']))
+            || (isset($req['display_name']) && !is_string($req['display_name']))) {
+            rpRespond(['status' => 'error', 'message' => 'Lampiran tidak valid. Email tidak dikirim.'], 422);
         }
+        $real = rpSafeDocPath($req['name'], $req['folder'] ?? '');
+        if (!$real || strtolower(pathinfo($real, PATHINFO_EXTENSION)) !== 'pdf'
+            || filesize($real) > RP_DOC_MAX_BYTES || !rpDocLooksValid($real, 'pdf')) {
+            rpRespond(['status' => 'error', 'message' => 'Lampiran PDF tidak ditemukan atau tidak valid. Email tidak dikirim.'], 422);
+        }
+        $attach = ['path' => $real, 'name' => rpSanitizedName($req['display_name'] ?? basename($real))];
     }
 
     $sent = false;
@@ -368,7 +444,7 @@ function rpSendEmail(PDO $pdo) {
         }
     }
 
-    rpInsertLog($pdo, 'email', $subject, $to, $attach ? $attach['name'] : '');
+    rpInsertLog($pdo, $sent ? 'email' : 'email_failed', $subject, $to, $attach ? $attach['name'] : '');
     if (!$sent) {
         // Gmail menolak password akun — harus App Password (lihat README bagian Email)
         $hint = stripos($smtpError, 'Username and Password not accepted') !== false
@@ -391,8 +467,10 @@ function rpSaveEmailConfig(PDO $pdo) {
     if ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
         rpRespond(['status' => 'error', 'message' => 'Alamat "From" tidak valid.'], 422);
     }
-    $publicBase = rtrim(trim((string) ($cfg['public_base'] ?? '')), '/');
-    if ($publicBase !== '' && !filter_var($publicBase, FILTER_VALIDATE_URL)) {
+    $publicBase = array_key_exists('public_base', $cfg)
+        ? rtrim(trim((string) $cfg['public_base']), '/') : rpSetting($pdo, 'rp_public_base');
+    if ($publicBase !== '' && (!filter_var($publicBase, FILTER_VALIDATE_URL)
+        || !in_array(strtolower((string) parse_url($publicBase, PHP_URL_SCHEME)), ['http', 'https'], true))) {
         rpRespond(['status' => 'error', 'message' => 'Public base URL tidak valid (harus URL lengkap).'], 422);
     }
 
@@ -439,7 +517,7 @@ function rpValidatedUpload(): array {
 }
 
 // Simpan ke data/reports[/folder] dengan prefix waktu → nama file tersimpan
-function rpStoreUpload(array $info, string $folder): string {
+function rpStoreUpload(PDO $pdo, array $info, string $folder): string {
     $stored = (string) (int) (microtime(true) * 1000) . '_' . $info['name'];
     $dir = rpReportsDir();
     if ($folder !== '') {
@@ -448,6 +526,14 @@ function rpStoreUpload(array $info, string $folder): string {
     }
     if (!move_uploaded_file($info['file']['tmp_name'], $dir . DIRECTORY_SEPARATOR . $stored)) {
         rpRespond(['status' => 'error', 'message' => 'Gagal menyimpan file.'], 500);
+    }
+    try {
+        rpSetSetting($pdo, 'rp_doc_meta:' . $folder . '/' . $stored, json_encode([
+            'created_by' => $_SESSION['user'], 'created_at' => gmdate('c'),
+        ]));
+    } catch (PDOException $e) {
+        @unlink($dir . DIRECTORY_SEPARATOR . $stored);
+        throw $e;
     }
     return $stored;
 }
@@ -461,7 +547,7 @@ function rpUploadDoc(PDO $pdo) {
     }
     $info = rpValidatedUpload();
     $folder = rpSanitizedFolder($_POST['folder'] ?? '');
-    $stored = rpStoreUpload($info, $folder);
+    $stored = rpStoreUpload($pdo, $info, $folder);
     rpRespond(['status' => 'success', 'message' => 'Dokumen "' . $info['name'] . '" berhasil diunggah.', 'data' => ['name' => $stored, 'folder' => $folder]]);
 }
 
@@ -475,7 +561,7 @@ function rpSaveReportPDF(PDO $pdo) {
         rpRespond(['status' => 'error', 'message' => 'Lampiran email harus berkas PDF.'], 400);
     }
     $folder = rpSanitizedFolder($_POST['folder'] ?? '');
-    $stored = rpStoreUpload($info, $folder);
+    $stored = rpStoreUpload($pdo, $info, $folder);
     $displayName = rpSanitizedName($_POST['display_name'] ?? $info['name']);
     $token = rpShareCreate($pdo, $stored, $folder);
     rpRespond(['status' => 'success', 'message' => 'PDF laporan siap dilampirkan.', 'data' => [
@@ -529,7 +615,7 @@ try {
                 }
                 rpRespond(['status' => 'success', 'data' => $rows]);
             case 'docs':
-                rpRespond(['status' => 'success', 'data' => rpDocs()]);
+                rpRespond(['status' => 'success', 'data' => rpDocs($pdo)]);
             case 'email_config':
                 if (!rpIsAdmin()) {
                     rpRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat melihat konfigurasi email.'], 403);
@@ -596,7 +682,10 @@ try {
                     rpRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat menulis log laporan.'], 403);
                 }
                 $entry = $body['entry'] ?? [];
-                rpInsertLog($pdo, $entry['action'] ?? '', $entry['reportTitle'] ?? '', $entry['recipients'] ?? '', $entry['fileName'] ?? '');
+                if (!is_array($entry) || !in_array($entry['action'] ?? '', ['save', 'print'], true)) {
+                    rpRespond(['status' => 'error', 'message' => 'Aksi log tidak valid. Status email dicatat oleh server.'], 422);
+                }
+                rpInsertLog($pdo, $entry['action'], $entry['reportTitle'] ?? '', $entry['recipients'] ?? '', $entry['fileName'] ?? '');
                 rpRespond(['status' => 'success', 'message' => 'Log laporan tersimpan.']);
             case 'delete_doc':
                 if (!rpIsAdmin()) {
@@ -610,6 +699,8 @@ try {
                 // (dan diabaikan) bila masih ada file lain atau bila ini folder dasar.
                 $base = realpath(rpReportsDir());
                 $dir  = dirname($real);
+                $folder = $dir === $base ? '' : basename($dir);
+                $pdo->prepare('DELETE FROM settings WHERE key = ?')->execute(['rp_doc_meta:' . $folder . '/' . basename($real)]);
                 if ($base !== false && $dir !== $base) {
                     @rmdir($dir);
                 }

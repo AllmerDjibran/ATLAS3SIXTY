@@ -19,25 +19,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonError('Metode request tidak didukung.', 405);
 }
 
-// Hapus file hanya bila path relatifnya benar-benar berada di folder yang diizinkan.
-function deleteSceneFile(string $relativePath, string $allowedDir): bool
-{
-    if ($relativePath === '') return false;
-
-    $base = realpath(__DIR__ . '/' . $allowedDir);
-    $real = realpath(__DIR__ . '/' . $relativePath);
-    if ($base === false || $real === false || !is_file($real)
-        || strpos($real, $base . DIRECTORY_SEPARATOR) !== 0) {
-        return false;
-    }
-
-    if (!@unlink($real)) {
-        error_log('[deleteScene] Gagal menghapus file: ' . $real);
-        return false;
-    }
-    return true;
-}
-
 try {
     require_once __DIR__ . '/databaseConnection.php';
     $pdo = getDBConnection();
@@ -75,6 +56,12 @@ try {
             $attachmentPaths = $stmtAtt->fetchAll(PDO::FETCH_COLUMN);
         }
 
+        // URL eksternal tidak ikut dihapus dari penyimpanan lokal.
+        $stmtDs = $pdo->prepare("SELECT datasheet_url FROM tags
+                                 WHERE scene_id = ? AND datasheet_url IS NOT NULL AND datasheet_url <> ''");
+        $stmtDs->execute([$id]);
+        $datasheetPaths = $stmtDs->fetchAll(PDO::FETCH_COLUMN);
+
         // Hapus semua dependen lebih dulu, baru scene-nya. Urutan ini wajib karena
         // foreign key nav_links/tags/observations memakai NO ACTION.
         $pdo->beginTransaction();
@@ -91,13 +78,9 @@ try {
 
         // File baru dihapus setelah database benar-benar tersimpan, sehingga
         // kegagalan DELETE tidak lagi meninggalkan scene tanpa panorama.
-        if (deleteSceneFile((string) ($scene['panorama'] ?? ''), 'uploads/panos')) {
-            uploadLogEvent($pdo, 'delete', (string) $scene['panorama']);
-        }
-        foreach ($attachmentPaths as $path) {
-            if (deleteSceneFile((string) $path, 'uploads/observations')) {
-                uploadLogEvent($pdo, 'delete', (string) $path);
-            }
+        $paths = array_merge([(string) ($scene['panorama'] ?? '')], $attachmentPaths, $datasheetPaths);
+        foreach (array_unique($paths) as $path) {
+            uploadDeleteUnreferenced($pdo, (string) $path);
         }
 
         echo json_encode([

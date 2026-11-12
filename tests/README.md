@@ -15,10 +15,18 @@ bash tests/run.sh
 Tes terpisah:
 
 ```bash
-node tests/js/utils.test.js      # unit test fungsi di js/frontend/utils.js
+node tests/js/utils.test.js      # unit test fungsi di js/atlas/utils.js + bridge.js
 bash tests/api.sh                # integrasi HTTP seluruh controller
 ATLAS_TEST_PORT=8123 bash tests/api.sh   # ganti port (default 8099)
+node --test tests/e2e/smoke.test.mjs     # uji browser e2e (butuh Chrome/Edge)
+node --test tests/e2e/auth.test.mjs      # layar Masuk, akun ditinjau, menu per peran
 ```
+
+Uji e2e memakai `tests/e2e/lib/server.mjs`: aplikasi disalin ke folder
+sementara dengan database contoh dari `tests/fixtures/demo-data.json` (hasil
+`node tests/fixtures/export-demo.mjs`), lalu login dilakukan lewat form Masuk
+sungguhan. Port dipilih otomatis dan folder sementara dihapus setelah tes.
+Screenshot rute: `node tests/e2e/lib/shot.mjs <folder> <as|-> <rute,...> [tema]`.
 
 ## Isolasi data
 

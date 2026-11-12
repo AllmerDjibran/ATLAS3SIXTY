@@ -1,0 +1,182 @@
+// Uji Fase 3: layar Masuk/Minta akses, halaman tunggu akun ditinjau, dan menu
+// serta skrip yang dimuat per peran. Semua berjalan di salinan aplikasi.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, fresh } from './lib/app.mjs';
+
+let server, page;
+
+before(async () => {
+  ({ server, page } = await setup());
+});
+
+after(async () => {
+  await page?.close();
+  await server?.stop();
+});
+
+// Chrome kerap meminta /favicon.ico walau tidak ditautkan; itu bukan error aplikasi.
+const appErrors = () => page.consoleErrors().filter((e) => !/favicon\.ico/.test(e));
+
+const routes = () => page.eval(() => [...document.querySelectorAll('.shell-nav a[data-route]')].map((a) => a.dataset.route));
+const scripts = () => page.eval(() => [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src').split('/').pop().split('?')[0]));
+
+test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
+  await fresh(page, server, { as: null, route: null });
+
+  await page.waitFor(() => {
+    const img = document.querySelector('.auth-photo img');
+    return !!(img && img.complete && img.naturalWidth > 0);
+  });
+
+  const state = await page.eval(() => ({
+    auth: !!document.querySelector('#authRoot .auth'),
+    photo: document.querySelector('.auth-photo img').getAttribute('src'),
+    caption: document.querySelector('.auth-photo .credit2')?.textContent.trim() || '',
+    tabs: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.textContent.trim()),
+    selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+    demo: !!document.querySelector('.demo-accounts, .demo-acc'),
+    horizon: !!document.querySelector('#authHz, .auth-hz, .hz'),
+    login: !!document.getElementById('loginForm'),
+    shell: !!document.getElementById('appShell') || !!document.getElementById('appSheet'),
+  }));
+
+  assert.equal(state.auth, true);
+  assert.match(state.photo, /assets\/photos\/refinery-tanks-2\.jpg/);
+  assert.match(state.caption, /CC BY-SA 4\.0/);
+  assert.deepEqual(state.tabs, ['Masuk', 'Minta akses']);
+  assert.deepEqual(state.selected, ['true', 'false']);
+  assert.equal(state.demo, false, 'tombol akun contoh prototipe harus hilang');
+  assert.equal(state.horizon, false, 'kompas tidak boleh tampil pada layar masuk');
+  assert.ok(!(await scripts()).includes('horizon.js'));
+  assert.equal(state.login, true);
+  assert.equal(state.shell, false);
+  assert.deepEqual(appErrors(), []);
+});
+
+test('tab Minta akses membuka formulir pendaftaran', async () => {
+  await fresh(page, server, { as: null, route: null });
+  await page.goto(server.baseUrl + '/index.php?mode=register');
+
+  const state = await page.eval(() => ({
+    login: !!document.getElementById('loginForm'),
+    reg: !!document.getElementById('registerForm'),
+    hint: document.getElementById('regPassHint')?.textContent.trim() || '',
+    selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+    submit: document.querySelector('#registerForm button[type="submit"]')?.textContent.trim() || '',
+  }));
+
+  assert.equal(state.login, false);
+  assert.equal(state.reg, true);
+  assert.match(state.hint, /Minimal 8 karakter/);
+  assert.deepEqual(state.selected, ['false', 'true']);
+  assert.match(state.submit, /^Kirim permintaan/);
+  assert.equal(await page.eval(() => !!document.querySelector('#authHz, .auth-hz, .hz')), false);
+  assert.ok(!(await scripts()).includes('horizon.js'));
+  assert.deepEqual(appErrors(), []);
+});
+
+test('pendaftaran dengan sandi lemah menampilkan pesan dan tetap di tab Minta akses', async () => {
+  await fresh(page, server, { as: null, route: null });
+  await page.goto(server.baseUrl + '/index.php?mode=register');
+
+  await page.type('#regUser', 'uji.fase3');
+  await page.type('#regPass', 'pendek');
+  await page.type('#regPass2', 'pendek');
+  await page.eval(() => document.getElementById('registerForm').requestSubmit());
+
+  const state = await page.waitFor(() => {
+    const message = document.querySelector('#registerForm .notice .alert.error');
+    if (!message) return null;
+    return {
+      text: message.textContent.trim(),
+      login: !!document.getElementById('loginForm'),
+      selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+    };
+  }, { timeout: 15000 });
+
+  assert.match(state.text, /minimal 8 karakter/i);
+  assert.equal(state.login, false, 'pesan pendaftaran harus membuka tab Minta akses');
+  assert.deepEqual(state.selected, ['false', 'true']);
+  assert.deepEqual(appErrors(), []);
+});
+
+test('akun pending melihat halaman tunggu tanpa bingkai aplikasi', async () => {
+  const { approved } = await fresh(page, server, { as: 'pending', route: null });
+  assert.equal(approved, false);
+
+  const state = await page.eval(() => ({
+    heading: document.querySelector('.wait-card h1')?.textContent.trim() || '',
+    status: document.querySelector('.wait-card .status')?.textContent.trim() || '',
+    logout: document.querySelector('.wait-card a[href*="auth.php?logout=true"]')?.getAttribute('href') || '',
+    shell: !!document.getElementById('appShell'),
+    sheet: !!document.getElementById('appSheet'),
+    session: window.ATLAS_SESSION,
+  }));
+
+  assert.equal(state.heading, 'Permintaan akses sedang ditinjau');
+  assert.equal(state.status, 'Menunggu persetujuan');
+  assert.match(state.logout, /csrf=/);
+  assert.equal(state.shell, false);
+  assert.equal(state.sheet, false);
+  assert.equal(state.session.status, 'pending');
+  assert.deepEqual(appErrors(), []);
+});
+
+test('akun ditolak melihat status ditolak', async () => {
+  const { approved } = await fresh(page, server, { as: 'rejected', route: null });
+  assert.equal(approved, false);
+
+  const state = await page.eval(() => ({
+    heading: document.querySelector('.wait-card h1')?.textContent.trim() || '',
+    status: document.querySelector('.wait-card .status')?.textContent.trim() || '',
+  }));
+
+  assert.equal(state.heading, 'Permintaan akses ditolak');
+  assert.equal(state.status, 'Ditolak');
+  assert.deepEqual(appErrors(), []);
+});
+
+test('menu dan skrip admin mencakup halaman admin', async () => {
+  await fresh(page, server, { as: 'admin' });
+
+  assert.deepEqual(await routes(), [
+    'ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur', 'pengguna', 'pengaturan',
+  ]);
+  const loaded = await scripts();
+  for (const name of ['users-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js']) {
+    assert.ok(loaded.includes(name), `${name} harus dimuat untuk admin`);
+  }
+  assert.deepEqual(appErrors(), []);
+});
+
+test('kontributor mendapat penyuntingan lapangan tetapi bukan halaman admin', async () => {
+  await fresh(page, server, { as: 'contributor' });
+
+  assert.deepEqual(await routes(), ['ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur']);
+  const loaded = await scripts();
+  for (const name of ['tags-page.js', 'links-page.js', 'scene-page.js']) {
+    assert.ok(loaded.includes(name), `${name} harus dimuat untuk kontributor`);
+  }
+  assert.ok(!loaded.includes('users-page.js'), 'users-page.js tidak boleh dimuat untuk kontributor');
+  assert.ok(!loaded.includes('settings-page.js'), 'settings-page.js tidak boleh dimuat untuk kontributor');
+  assert.deepEqual(appErrors(), []);
+});
+
+test('pengunjung tanpa menu penyuntingan dan rute admin dialihkan', async () => {
+  await fresh(page, server, { as: 'visitor' });
+
+  assert.deepEqual(await routes(), ['ringkasan', 'viewer', 'temuan', 'laporan', 'prosedur']);
+  const loaded = await scripts();
+  for (const name of ['tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'users-page.js', 'settings-page.js']) {
+    assert.ok(!loaded.includes(name), `${name} tidak boleh dimuat untuk pengunjung`);
+  }
+
+  await page.eval(() => { location.hash = '#pengguna'; });
+  const route = await page.waitFor(() => {
+    const sheet = document.getElementById('appSheet');
+    return sheet && sheet.dataset.route === 'ringkasan' ? sheet.dataset.route : null;
+  }, { timeout: 15000 });
+  assert.equal(route, 'ringkasan', 'rute yang tidak diizinkan kembali ke Ringkasan');
+  assert.deepEqual(appErrors(), []);
+});

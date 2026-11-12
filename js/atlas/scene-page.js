@@ -1,0 +1,607 @@
+// ==========================================
+// LAYAR SCENE (setara partials/configPage.php + scene-management.js + image-preview.js aplikasi).
+// Scene baru dari foto 360° milik pengguna: rasio 2:1 diperiksa, foto yang lebih lebar dari batas tekstur
+// kartu grafis diperkecil, EXIF (GPS, tanggal) hanya dipakai lewat tombol "Pakai data file".
+// ==========================================
+
+// Batas lebar tekstur WebGL laptop ini (dibatasi 16384). window.__atlasMaxTexture untuk uji.
+function atlasMaxTexture() {
+  if (window.__atlasMaxTexture) return window.__atlasMaxTexture;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    return Math.min(gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096, 16384);
+  } catch (e) { return 4096; }
+}
+
+// Memeriksa dan menyiapkan file panorama. Melempar Error dengan pesan untuk pengguna.
+async function atlasPreparePanorama(file) {
+  const ext = String(file.name || '').toLowerCase().split('.').pop();
+  if (!['jpg', 'jpeg', 'png'].includes(ext) || (file.type && !/^image\/(jpeg|png)$/.test(file.type))) throw new Error('Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.');
+  if (file.size > 50 * 1024 * 1024) throw new Error('Ukuran file panorama maksimal 50 MB.');
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch (e) { throw new Error('File ini tidak bisa dibaca sebagai gambar. Pilih foto JPG atau PNG.'); }
+  const width = bmp.width, height = bmp.height;
+  if (Math.abs(width / height - 2) > 0.02) { bmp.close(); throw new Error(`Foto harus panorama 360° equirectangular dengan rasio 2:1. Foto ini ${width} × ${height}.`); }
+  const max = atlasMaxTexture();
+  if (width <= max) { bmp.close(); return { blob: file, width, height, downscaled: false, originalWidth: width, originalHeight: height }; }
+  const w = max, h = Math.round(max / 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
+  const name = String(file.name).replace(/\.[^.]+$/, '') + '.jpg';
+  return { blob: new File([blob], name, { type: 'image/jpeg' }), width: w, height: h, downscaled: true, originalWidth: width, originalHeight: height };
+}
+
+(() => {
+  let sel = null;           // id scene terpilih, atau 'new'
+  let prepared = null;      // hasil atlasPreparePanorama untuk file yang dipilih
+  // Baca GPS & tanggal (setara image-preview.js aplikasi): file terakhir yang dipilih, hasil EXIF yang menunggu diterapkan.
+  let lastFile = null, pendingExif = null, readToken = 0;
+  let pickerMap = null, pickerPin = null;   // peta pemilih koordinat (setara map-picker.js aplikasi)
+  let flashHint = null;                     // pesan EXIF yang ditampilkan lagi setelah halaman dirender ulang
+  let sq = '';                              // pencarian daftar scene
+  // Formulir tag/temuan/tautan yang sedang terbuka di bawah formulir scene. Tetap ada saat pengguna pindah
+  // ke Viewer untuk memilih titik, lalu dipulihkan saat kembali: { sceneId, kind, item, values, pos, media, dirty }.
+  let entityDraft = null;
+  let horizonRef = null;
+  let sceneDraft = null, rememberDraft = null, previewUrl = null, exifController = null;
+  let generation = 0, fileToken = 0;
+  const revokePreview = () => { if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = null; };
+  let data = { scenes: [], tags: [], links: [], obs: [] };
+  const EF = AtlasEntityForms;
+  const n = (v) => (v === null || v === undefined ? '' : String(v));
+
+  async function load() {
+    const [s, t, l, o] = await Promise.all([atlasApi('getScenes.php'), atlasApi('tagController.php?all=1'), atlasApi('navLinkController.php?all=1'), atlasApi('observationController.php')]);
+    return {
+      scenes: atlasRequire(s).slice().sort((a, b) => a.id - b.id),
+      tags: atlasRequire(t), links: atlasRequire(l), obs: atlasRequire(o),
+    };
+  }
+  const counts = (id) => ({
+    tags: data.tags.filter((t) => t.scene_id === id).length,
+    links: data.links.filter((l) => l.scene_id === id || l.target_scene_id === id).length,
+    obs: data.obs.filter((o) => o.scene_id === id).length,
+  });
+
+  function listHtml() {
+    const needle = sq.trim().toLowerCase();
+    const shown = data.scenes.filter((s) => !needle || [s.scene_id, s.title, s.area].some((v) => String(v || '').toLowerCase().includes(needle)));
+    if (!shown.length) return `<p class="muted small">Tidak ada scene yang cocok dengan "${escapeHtml(sq.trim())}".</p><button type="button" class="btn sm" id="sceneQClear">Hapus pencarian</button>`;
+    const areas = [...new Set(shown.map((s) => s.area || 'Tanpa area'))];
+    return areas.map((a) => `<div class="grp">${escapeHtml(a)}</div>${shown.filter((s) => (s.area || 'Tanpa area') === a).map((s) => `
+      <a href="#scene" data-pick="${s.id}" aria-current="${String(s.id) === String(sel)}"><span class="t">${escapeHtml(s.scene_id)}<span>${escapeHtml(s.title)}</span></span>${s.north_offset === null ? '<span class="flag" title="Arah utara belum diisi"></span>' : ''}</a>`).join('')}`).join('');
+  }
+
+  function subHtml(s) {
+    if (!s) return 'Pilih foto 360° equirectangular (rasio 2:1), lalu isi data scene.';
+    if (s.north_offset === null) return '<strong>Arah utara belum diisi,</strong> jadi kompas di Viewer dan sektor di denah belum muncul.';
+    const c = counts(s.id);
+    return `${c.tags} tag, ${c.links} tautan, dan ${c.obs} temuan di scene ini.`;
+  }
+  const marksFor = (s) => (s ? [
+    ...data.tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
+    ...data.obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title })),
+    ...data.links.filter((l) => l.scene_id === s.id).map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
+  ] : []);
+
+  // ---------- tag, temuan, dan tautan scene ini (setara seksi Tag, Observation, dan Nav Link di Config lama) ----------
+  function entitiesHtml(s) {
+    if (!s) return '<p class="muted" id="seNote">Simpan scene dulu untuk menambah tag, temuan, dan tautan.</p>';
+    const tags = data.tags.filter((t) => t.scene_id === s.id);
+    const obs = data.obs.filter((o) => o.scene_id === s.id);
+    const links = data.links.filter((l) => l.scene_id === s.id);
+    const deg = (v) => `${Math.round(Number(v))}°`;
+    const acts = (kind, x, name) => `<td class="num se-acts"><button type="button" class="btn sm text" data-se-edit="${kind}:${x.id}" aria-label="Ubah ${escapeHtml(name)}">Ubah</button><button type="button" class="btn sm text danger" data-se-del="${kind}:${x.id}" aria-label="Hapus ${escapeHtml(name)}">Hapus</button></td>`;
+    const sec = (id, kind, newId, title, add, rows, empty) => `<section class="se-sec" id="${id}" aria-labelledby="${id}-h">
+      <div class="list-head"><h2 class="section-title" id="${id}-h">${title}</h2><button type="button" class="btn sm" id="${newId}" data-requires="write">${add}</button></div>
+      ${rows || `<p class="muted small">${empty}</p>`}<div class="se-slot" data-slot="${kind}"></div></section>`;
+    return sec('seTags', 'tag', 'seTagNew', 'Tag di scene ini', 'Tambah tag', tags.length ? `<table class="data"><thead><tr><th>Nomor tag</th><th>Titik PI</th><th class="num">Yaw</th><th class="num"><span class="sr">Aksi</span></th></tr></thead><tbody>${tags.map((t) => `<tr>
+        <td><span class="cell-truncate">${escapeHtml(t.label)}</span>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
+        <td>${t.pi_tag ? `<span class="id">${escapeHtml(t.pi_tag)}</span>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'Belum ada tag di scene ini.')
+      + sec('seObs', 'obs', 'seObsNew', 'Temuan di scene ini', 'Tambah temuan', obs.length ? `<table class="data"><thead><tr><th>Temuan</th><th>Status</th><th class="num">Tenggat</th><th class="num"><span class="sr">Aksi</span></th></tr></thead><tbody>${obs.map((o) => `<tr>
+        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${escapeHtml(ATLAS_OBS_TYPE_LABEL[o.type] || o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></td>
+        <td><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span></td>
+        <td class="num">${o.due_date ? escapeHtml(atlasFmt.dateShort(o.due_date)) : '<span class="dash">-</span>'}</td>${acts('obs', o, o.title)}</tr>`).join('')}</tbody></table>` : '', 'Belum ada temuan di scene ini.')
+      + sec('seLinks', 'link', 'seLinkNew', 'Tautan dari scene ini', 'Tambah tautan', links.length ? `<table class="data"><thead><tr><th>Tujuan</th><th>Label panah</th><th class="num">Yaw</th><th class="num"><span class="sr">Aksi</span></th></tr></thead><tbody>${links.map((l) => `<tr>
+        <td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td>${l.label ? escapeHtml(l.label) : '<span class="dash">-</span>'}</td>
+        <td class="num">${deg(l.yaw)}</td>${acts('link', l, l.label || 'tautan ke ' + l.target_scene_name)}</tr>`).join('')}</tbody></table>` : '', 'Belum ada tautan dari scene ini.');
+  }
+
+  function formHtml(s) {
+    const isNew = !s;
+    const areas = [...new Set(data.scenes.map((x) => x.area).filter(Boolean))];
+    const field = (id, label, value, attrs = '', hint = '') => `<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" value="${escapeHtml(value)}" ${attrs}>${hint ? `<span class="hint" id="${id}-h">${hint}</span>` : ''}</div>`;
+    return `<form id="sceneForm" novalidate>
+      <div class="title-row">
+        <div><div class="crumb"><span>Scene</span><span>/</span><span>${escapeHtml(s ? s.area || 'Tanpa area' : 'Baru')}</span></div>
+          <h1>${isNew ? 'Scene baru' : `${escapeHtml(s.scene_id)} · ${escapeHtml(s.title)}`}</h1>
+          <p class="sub" id="sfSub">${subHtml(s)}</p></div>
+        <div class="actions">${isNew ? '' : '<button type="button" class="btn" id="sceneOpenViewer">Lihat di Viewer</button>'}</div>
+      </div>
+      <div class="pano-preview" id="sfPreview">${isNew ? '<p class="preview-empty">Pratinjau panorama muncul setelah foto dipilih.</p>' : '<img alt="" id="sfPreviewImg">'}</div>
+      <div class="file-row">
+        <span class="id" id="sfFileInfo">${isNew ? '' : escapeHtml(String(s.panorama).startsWith('idb:') ? 'Foto yang diunggah di prototipe' : String(s.panorama).split('/').pop())}</span>
+        <label class="btn sm file-btn" for="sf-file">${isNew ? 'Pilih foto 360°' : 'Ganti foto'}</label>
+        <input type="file" id="sf-file" accept="image/jpeg,image/png" class="sr" aria-describedby="sf-file-h">
+        <span class="sr" id="sf-file-h">Foto equirectangular rasio 2:1, JPG atau PNG, maksimal 50 MB.</span>
+      </div>
+      <div class="form-grid" style="margin-top:20px">
+        ${field('sf-sceneId', 'ID scene', s ? s.scene_id : '', 'autocomplete="off" placeholder="mis. TK-04"')}
+        <div class="field"><label for="sf-area">Area</label><input class="input" id="sf-area" list="sfAreas" value="${escapeHtml(s ? s.area || '' : '')}" autocomplete="off"><datalist id="sfAreas">${areas.map((a) => `<option value="${escapeHtml(a)}"></option>`).join('')}</datalist></div>
+        <div class="field full"><label for="sf-title">Judul</label><input class="input" id="sf-title" value="${escapeHtml(s ? s.title : '')}" autocomplete="off"></div>
+        ${field('sf-latitude', 'Latitude', s ? n(s.latitude) : '', 'inputmode="decimal"')}
+        ${field('sf-longitude', 'Longitude', s ? n(s.longitude) : '', 'inputmode="decimal"')}
+        <div class="field full">
+          <div class="exif-row"><button type="button" class="btn sm" id="sfReadExif">Baca GPS &amp; tanggal (EXIF)</button>
+            <button type="button" class="btn sm primary" id="sfUseExif" hidden>Gunakan koordinat &amp; tanggal gambar</button></div>
+          <p class="hint exif-hint" id="sfExifHint" role="status"></p>
+        </div>
+        <div class="field full"><span class="label" id="sfMap-l">Lokasi di peta</span><div class="coord-map" id="sfMap" aria-labelledby="sfMap-l"></div>
+          <span class="hint">Klik peta atau geser penanda untuk mengisi koordinat. Peta dasar butuh internet.</span></div>
+        ${field('sf-capture', 'Waktu ambil', s && s.capture_date ? String(s.capture_date).slice(0, 16) : '', 'type="datetime-local"')}
+        ${field('sf-hfov', 'H.FOV kamera (°)', s ? n(s.h_fov) : '90', 'inputmode="decimal"')}
+      </div>
+      <h2 class="section-title" style="margin-top:28px">Arah dan pandangan awal</h2>
+      <p class="muted" style="margin-bottom:12px">Pita di bawah adalah 360° panorama ini. Sektor abu adalah pandangan saat scene dibuka.</p>
+      <div id="sfHorizon"></div>
+      <div class="form-grid split-50" style="margin-top:16px">
+        <div class="field"><label for="sf-north">Offset utara (°)</label>
+          <div class="north-pair">
+            <input class="input" id="sf-north" value="${escapeHtml(s ? n(s.north_offset) : '')}" inputmode="decimal" placeholder="Belum diisi" aria-describedby="sf-north-h">
+            ${isNew ? '' : '<button type="button" class="btn" id="sfNorthViewer">Atur di Viewer</button>'}
+          </div>
+          <span class="hint" id="sf-north-h">Arah kompas pada yaw 0, 0-359°. Paling mudah diatur dari Viewer dengan tombol "Arah ini utara".</span>
+        </div>
+        <div class="field"><span class="label">Pandangan awal</span><div class="pair">
+          <label class="sr" for="sf-yaw">Yaw</label><input class="input" id="sf-yaw" value="${escapeHtml(s ? n(s.default_yaw) : '0')}" inputmode="decimal" aria-label="Yaw pandangan awal">
+          <label class="sr" for="sf-pitch">Pitch</label><input class="input" id="sf-pitch" value="${escapeHtml(s ? n(s.default_pitch) : '0')}" inputmode="decimal" aria-label="Pitch pandangan awal">
+          ${isNew ? '' : '<button type="button" class="btn" id="sfFromViewer">Atur dari Viewer</button>'}</div></div>
+      </div>
+      <span class="err" id="sceneForm-err" role="alert" hidden></span>
+      <div class="form-foot">
+        ${isNew ? '' : '<button type="button" class="btn text danger" id="sceneDelete" data-requires="write">Hapus scene</button>'}
+        <span class="grow"></span>
+        <button type="button" class="btn" id="sceneCancel" ${isNew ? '' : 'disabled'}>${isNew ? 'Batal' : 'Batalkan perubahan'}</button>
+        <button type="submit" class="btn primary" data-requires="write">${isNew ? 'Simpan scene' : 'Simpan perubahan'}</button>
+      </div>
+    </form>`;
+  }
+
+  async function render(sheet) {
+    const token = ++generation;
+    const loaded = await load();
+    if (token !== generation || !sheet.isConnected) return;
+    data = loaded;
+    if (sel !== 'new' && !data.scenes.some((s) => String(s.id) === String(sel))) sel = data.scenes.length ? data.scenes[0].id : 'new';
+    const s = sel === 'new' ? null : data.scenes.find((x) => String(x.id) === String(sel));
+    if (sceneDraft?.id !== sel) sceneDraft = null;
+    prepared = sceneDraft?.prepared || null; lastFile = sceneDraft?.lastFile || null; pendingExif = null; readToken++;
+    destroyPicker();
+    sheet.innerHTML = `<div class="view scene-view"><div class="scene-editor">
+      <nav aria-label="Daftar scene"><div class="list-head"><span class="section-title" style="margin:0">Scene</span><button type="button" class="btn sm" id="sceneNew" data-requires="write">Scene baru</button></div>
+        ${data.scenes.length ? `<div class="filter scene-q">${atlasIcon('cari')}<label class="sr" for="sceneQ">Cari scene</label><input id="sceneQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(sq)}" autocomplete="off"></div>` : ''}
+        <div class="scene-list">${data.scenes.length ? listHtml() : '<p class="muted small">Belum ada scene.</p>'}</div></nav>
+      <div class="scene-config">${formHtml(s)}<div class="scene-entities" id="seWrap">${entitiesHtml(s)}</div></div>
+    </div></div>`;
+    if (entityDraft && (!s || entityDraft.sceneId !== s.id)) entityDraft = null;
+    wire(sheet, s);
+    if (flashHint) { setHint(sheet, flashHint.text, flashHint.bad); flashHint = null; }
+  }
+
+  function destroyPicker() {
+    if (pickerMap) pickerMap.remove();
+    pickerMap = null; pickerPin = null;
+    const dlg = document.getElementById('exifCompareWrap'); if (dlg) dlg.remove();
+  }
+  function setHint(root, text, bad = false) {
+    const h = root.querySelector('#sfExifHint'); if (!h) return;
+    h.textContent = text; h.classList.toggle('bad', !!bad);
+  }
+
+  function wire(sheet, s) {
+    const form = sheet.querySelector('#sceneForm');
+    const err = form.querySelector('#sceneForm-err');
+    const showErr = (m) => { err.textContent = m; err.hidden = false; };
+    // Daftar scene digambar ulang sendiri saat mencari, supaya isian formulir di kanan tidak hilang.
+    const wireList = () => {
+      sheet.querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); sel = Number(a.dataset.pick); AtlasShell.refresh(); }));
+      const clr = sheet.querySelector('#sceneQClear');
+      if (clr) clr.addEventListener('click', () => { sq = ''; sheet.querySelector('#sceneQ').value = ''; redrawList(); sheet.querySelector('#sceneQ').focus(); });
+    };
+    const redrawList = () => { sheet.querySelector('.scene-list').innerHTML = listHtml(); wireList(); };
+    wireList();
+    const sqi = sheet.querySelector('#sceneQ');
+    if (sqi) sqi.addEventListener('input', () => { sq = sqi.value; redrawList(); });
+    sheet.querySelector('#sceneNew').addEventListener('click', () => { sel = 'new'; AtlasShell.refresh(); });
+    if (s) {
+      atlasFileUrl(s.panorama).then((url) => { const img = sheet.querySelector('#sfPreviewImg'); if (sheet.isConnected && img && url && !prepared) { img.src = url; img.onload = () => { const info = sheet.querySelector('#sfFileInfo'); if (info && !prepared) info.textContent += ` · ${img.naturalWidth} × ${img.naturalHeight}`; }; } });
+      sheet.querySelector('#sceneOpenViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; });
+      sheet.querySelector('#sfFromViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; atlasToast.info('Putar panorama, lalu klik "Jadikan pandangan awal".'); });
+      sheet.querySelector('#sfNorthViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; atlasToast.info('Putar panorama ke arah utara, lalu klik "Arah ini utara".'); });
+      sheet.querySelector('#sceneDelete').addEventListener('click', () => removeScene(s));
+    }
+    const horizon = horizonRef = atlasHorizon(sheet.querySelector('#sfHorizon'), { marks: marksFor(s), fov: { yaw: Number(s ? s.default_yaw || 0 : 0), width: 90 }, northOffset: s ? s.north_offset : null, big: true, label: 'Pandangan awal scene' });
+    const syncHorizon = () => {
+      const north = form.querySelector('#sf-north').value.trim();
+      horizon.update({ northOffset: north === '' || Number.isNaN(Number(north)) ? null : Number(north), fov: { yaw: Number(form.querySelector('#sf-yaw').value) || 0, width: 90 } });
+    };
+    form.querySelector('#sf-north').addEventListener('input', syncHorizon);
+    form.querySelector('#sf-yaw').addEventListener('input', syncHorizon);
+
+    const base = atlasSnapshot(form);
+    const fields = [...form.querySelectorAll('input:not([type=file])')];
+    const original = Object.fromEntries(fields.map((el) => [el.id, el.value]));
+    rememberDraft = () => {
+      sceneDraft = { id: sel, prepared, lastFile, values: Object.fromEntries(fields.filter((el) => el.value !== original[el.id]).map((el) => [el.id, el.value])) };
+    };
+    for (const [id, value] of Object.entries(sceneDraft?.values || {})) form.querySelector('#' + id).value = value;
+    syncHorizon();
+    const cancelBtn = form.querySelector('#sceneCancel');
+    form.addEventListener('input', () => { if (s) cancelBtn.disabled = !atlasIsDirty(form, base) && !prepared; });
+    cancelBtn.addEventListener('click', () => { if (sel === 'new') sel = data.scenes.length ? data.scenes[0].id : 'new'; AtlasShell.refresh(); });
+
+    // ---------- peta pemilih koordinat (setara map-picker.js aplikasi) ----------
+    const latEl = form.querySelector('#sf-latitude'), lngEl = form.querySelector('#sf-longitude'), capEl = form.querySelector('#sf-capture');
+    const hasCoord = atlasHasCoord(s);
+    pickerMap = atlasMap(form.querySelector('#sfMap'), { center: hasCoord ? [Number(s.latitude), Number(s.longitude)] : atlasMapCenter(data.scenes), zoom: hasCoord ? 16 : 15 });
+    const fillFromPin = (ll) => { latEl.value = ll.lat.toFixed(6); lngEl.value = ll.lng.toFixed(6); form.dispatchEvent(new Event('input', { bubbles: true })); };
+    const setPin = (ll) => {
+      if (pickerPin) { pickerPin.setLatLng(ll); return; }
+      pickerPin = atlasMapPin(ll, { current: true, draggable: true, label: 'Lokasi scene' }).addTo(pickerMap);
+      pickerPin.on('dragend', () => fillFromPin(pickerPin.getLatLng()));
+    };
+    if (hasCoord) setPin([Number(s.latitude), Number(s.longitude)]);
+    pickerMap.on('click', (e) => { setPin(e.latlng); fillFromPin(e.latlng); });
+    const pinFromInputs = () => {
+      const lat = parseFloat(latEl.value), lng = parseFloat(lngEl.value);
+      if (Number.isNaN(lat) || Number.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+      setPin([lat, lng]); pickerMap.setView([lat, lng], pickerMap.getZoom());
+    };
+    latEl.addEventListener('change', pinFromInputs);
+    lngEl.addEventListener('change', pinFromInputs);
+
+    // ---------- Baca GPS & tanggal (setara image-preview.js aplikasi) ----------
+    const useBtn = form.querySelector('#sfUseExif');
+    const hint = (t, bad = false) => setHint(form, t, bad);
+    const isJpeg = (f) => /^image\/jpe?g$/i.test(f.type) || /\.jpe?g$/i.test(f.name);
+    const noExif = (text) => { pendingExif = null; useBtn.hidden = true; hint(text, true); };
+    let exifRead = null, metadataFile = null, preparing = false;
+    const readBtn = form.querySelector('#sfReadExif');
+    async function sourceFile(signal) {
+      if (lastFile) return lastFile;
+      if (metadataFile) return metadataFile;
+      if (!s?.panorama) return null;
+      const url = await atlasFileUrl(s.panorama);
+      if (!url) throw new Error('File panorama tersimpan tidak ditemukan.');
+      const resp = await fetch(url, { headers: { Range: 'bytes=0-131071' }, signal });
+      if (!resp.ok) throw new Error(`Foto tersimpan gagal dibaca (HTTP ${resp.status}). Coba lagi.`);
+      // Parser EXIF hanya membaca 128 KiB; hentikan unduhan bila server mengabaikan Range.
+      const reader = resp.body.getReader(), chunks = [];
+      let size = 0;
+      try {
+        while (size < 131072) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = value.subarray(0, 131072 - size);
+          chunks.push(chunk); size += chunk.length;
+        }
+      } finally { await reader.cancel(); }
+      signal.throwIfAborted();
+      metadataFile = new File(chunks, String(s.panorama).split('/').pop() || 'panorama.jpg', { type: resp.headers.get('Content-Type') || 'image/jpeg' });
+      return metadataFile;
+    }
+    function readExif() {
+      if (exifRead) return exifRead;
+      const token = ++readToken;
+      const controller = exifController = new AbortController();
+      readBtn.disabled = true;
+      hint('Membaca EXIF...');
+      exifRead = (async () => {
+        try {
+          const file = await sourceFile(controller.signal);
+          if (token !== readToken || !sheet.isConnected) return;
+          if (!file) { noExif('Pilih file gambar terlebih dahulu.'); return; }
+          if (!isJpeg(file)) { noExif('EXIF GPS & tanggal hanya tersedia pada file JPEG.'); return; }
+          const e = await atlasReadExif(file);
+          if (token !== readToken || !sheet.isConnected) return;
+          if (!e) { noExif('Tidak ada data EXIF (GPS/tanggal) di gambar ini.'); return; }
+          pendingExif = { fileName: file.name, ...e };
+          useBtn.hidden = false;
+          const parts = [];
+          if (e.lat !== null && e.lon !== null) parts.push(`GPS ${e.lat.toFixed(6)}, ${e.lon.toFixed(6)}`);
+          if (e.captureDate) parts.push(`Tanggal ${e.captureDate.replace('T', ' ')}`);
+          hint(`EXIF terbaca: ${parts.join(' | ')}. Tekan "Gunakan koordinat & tanggal gambar" untuk menerapkannya.`);
+        } catch (e) {
+          if (token === readToken && sheet.isConnected && e.name !== 'AbortError') noExif(e.message || 'Foto tersimpan gagal dibaca. Coba lagi.');
+        } finally {
+          if (token === readToken) { exifRead = null; readBtn.disabled = false; exifController = null; }
+        }
+      })();
+      return exifRead;
+    }
+    readBtn.addEventListener('click', readExif);
+
+    function applyExif(e) {
+      if (e.lat !== null && e.lon !== null) {
+        latEl.value = e.lat.toFixed(6); lngEl.value = e.lon.toFixed(6);
+        setPin([e.lat, e.lon]); pickerMap.setView([e.lat, e.lon], 16);
+      }
+      if (e.captureDate) capEl.value = e.captureDate.slice(0, 16);
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    // Scene baru: hanya mengisi form. Scene yang sudah ada: langsung disimpan, seperti applyExifAndSave aplikasi.
+    async function applyAndSave(e) {
+      applyExif(e);
+      if (!s) { hint('Koordinat & tanggal gambar diterapkan. Tekan "Simpan scene" untuk menyimpan.'); return; }
+      if (!prepared && !atlasIsDirty(form, base)) { hint('Tidak ada perubahan untuk disimpan.'); return; }
+      hint('Menyimpan scene dengan data gambar...');
+      const r = await save({ flash: 'Tersimpan: scene kini memakai koordinat & tanggal gambar.' });
+      if (r.status !== 'success') hint(r.message || 'Scene gagal disimpan.', true);
+    }
+    useBtn.addEventListener('click', () => {
+      if (!pendingExif) return;
+      const cur = { lat: latEl.value.trim(), lng: lngEl.value.trim(), dt: capEl.value };
+      if (!cur.lat && !cur.lng && !cur.dt) { applyAndSave(pendingExif); return; }
+      openCompare(pendingExif, cur);
+    });
+
+    // Dialog pembanding: data scene sekarang vs data gambar, masing-masing dengan peta kecil.
+    function openCompare(e, cur) {
+      const fmtDt = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : '');
+      const img = { lat: e.lat !== null ? e.lat.toFixed(6) : '', lng: e.lon !== null ? e.lon.toFixed(6) : '', dt: fmtDt(e.captureDate) };
+      const now = { lat: cur.lat, lng: cur.lng, dt: fmtDt(cur.dt) };
+      const sameNum = (a, b) => a !== '' && b !== '' && Math.abs(Number(a) - Number(b)) < 1e-6;
+      const rows = [['Latitude', 'lat', sameNum], ['Longitude', 'lng', sameNum], ['Tanggal ambil', 'dt', (a, b) => a === b]];
+      const col = (title, v) => `<section><h3 class="section-title">${title}</h3><dl class="kv">${rows.map(([label, k, same]) => {
+        const val = v[k], diff = val !== '' && !same(now[k], img[k]);
+        return `<dt>${label}</dt><dd class="num${diff ? ' diff' : ''}">${val ? escapeHtml(val) : '<span class="dash">-</span>'}</dd>`;
+      }).join('')}</dl><div class="exif-map" id="${v === now ? 'exifMapCur' : 'exifMapImg'}"></div></section>`;
+      const wrap = document.createElement('div');
+      wrap.className = 'exif-backdrop'; wrap.id = 'exifCompareWrap';
+      wrap.innerHTML = `<div class="exif-dialog" id="exifCompare" role="dialog" aria-modal="true" aria-labelledby="exifCmpTitle">
+        <h2 id="exifCmpTitle">Gunakan koordinat dan tanggal dari gambar?</h2>
+        <p class="muted">Nilai yang berbeda ditebalkan. Data scene diganti bila Anda memilih "Ganti pakai data gambar".</p>
+        <div class="exif-cols">${col('Data scene sekarang', now)}${col(`Data dari gambar <span class="muted small">${escapeHtml(e.fileName)}</span>`, img)}</div>
+        <div class="atlas-dialog-actions"><button type="button" class="btn" id="exifCancel">Batal</button><button type="button" class="btn primary" id="exifOverwrite">Ganti pakai data gambar</button></div>
+      </div>`;
+      document.body.appendChild(wrap);   // di luar #sheet supaya latar gelap menutup seluruh aplikasi; dibuang destroyPicker saat pindah layar
+      const maps = [];
+      const mini = (id, v) => {
+        const el = wrap.querySelector('#' + id);
+        if (v.lat === '' || v.lng === '' || Number.isNaN(Number(v.lat)) || Number.isNaN(Number(v.lng))) { el.classList.add('map-empty'); el.textContent = 'Belum ada koordinat'; return; }
+        const m = atlasMap(el, { center: [Number(v.lat), Number(v.lng)], zoom: 16, interactive: false });
+        atlasMapPin([Number(v.lat), Number(v.lng)], { current: true }).addTo(m);
+        maps.push(m);
+      };
+      mini('exifMapCur', now); mini('exifMapImg', img);
+      const opener = document.activeElement;
+      const close = () => { maps.forEach((m) => m.remove()); wrap.remove(); if (opener && document.contains(opener)) opener.focus(); };
+      wrap.querySelector('#exifCancel').addEventListener('click', close);
+      wrap.querySelector('#exifOverwrite').addEventListener('click', () => { const ex = pendingExif; close(); applyAndSave(ex); });
+      wrap.addEventListener('click', (ev) => { if (ev.target === wrap) close(); });
+      wrap.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+        if (ev.key !== 'Tab') return;
+        const f = [...wrap.querySelectorAll('button')], i = f.indexOf(document.activeElement);
+        if (ev.shiftKey && i <= 0) { ev.preventDefault(); f[f.length - 1].focus(); } else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
+      });
+      wrap.querySelector('#exifCancel').focus();
+    }
+
+    function showPrepared() {
+      revokePreview();
+      const file = lastFile || prepared.blob;
+      form.querySelector('#sfFileInfo').textContent = `${file.name} · ${prepared.originalWidth} × ${prepared.originalHeight}${prepared.downscaled ? `, diperkecil ke ${prepared.width} × ${prepared.height} supaya bisa ditampilkan di laptop ini` : ''}`;
+      const prev = form.querySelector('#sfPreview');
+      prev.innerHTML = '<img alt="" id="sfPreviewImg">';
+      previewUrl = URL.createObjectURL(prepared.blob);
+      prev.querySelector('img').src = previewUrl;
+    }
+    form.querySelector('#sf-file').addEventListener('change', async (e) => {
+      err.hidden = true;
+      const file = e.target.files[0]; if (!file) return;
+      const token = ++fileToken;
+      readToken++;
+      if (exifController) exifController.abort();
+      exifRead = null; readBtn.disabled = true; pendingExif = null; useBtn.hidden = true;
+      preparing = true;
+      form.querySelector('#sfFileInfo').textContent = 'Memeriksa foto...';
+      try {
+        const next = await atlasPreparePanorama(file);
+        if (token !== fileToken || !sheet.isConnected) return;
+        prepared = next; lastFile = file;
+        showPrepared();
+        if (prepared.downscaled) atlasToast.info(`Foto diperkecil ke ${prepared.width} × ${prepared.height} supaya bisa ditampilkan di laptop ini.`);
+        if (s) cancelBtn.disabled = false;
+      } catch (ex) {
+        if (token !== fileToken || !sheet.isConnected) return;
+        e.target.value = '';
+        if (prepared) showPrepared(); else form.querySelector('#sfFileInfo').textContent = '';
+        showErr(ex.message);
+        return;
+      } finally {
+        if (token === fileToken) { preparing = false; readBtn.disabled = false; }
+      }
+      await readExif();
+    });
+
+    async function save({ flash = null } = {}) {
+      if (preparing) { showErr('Tunggu sampai foto selesai diperiksa.'); return { status: 'error', message: 'Foto masih diperiksa.' }; }
+      if (!sheet.isConnected || form.querySelector('button[type=submit]').disabled) return { status: 'error', message: 'Penyimpanan sedang berlangsung.' };
+      err.hidden = true;
+      const v = (id) => form.querySelector(id).value;
+      const payload = {
+        id: s ? String(s.id) : '', sceneId: v('#sf-sceneId'), title: v('#sf-title'), area: v('#sf-area'), latitude: v('#sf-latitude'), longitude: v('#sf-longitude'),
+        captureDateTime: v('#sf-capture'), hfov: v('#sf-hfov'), cfgNorthOffset: v('#sf-north'), default_yaw: v('#sf-yaw'), default_pitch: v('#sf-pitch'),
+      };
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      const r = await atlasApi('configFormController.php', { method: 'POST', form: payload, files: prepared ? { panoramaUpload: prepared.blob } : {} });
+      btn.disabled = false;
+      if (r.status !== 'success') { showErr(r.message); atlasToast.respond(r); return r; }
+      atlasToast.respond(r);
+      if (!sheet.isConnected) { await AtlasShell.dataChanged(); return r; }
+      sceneDraft = null; rememberDraft = null;
+      sel = r.id;
+      if (flash) flashHint = { text: flash };
+      await AtlasShell.dataChanged();
+      AtlasShell.refresh();
+      return r;
+    }
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      if (s && !prepared && !atlasIsDirty(form, base)) { atlasToast.info('Tidak ada perubahan untuk disimpan'); return; }
+      if (!s && !prepared) { showErr('Pilih foto 360° terlebih dahulu.'); return; }
+      await save();
+    });
+
+    if (s) {
+      cancelBtn.disabled = !prepared && !atlasIsDirty(form, base);
+      wireEntities(sheet, s, () => !!prepared || atlasIsDirty(form, base));
+    }
+    pinFromInputs();
+    if (prepared) showPrepared();
+  }
+
+  // ---------- seksi tag, temuan, dan tautan ----------
+  const ENTITY = {
+    tag: { list: () => data.tags, formId: 'tagForm', title: (x) => (x ? `Ubah tag ${x.label}` : 'Tag baru'), pick: 'posisi tag' },
+    obs: { list: () => data.obs, formId: 'obsForm', title: (x) => (x ? 'Ubah temuan' : 'Temuan baru'), pick: 'posisi temuan' },
+    link: { list: () => data.links, formId: 'linkForm', title: (x) => (x ? 'Ubah tautan scene' : 'Tautan scene baru'), pick: 'posisi panah tautan' },
+  };
+  function wireEntities(sheet, s, sceneDirty) {
+    const wrap = sheet.querySelector('#seWrap');
+    const find = (key) => { const [kind, id] = key.split(':'); return { kind, item: ENTITY[kind].list().find((x) => x.id === Number(id)) }; };
+    const wireRows = () => {
+      wrap.querySelector('#seTagNew').addEventListener('click', () => open({ kind: 'tag', item: null }));
+      wrap.querySelector('#seObsNew').addEventListener('click', () => open({ kind: 'obs', item: null }));
+      wrap.querySelector('#seLinkNew').addEventListener('click', () => open({ kind: 'link', item: null }));
+      wrap.querySelectorAll('[data-se-edit]').forEach((b) => b.addEventListener('click', () => { const f = find(b.dataset.seEdit); if (f.item) open(f); }));
+      wrap.querySelectorAll('[data-se-del]').forEach((b) => b.addEventListener('click', () => { const f = find(b.dataset.seDel); if (f.item) del(f.kind, f.item); }));
+    };
+    // Menggambar ulang seksi ini saja, supaya isian formulir scene yang belum disimpan tetap ada.
+    async function redraw() {
+      let loaded;
+      try { loaded = await load(); } catch (e) { if (sheet.isConnected) atlasToast.error(e.message); return; }
+      if (!sheet.isConnected) return;
+      data = loaded;
+      const cur = data.scenes.find((x) => x.id === s.id) || s;
+      wrap.innerHTML = entitiesHtml(cur);
+      const sub = sheet.querySelector('#sfSub'); if (sub) sub.innerHTML = subHtml(cur);
+      if (horizonRef) horizonRef.update({ marks: marksFor(cur) });
+      wireRows();
+    }
+    async function del(kind, item) {
+      const r = await EF.remove(kind, item, s.scene_id);
+      if (!r || !atlasToast.respond(r)) return;
+      if (entityDraft && entityDraft.kind === kind && entityDraft.item && entityDraft.item.id === item.id) entityDraft = null;
+      await AtlasShell.dataChanged();
+      await redraw();
+    }
+
+    // st = { kind, item, values?, pos?, media?, dirty? }
+    function open(st) {
+      const cfg = ENTITY[st.kind], item = st.item;
+      st.sceneId = s.id;
+      if (st.pos === undefined) st.pos = item ? { pitch: item.pitch, yaw: item.yaw } : null;
+      if (st.kind === 'obs' && !st.media) st.media = item && item.media ? item.media.slice() : [];
+      entityDraft = st;
+      wrap.querySelectorAll('.se-slot').forEach((x) => { x.innerHTML = ''; });
+      const d = st.kind === 'link' ? EF.linkData(item, s.id) : null;
+      const body = st.kind === 'tag' ? EF.tagFields(item) : st.kind === 'obs' ? EF.obsFields(item)
+        : EF.linkFields(d, data.scenes.filter((x) => x.id !== s.id), '<button type="button" class="btn sm" id="seArrival">Atur pandangan saat tiba</button>');
+      const slot = wrap.querySelector(`[data-slot="${st.kind}"]`);
+      slot.innerHTML = `<form id="${cfg.formId}" class="edit-form se-form" novalidate>
+        <h3 class="sel-title">${escapeHtml(cfg.title(item))}</h3>
+        <div class="entity-pos"><span class="label">Posisi di panorama</span><span class="num" id="se-pos">${EF.posText(st.pos)}</span>
+          <button type="button" class="btn sm" id="sePlace">${EF.hasPos(st.pos) ? 'Pindahkan di panorama' : 'Tempatkan di panorama'}</button></div>
+        ${body}
+        <span class="err" id="${cfg.formId}-err" role="alert" hidden></span>
+        <div class="form-actions"><button type="button" class="btn" data-form-cancel>Batal</button><button type="submit" class="btn primary">Simpan</button></div>
+      </form>`;
+      const form = slot.querySelector('form');
+      const err = form.querySelector('.err');
+      const showErr = (m) => { err.textContent = m; err.hidden = false; };
+      const base = atlasSnapshot(form);
+      if (st.values) EF.restore(form, st.values);
+      if (st.kind === 'obs') EF.wireObsMedia(form, st.media, () => { st.dirty = true; });
+      if (st.kind === 'link') EF.wireLinkTarget(form, data.scenes);
+      form.querySelector('[data-form-cancel]').addEventListener('click', () => { entityDraft = null; slot.innerHTML = ''; });
+
+      async function pickPoint(arrivalView) {
+        err.hidden = true;
+        let sceneId = s.id, text = cfg.pick;
+        if (arrivalView) {
+          const target = data.scenes.find((x) => String(x.id) === form.querySelector('#lf-target').value);
+          if (!target) { showErr('Pilih scene tujuan terlebih dahulu.'); return; }
+          sceneId = target.id; text = `arah pandang saat tiba di ${target.scene_id}`;
+        }
+        if (sceneDirty()) {
+          const ok = await atlasConfirm({ title: 'Pindah ke Viewer?', message: 'Perubahan scene dan isian formulir tetap tersimpan sebagai draf selama memilih titik di Viewer.', confirmText: 'Lanjut ke Viewer' });
+          if (!ok) return;
+        }
+        st.values = EF.values(form);
+        const p = await AtlasViewerEdit.requestPick(sceneId, text, 'scene');
+        if (!p) return;
+        st.dirty = true;
+        if (!arrivalView) st.pos = p;
+        else { st.values['lf-tyaw'] = String(Math.round(p.yaw)); st.values['lf-tpitch'] = String(Math.round(p.pitch)); }
+      }
+      form.querySelector('#sePlace').addEventListener('click', () => pickPoint(false));
+      if (st.kind === 'link') form.querySelector('#seArrival').addEventListener('click', () => pickPoint(true));
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault(); err.hidden = true;
+        if (!EF.hasPos(st.pos)) { showErr('Tentukan posisi di panorama terlebih dahulu.'); return; }
+        if (item && !st.dirty && !st.values && !atlasIsDirty(form, base)) { atlasToast.info('Tidak ada perubahan untuk disimpan'); return; }
+        const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+        let r;
+        try {
+          r = st.kind === 'tag' ? await EF.saveTag(form, item, s.id, st.pos)
+            : st.kind === 'obs' ? await EF.saveObs(form, item, s.id, st.pos, st.media)
+            : await EF.saveLink(form, d, st.pos);
+        } finally { btn.disabled = false; }
+        if (r.status !== 'success') { showErr(r.message); if (!r.upload) atlasToast.respond(r); return; }
+        atlasToast.respond(r);
+        entityDraft = null;
+        await AtlasShell.dataChanged();
+        await redraw();
+      });
+      const first = st.values ? form.querySelector('#sePlace') : form.querySelector('input:not([type=hidden]), select, textarea');
+      if (first) first.focus({ preventScroll: true });
+      form.scrollIntoView({ block: 'nearest' });
+    }
+
+    wireRows();
+    if (entityDraft && entityDraft.sceneId === s.id) open(entityDraft);
+  }
+
+  async function removeScene(s) {
+    const c = counts(s.id);
+    const ok = await atlasConfirm({ title: `Hapus scene ${s.scene_id}?`, message: `${s.scene_id} ${s.title} dihapus beserta ${c.tags} tag, ${c.links} tautan, dan ${c.obs} temuan. Foto panoramanya ikut terhapus.`, confirmText: 'Hapus scene', danger: true });
+    if (!ok) return;
+    const r = await atlasApi('deleteScene.php', { method: 'POST', form: { id: String(s.id) } });
+    if (!atlasToast.respond(r)) return;
+    sel = null;
+    await AtlasShell.dataChanged();
+    AtlasShell.refresh();
+  }
+
+  AtlasShell.register('scene', { render, unmount() {
+    if (location.hash === '#viewer' && rememberDraft) rememberDraft(); else sceneDraft = null;
+    rememberDraft = null; generation++; fileToken++; readToken++;
+    if (exifController) exifController.abort();
+    exifController = null; revokePreview();
+    if (horizonRef) horizonRef.destroy();
+    horizonRef = null; destroyPicker();
+  } });
+  window.AtlasScenePage = {
+    select(id) { sel = id; },
+    // Posisi penanda peta pemilih (dipakai uji).
+    pin() { if (!pickerPin) return null; const l = pickerPin.getLatLng(); return { lat: l.lat, lng: l.lng }; },
+  };
+})();
+window.atlasPreparePanorama = atlasPreparePanorama;
+window.atlasMaxTexture = atlasMaxTexture;

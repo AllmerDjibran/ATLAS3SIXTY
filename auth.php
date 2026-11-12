@@ -95,11 +95,14 @@ function pv_flashLogoutReason(string $reason): void {
 /** Matikan sesi saat ini dan beri tahu alasannya ke halaman login */
 function pv_endSession(string $reason): void {
     pv_flashLogoutReason($reason);
-    pv_clearPresence(getDBConnection());
-    // Untuk 'concurrent', token di DB milik sesi yang baru — jangan dihapus
-    if (isset($_SESSION['user']) && $reason !== 'concurrent') {
-        $stmt = getDBConnection()->prepare("UPDATE users SET session_token = NULL WHERE username = ?");
-        $stmt->execute([$_SESSION['user']]);
+    // Logout sesi lama tidak boleh mencabut token/kehadiran sesi yang lebih baru.
+    if (isset($_SESSION['user']) && !empty($_SESSION['token']) && $reason !== 'concurrent') {
+        $stmt = getDBConnection()->prepare('UPDATE users SET session_token = NULL
+            WHERE id = ? AND session_token = ?');
+        $stmt->execute([$_SESSION['user_id'] ?? 0, $_SESSION['token']]);
+        if ($stmt->rowCount() > 0) {
+            pv_clearPresence(getDBConnection());
+        }
     }
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
@@ -121,17 +124,12 @@ function pv_sessionState(PDO $pdo): array {
     }
 
     // Token sesi harus masih sama dengan token di DB → login di perangkat lain menendang sesi ini
-    if (!empty($_SESSION['token'])) {
-        $stmt = $pdo->prepare("SELECT session_token FROM users WHERE username = ?");
-        $stmt->execute([$_SESSION['user']]);
-        $dbToken = $stmt->fetchColumn();
-        if ($dbToken === false) {
-            // Akun sudah dihapus
-            return ['valid' => false, 'reason' => 'nouser'];
-        }
-        if ($dbToken !== null && $dbToken !== $_SESSION['token']) {
-            return ['valid' => false, 'reason' => 'concurrent'];
-        }
+    $stmt = $pdo->prepare('SELECT session_token FROM users WHERE id = ?');
+    $stmt->execute([$_SESSION['user_id'] ?? 0]);
+    $dbToken = $stmt->fetchColumn();
+    if ($dbToken === false) return ['valid' => false, 'reason' => 'nouser'];
+    if (!pv_sessionTokenMatches($dbToken, $_SESSION['token'] ?? null)) {
+        return ['valid' => false, 'reason' => 'concurrent'];
     }
 
     return ['valid' => true];
@@ -168,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Heartbeat aktivitas user dari JS: perbarui statistik kehadiran
     if ($action_type === 'session_activity') {
-        if (isset($_SESSION['user'])) {
+        if (pv_sessionState($pdo)['valid']) {
             pv_touchPresence($pdo);
             pv_jsonOut(['ok' => true]);
         }

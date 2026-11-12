@@ -11,6 +11,7 @@ require_once __DIR__ . '/databaseConnection.php';
 
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/uploadMaintenance.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -47,7 +48,7 @@ function tagField($key, $maxLength = null) {
 
 // URL untuk link/datasheet: hanya http(s):// atau path relatif. Skema lain
 // (javascript:, data:, dst.) dan karakter kontrol ditolak. Aturan sama dengan
-// atlasSafeUrl() di js/frontend/utils.js. Return nilai asli, null, atau false (ditolak).
+// atlasSafeUrl() di js/atlas/utils.js. Return nilai asli, null, atau false (ditolak).
 function tagSafeUrl($value) {
     if ($value === null || $value === '') return null;
     if (preg_match('/[\x00-\x1F\x7F]/', $value)) return false;
@@ -122,6 +123,40 @@ try {
             tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat mengubah tag.'], 403);
         }
 
+        // --- Unggah datasheet PDF (dipanggil sebelum save tag) ---
+        if (($_POST['action'] ?? '') === 'upload_datasheet') {
+            $file = $_FILES['datasheet'] ?? null;
+            if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                tagRespond(['status' => 'error', 'message' => 'Tidak ada file datasheet yang diunggah.'], 422);
+            }
+            if ($file['size'] > 20 * 1024 * 1024) {
+                tagRespond(['status' => 'error', 'message' => 'Ukuran datasheet maksimal 20 MB.'], 422);
+            }
+            if (strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) !== 'pdf') {
+                tagRespond(['status' => 'error', 'message' => 'Datasheet harus berupa file PDF.'], 422);
+            }
+            if (substr((string) @file_get_contents($file['tmp_name'], false, null, 0, 5), 0, 5) !== '%PDF-') {
+                tagRespond(['status' => 'error', 'message' => 'File bukan PDF yang valid.'], 422);
+            }
+            if (!uploadVerifyMime($file['tmp_name'], ['application/pdf'])) {
+                tagRespond(['status' => 'error', 'message' => 'Tipe konten file tidak sesuai (harus PDF).'], 422);
+            }
+            if (uploadQuotaExceeded((int) $file['size'])) {
+                tagRespond(['status' => 'error', 'message' => 'Penyimpanan upload penuh. Hapus media lama atau hubungi administrator.'], 413);
+            }
+            $dir = __DIR__ . '/uploads/datasheets/';
+            if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+                tagRespond(['status' => 'error', 'message' => 'Gagal membuat folder datasheet.'], 500);
+            }
+            $name = 'ds_' . bin2hex(random_bytes(10)) . '.pdf';
+            if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
+                tagRespond(['status' => 'error', 'message' => 'Gagal menyimpan datasheet.'], 500);
+            }
+            $relativePath = 'uploads/datasheets/' . $name;
+            uploadLogEvent($pdo, 'upload', $relativePath, (int) $file['size']);
+            tagRespond(['status' => 'success', 'message' => 'Datasheet berhasil diunggah.', 'path' => $relativePath]);
+        }
+
         // --- Bulk update dari Tag Editor (body JSON) ---
         if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
             $payload = json_decode(file_get_contents('php://input'), true);
@@ -135,6 +170,7 @@ try {
                 'pi_tag', 'pi_unit', 'pi_var_name', 'pi_stale_minutes'];
 
             $saved = 0;
+            $oldDatasheets = [];
             $pdo->beginTransaction();
             foreach ($updates as $patch) {
                 $id = intval($patch['id'] ?? 0);
@@ -170,6 +206,11 @@ try {
                 }
                 if (!$sets) continue;
 
+                if (array_key_exists('datasheet_url', $patch)) {
+                    $old = $pdo->prepare('SELECT datasheet_url FROM tags WHERE id = ?');
+                    $old->execute([$id]);
+                    $oldDatasheets[] = (string) $old->fetchColumn();
+                }
                 $params[':id'] = $id;
                 $params[':now'] = gmdate('Y-m-d H:i:s');
                 $stmt = $pdo->prepare('UPDATE tags SET ' . implode(', ', $sets) . ", updated_at = :now WHERE id = :id");
@@ -177,6 +218,7 @@ try {
                 $saved += $stmt->rowCount();
             }
             $pdo->commit();
+            foreach (array_unique($oldDatasheets) as $path) uploadDeleteUnreferenced($pdo, $path);
 
             // Kembalikan data terbaru agar frontend sinkron
             $ids = array_filter(array_map(fn($p) => intval($p['id'] ?? 0), $updates));
@@ -243,6 +285,9 @@ try {
         $now = gmdate('Y-m-d H:i:s');
 
         if ($id > 0) {
+            $old = $pdo->prepare('SELECT datasheet_url FROM tags WHERE id = ?');
+            $old->execute([$id]);
+            $oldDatasheet = (string) $old->fetchColumn();
             $sets = ['scene_id = :scene_id', 'label = :label', 'pitch = :pitch', 'yaw = :yaw', 'updated_at = :now'];
             $params = [':scene_id' => $sceneId, ':label' => $label, ':pitch' => $pitch, ':yaw' => $yaw, ':now' => $now, ':id' => $id];
             foreach ($fields as $col => $val) {
@@ -259,6 +304,7 @@ try {
                     tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).'], 404);
                 }
             }
+            uploadDeleteUnreferenced($pdo, $oldDatasheet);
             tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui.']);
         } else {
             $cols = array_merge(['scene_id', 'label', 'pitch', 'yaw'], array_keys($fields));
@@ -286,11 +332,15 @@ try {
             tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.'], 422);
         }
 
+        $old = $pdo->prepare('SELECT datasheet_url FROM tags WHERE id = ?');
+        $old->execute([$id]);
+        $oldDatasheet = (string) $old->fetchColumn();
         $stmt = $pdo->prepare('DELETE FROM tags WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
             tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
         }
+        uploadDeleteUnreferenced($pdo, $oldDatasheet);
         tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus.']);
     }
 

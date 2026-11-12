@@ -12,3 +12,14 @@
 
 <!-- style.css -->
 <link rel="stylesheet" href="<?= pv_asset('css/style.css') ?>" />
+
+<!-- atlas-pages.css: sistem desain prototipe (lembar, panel, tabel, dialog) -->
+<link rel="stylesheet" href="<?= pv_asset('css/atlas-pages.css') ?>" />
+
+<!-- atlas-shell.css: lapisan responsif bingkai (tablet & drawer ponsel) -->
+<link rel="stylesheet" href="<?= pv_asset('css/atlas-shell.css') ?>" />
+
+<script>
+    // Tema dipilih sebelum CSS dicat supaya tidak berkedip.
+    try { var atlasTheme = localStorage.getItem('atlas-theme'); if (atlasTheme) document.documentElement.dataset.theme = atlasTheme; } catch (e) {}
+</script>

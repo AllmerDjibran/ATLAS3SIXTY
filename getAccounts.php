@@ -5,16 +5,21 @@ error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
 ini_set('display_errors', '0');
 
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/partials/icons.php';
+
+// Negosiasi JSON berlaku sama untuk respons sukses dan penolakan akses.
+$asJson = ($_GET['format'] ?? '') === 'json';
+$wantsJson = $asJson || isset($_GET['ajax']);
 
 // Daftar akun hanya untuk admin yang approved
 if (!isset($_SESSION['user'])) {
-    if (isset($_GET['ajax'])) {
+    if ($wantsJson) {
         jsonError('Silakan login terlebih dahulu.', 401);
     }
     return; // di-include oleh halaman: jangan render apa pun
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    if (isset($_GET['ajax'])) {
+    if ($wantsJson) {
         jsonError('Akses ditolak.', 403);
     }
     return; // di-include oleh halaman: jangan render apa pun
@@ -26,7 +31,10 @@ if (!isset($pdo)) {
     $pdo = getDBConnection();
 }
 
-$limit = 10;
+// format=json dipakai layar Pengguna versi baru: seluruh akun sekaligus,
+// tanpa paginasi HTML. Tampilan lama tetap memakai 10 baris per halaman.
+$asJson = ($_GET['format'] ?? '') === 'json';
+$limit = $asJson ? 100000 : 10;
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $page = max($page, 1);
 $offset = ($page - 1) * $limit;
@@ -52,8 +60,10 @@ try {
     }
 
     // 2. Ambil data dengan LIMIT, OFFSET, dan pengurutan status
-    // Kolom dipilih eksplisit agar hash password tidak pernah ikut dibaca/dikirim
-    $cols = 'id, username, role, status, created_at, updated_at';
+    // Kolom dipilih eksplisit agar hash password tidak pernah ikut dibaca/dikirim.
+    // last_seen (UTC) dipakai layar Pengguna versi baru untuk kolom "terakhir aktif".
+    $cols = 'id, username, role, status, created_at, updated_at,
+        (SELECT last_seen FROM user_presence p WHERE p.username = users.username) AS last_seen';
     if ($search !== '') {
         $sql = "SELECT $cols FROM users WHERE username LIKE ? ORDER BY 
                 created_at ASC,
@@ -79,8 +89,21 @@ try {
     $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (Exception $e) {
+    error_log('[getAccounts] ' . $e->getMessage());
+    if ($wantsJson) {
+        ob_end_clean();
+        jsonError('Daftar akun tidak bisa dimuat. Coba lagi.', 500);
+    }
     $users = [];
     $totalPages = 1;
+}
+
+// Balasan JSON untuk layar Pengguna versi baru (tanpa hash password).
+if ($asJson) {
+    ob_end_clean();
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['status' => 'success', 'data' => $users], JSON_UNESCAPED_UNICODE);
+    exit;
 }
 
 // 3. Render Baris Tabel (HTML Rows)
@@ -124,9 +147,9 @@ if (count($users) > 0) {
 
         // Kolom Aksi (Tombol Simpan, Reset Pass, Hapus menggunakan class pemicu JS)
         $htmlRows .= "<td data-label='Aksi' class='acct-actions'>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-save btnUpdateUser' data-id='{$userId}'>Simpan</button>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-reset btnResetPass' data-id='{$userId}' data-username='{$usernameVal}'>Reset Pass</button>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-del btnDeleteUser' data-id='{$userId}'>Hapus</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-save btnUpdateUser' data-id='{$userId}'>" . pv_icon('save', 14) . " Simpan</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-reset btnResetPass' data-id='{$userId}' data-username='{$usernameVal}'>" . pv_icon('refresh', 14) . " Reset Pass</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-del btnDeleteUser' data-id='{$userId}'>" . pv_icon('trash', 14) . " Hapus</button>";
         $htmlRows .= "</td>";
         $htmlRows .= "</tr>";
     }

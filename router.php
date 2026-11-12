@@ -60,7 +60,7 @@ if (PHP_SAPI === 'cli-server' && extension_loaded('zlib') && !ini_get('zlib.outp
 // jadi isinya tidak pernah berubah). JSON API tetap dikirim tanpa cache.
 // Server bawaan PHP membuang header dari router saat file statis dilayani
 // sendiri (return false), jadi aset di bawah ini dikirim langsung dari sini.
-if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads)/#', $path)) {
+if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads|assets)/#', $path)) {
     $rootReal = realpath($root);
     $file = realpath($root . $path);
     if ($rootReal !== false && $file !== false

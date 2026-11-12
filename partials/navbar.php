@@ -1,32 +1,99 @@
-<?php if ($isLoggedIn): ?>
-<nav class="app-navbar">
-    <!-- Logo / Brand Title -->
-    <a href="index.php" class="nav-brand">
-        <span class="nav-glyph">🌐</span> ATLAS 3SIXTY
-    </a>
+<?php
+if ($isLoggedIn):
+    $shellApproved = ($userStatus === 'approved');
+    $shellRoleLabel = ['admin' => 'Admin', 'contributor' => 'Kontributor', 'visitor' => 'Pengunjung'][$userRole] ?? ucfirst($userRole);
+    $shellName = (string) ($_SESSION['user'] ?? '');
+    $shellInitials = strtoupper(substr(preg_replace('/[^a-z]/i', '', $shellName), 0, 2)) ?: '?';
+    $shellHue = 7;
+    foreach (str_split($shellName) as $shellChar) {
+        $shellHue = ($shellHue * 31 + ord($shellChar)) % 360;
+    }
 
-    <!-- Menu Navigasi Tengah -->
-    <ul class="nav-menu">
-        <button type="button" id="tabViewer" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved') || ($userRole === 'visitor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">🧭</span>Viewer</button>
-        <li class="nav-sep" aria-hidden="true"></li>
-        <button type="button" id="tabConfig" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">⚙️</span>Config</button>
-        <button type="button" id="tabNavLinks" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">🔗</span>Nav Links</button>
-        <button type="button" id="tabTagEditor" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">📌</span>Tag Editor</button>
-        <button type="button" id="tabObservations" class="<?php echo (($userRole !== 'guest') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">👁️</span>Observations</button>
-        <li class="nav-sep" aria-hidden="true"></li>
-        <button type="button" id="tabReports" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved') || ($userRole === 'visitor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">📋</span>Reports</button>
-        <button type="button" id="tabProcedures" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved') || ($userRole === 'visitor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">🎯</span>Procedures</button>
-        <button type="button" id="tabDashboard" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved') || ($userRole === 'contributor') && ($userStatus === 'approved') || ($userRole === 'visitor') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">📊</span>Dashboard</button>
-        <button type="button" id="tabUsers" class="<?php echo (($userRole === 'admin') && ($userStatus === 'approved')) ? '' : 'hidden'; ?>"><span class="nav-ico">👥</span>Users</button>
-    </ul>
+    // Rute = hash = nama halaman di js/atlas (AtlasShell.register).
+    $shellGroups = [
+        [null, [
+            ['ringkasan', 'Ringkasan', 'dashboard', ['admin', 'contributor', 'visitor']],
+            ['viewer', 'Viewer 360°', 'viewer', ['admin', 'contributor', 'visitor']],
+        ]],
+        ['Data lapangan', [
+            ['temuan', 'Temuan', 'observations', ['admin', 'contributor', 'visitor']],
+            ['tag', 'Tag peralatan', 'tags', ['admin', 'contributor']],
+            ['tautan', 'Tautan scene', 'links', ['admin', 'contributor']],
+            ['scene', 'Scene', 'scene', ['admin', 'contributor']],
+        ]],
+        ['Pelaporan', [
+            ['laporan', 'Laporan', 'reports', ['admin', 'contributor', 'visitor']],
+            ['prosedur', 'Prosedur', 'procedures', ['admin', 'contributor', 'visitor']],
+        ]],
+        ['Admin', [
+            ['pengguna', 'Pengguna', 'users', ['admin']],
+            ['pengaturan', 'Pengaturan', 'settings', ['admin']],
+        ]],
+    ];
+?>
+<aside class="side" aria-label="Navigasi utama">
+    <a class="brand" href="#ringkasan"><b>ATLAS 3SIXTY</b></a>
+    <div class="scope" id="navScope" title="Ringkasan cakupan scene">
+        <?php echo $shellApproved ? '&nbsp;' : 'Akun menunggu persetujuan'; ?>
+    </div>
 
-    <!-- Bagian Kanan: Tema, Status User & Logout -->
-    <div class="nav-user-info">
-        <button type="button" id="btnThemeToggle" title="Ganti tema terang/gelap">🌙</button>
-        <div id="userHeader">
-            <span>Halo, <strong><?php echo htmlspecialchars($_SESSION['user']); ?> <?php echo htmlspecialchars($_SESSION['role']); ?></strong></span>
-            <a href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>">Logout</a>
+    <nav class="nav shell-nav" aria-label="Navigasi aplikasi">
+        <?php foreach ($shellGroups as [$shellGroup, $shellItems]): ?>
+            <?php
+            $visibleItems = array_values(array_filter($shellItems, function ($item) use ($shellApproved, $userRole) {
+                return $shellApproved && in_array($userRole, $item[3], true);
+            }));
+            if (!$visibleItems) {
+                continue;
+            }
+            ?>
+            <?php if ($shellGroup): ?>
+                <div class="nav-group"><?php echo htmlspecialchars($shellGroup, ENT_QUOTES); ?></div>
+            <?php endif; ?>
+            <?php foreach ($visibleItems as [$shellRoute, $shellLabel, $shellIcon]): ?>
+                <a href="#<?php echo htmlspecialchars($shellRoute, ENT_QUOTES); ?>"
+                   data-route="<?php echo htmlspecialchars($shellRoute, ENT_QUOTES); ?>"
+                   title="<?php echo htmlspecialchars($shellLabel, ENT_QUOTES); ?>">
+                    <?php echo pv_icon($shellIcon); ?><span><?php echo htmlspecialchars($shellLabel, ENT_QUOTES); ?></span>
+                    <?php if ($shellRoute === 'temuan'): ?><span class="count" id="navObsCount"></span><?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+        <?php endforeach; ?>
+    </nav>
+
+    <div class="side-foot">
+        <div class="me">
+            <span class="avatar" style="--avatar-h:<?php echo $shellHue; ?>" aria-hidden="true"><?php echo htmlspecialchars($shellInitials, ENT_QUOTES); ?></span>
+            <div class="who">
+                <?php echo htmlspecialchars($shellName, ENT_QUOTES); ?>
+                <span><?php echo htmlspecialchars($shellRoleLabel, ENT_QUOTES); ?></span>
+            </div>
+            <a class="me-out" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>">Keluar</a>
         </div>
     </div>
-</nav>
+</aside>
+
+<header class="top">
+    <button type="button" class="icon-btn shell-nav-toggle" id="shellNavToggle" aria-label="Buka navigasi" aria-expanded="false" aria-controls="appShell">
+        <?php echo pv_icon('menu', 18); ?>
+    </button>
+    <a class="top-brand" href="#ringkasan">ATLAS 3SIXTY</a>
+
+    <?php if ($shellApproved): ?>
+        <form class="search" role="search" id="shellSearch">
+            <span class="search-icon"><?php echo pv_icon('search', 16); ?></span>
+            <label class="sr" for="shellSearchInput">Cari tag, scene, atau temuan</label>
+            <input id="shellSearchInput" type="text" placeholder="Cari tag, scene, atau temuan" autocomplete="off">
+            <kbd>Ctrl K</kbd>
+        </form>
+    <?php else: ?>
+        <div class="search search-muted">Akun Anda sedang ditinjau admin.</div>
+    <?php endif; ?>
+
+    <button type="button" id="btnThemeToggle" class="icon-btn" title="Ganti tema terang atau gelap" aria-label="Ganti tema">
+        <?php echo pv_icon('moon', 18); ?>
+    </button>
+</header>
+
+<div id="shellNavBackdrop" class="shell-nav-backdrop" hidden></div>
 <?php endif; ?>

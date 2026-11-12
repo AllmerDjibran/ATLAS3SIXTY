@@ -1,109 +1,102 @@
-<!--Login/Register-->
-<div id="loginOverlay" class="<?php echo $isLoggedIn ? 'hidden' : ''; ?>">
-    <!-- login features and powered by-->
-    <div id="loginFeatures">
-        <div><span>📌</span> Tag &amp; annotate equipment</div>
-        <div><span>📊</span> Live PI Historian values</div>
-        <div><span>📄</span> Datasheet quick-access</div>
-        <div><span>🗺</span> GPS-linked panoramas</div>
-    </div>
-    <div id="poweredBy">
-        <span>Powered by HSC RU Balikpapan</span>
-    </div>
-
-    <!--login/register form panel-->
-    <div id="formPanel">
-        <div id="formTabs">
-            <button type="button" id="tabLogin" class="loginTab tabActive">Sign in</button>
-            <button type="button" id="tabRegister" class="loginTab">Register</button>
+<?php
+// Layar Masuk dan Minta akses. Form tetap POST ke auth.php dengan token CSRF;
+// status tab ditentukan server (mode=register atau pesan hasil pendaftaran).
+if (!$isLoggedIn):
+    $pvAuthMode = (isset($_GET['mode']) && $_GET['mode'] === 'register') ? 'register' : 'login';
+    if (isset($_SESSION['reg_message'])) {
+        $pvAuthMode = 'register';
+    }
+    $pvLoginError = (string) ($_SESSION['login_error'] ?? '');
+    unset($_SESSION['login_error']);
+    $pvRegMessage = (string) ($_SESSION['reg_message'] ?? '');
+    unset($_SESSION['reg_message']);
+    $pvLogoutReason = (string) ($_COOKIE['pv_logout_reason'] ?? '');
+    $pvLogoutMessages = [
+        'concurrent' => 'Sesi Anda dihentikan karena akun ini login di tempat lain.',
+    ];
+    $pvLogoutNotice = $pvLogoutMessages[$pvLogoutReason] ?? '';
+?>
+<div id="authRoot">
+    <div class="auth">
+        <div class="auth-photo">
+            <img src="<?= pv_asset('assets/photos/refinery-tanks-2.jpg') ?>" alt="Jalur pipa di atas penyangga menuju tangki timbun">
+            <div class="scrim"></div>
+            <div class="cap">
+                <p>Lihat peralatan kilang dari tempat Anda berdiri: tag, nilai PI, dan temuan lapangan dalam satu panorama.</p>
+                <p class="credit2">Foto contoh: "Refinery Tanks 2" oleh Carl Young, <a href="https://creativecommons.org/licenses/by-sa/4.0" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</p>
+            </div>
         </div>
 
-        <!-- Sign In -->
-        <div id="panelLogin">
-            <form id="loginForm" autocomplete="on" method="POST" action="auth.php">
+        <div class="auth-form">
+            <p class="brand auth-title">ATLAS 3SIXTY</p>
+
+            <div class="tabs" role="tablist" style="margin-bottom:0">
+                <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'login' ? 'true' : 'false' ?>" onclick="location.href='index.php'">Masuk</button>
+                <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'register' ? 'true' : 'false' ?>" onclick="location.href='index.php?mode=register'">Minta akses</button>
+            </div>
+
+            <?php if ($pvLogoutNotice !== ''): ?>
+            <div class="notice" style="margin-top:24px"><?= htmlspecialchars($pvLogoutNotice, ENT_QUOTES) ?> Masuk lagi untuk melanjutkan.</div>
+            <?php endif; ?>
+
+            <?php if ($pvAuthMode === 'login'): ?>
+            <form id="loginForm" method="POST" action="auth.php" autocomplete="on">
                 <input type="hidden" name="action_type" value="login">
                 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
-                <div class="loginField">
-                    <span class="loginFieldIcon">👤</span>
-                    <input id="inputUser" type="text" name="inputUser" placeholder="Username" autocomplete="username" required/>
+                <div class="field">
+                    <label for="inputUser">Nama pengguna</label>
+                    <input class="input" id="inputUser" name="inputUser" autocomplete="username" required>
                 </div>
 
-                <div class="loginField">
-                    <span class="loginFieldIcon">🔒</span>
-                    <input id="inputPass" type="password" name="inputPass" placeholder="Password" autocomplete="current-password" required />
-                    <button type="button" class="loginTogglePwd" tabindex="-1" onclick="this.previousElementSibling.type=this.previousElementSibling.type==='password'?'text':'password';this.textContent=this.previousElementSibling.type==='password'?'👁':'🙈'">👁</button>
+                <div class="field">
+                    <label for="inputPass">Kata sandi</label>
+                    <div class="pwd">
+                        <input class="input" id="inputPass" name="inputPass" type="password" autocomplete="current-password" required>
+                        <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button>
+                    </div>
+                    <span class="err" id="loginError" role="alert"<?php echo $pvLoginError === '' ? ' hidden' : ''; ?>><?= htmlspecialchars($pvLoginError, ENT_QUOTES) ?></span>
                 </div>
 
-                <?php 
-                $pv_logout_reason = $_COOKIE['pv_logout_reason'] ?? '';
-                $pv_logout_messages = [
-                    'concurrent' => '⚠ Sesi Anda dihentikan karena akun ini login di tempat lain.',
-                ];
-                if (isset($_SESSION['login_error'])) {
-                    echo '<div id="loginError" class="loginMsg loginMsg--error">'
-                        . htmlspecialchars((string) $_SESSION['login_error'], ENT_QUOTES) . '</div>';
-                    unset($_SESSION['login_error']); // Hapus setelah ditampilkan agar tidak muncul terus
-                } elseif (isset($pv_logout_messages[$pv_logout_reason])) {
-                    echo '<div id="loginError" class="loginMsg loginMsg--error">' . htmlspecialchars($pv_logout_messages[$pv_logout_reason], ENT_QUOTES) . '</div>';
-                } else {
-                    echo '<div id="loginError" class="hidden loginMsg loginMsg--error"></div>';
-                }
-                ?>
-                <button type="submit" id="loginBtn">Sign In →</button>
+                <button class="btn primary" type="submit">Masuk <?php echo pv_icon('arrow-right', 16); ?></button>
             </form>
-        </div>
-
-        <!-- Register -->
-        <div id="panelRegister" class="hidden">
-            <!-- menampilkan pesan error -->
-            <?php
-            if (isset($_SESSION['reg_message'])) {
-                echo $_SESSION['reg_message'];
-                unset($_SESSION['reg_message']);
-                
-                // Memastikan tab register otomatis terbuka menggunakan JS langsung
-                echo "<script>
-                    window.addEventListener('load', function() {
-                        const regTab = document.getElementById('tabRegister');
-                        const regPanel = document.getElementById('panelRegister');
-                        const loginTab = document.getElementById('tabLogin');
-                        const loginPanel = document.getElementById('panelLogin');
-
-                        if (regTab && regPanel && loginTab && loginPanel) {
-                            regTab.classList.add('tabActive');
-                            loginTab.classList.remove('tabActive');
-                            regPanel.classList.remove('hidden');
-                            loginPanel.classList.add('hidden');
-                        }
-                    });
-                </script>";
-            }
-            ?>
-
-            <form id="registerForm" autocomplete="off" method="POST" action="auth.php">
+            <p class="small muted" style="margin-top:16px">Lima kali salah kata sandi mengunci akun selama 15 menit.</p>
+            <?php else: ?>
+            <form id="registerForm" method="POST" action="auth.php" autocomplete="off">
                 <input type="hidden" name="action_type" value="register">
                 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
-                <div class="loginField">
-                    <span class="loginFieldIcon">👤</span>
-                    <input id="regUser" type="text" name="regUser" placeholder="Choose a username" required />
+                <div class="field">
+                    <label for="regUser">Nama pengguna</label>
+                    <input class="input" id="regUser" name="regUser" autocomplete="username" required>
                 </div>
 
-                <div class="loginField">
-                    <span class="loginFieldIcon">🔒</span>
-                    <input id="regPass" type="password" name="regPass" placeholder="Password (min. 8 karakter)" minlength="8" required />
-                    <button type="button" class="loginTogglePwd" tabindex="-1" onclick="this.previousElementSibling.type=this.previousElementSibling.type==='password'?'text':'password';this.textContent=this.previousElementSibling.type==='password'?'👁':'🙈'">👁</button>
+                <div class="field">
+                    <label for="regPass">Kata sandi</label>
+                    <div class="pwd">
+                        <input class="input" id="regPass" name="regPass" type="password" autocomplete="new-password" aria-describedby="regPassHint" required>
+                        <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button>
+                    </div>
+                    <span class="hint" id="regPassHint">Minimal 8 karakter dan tidak sama dengan nama pengguna.</span>
                 </div>
 
-                <div class="loginField">
-                    <span class="loginFieldIcon">✅</span>
-                    <input id="regPass2" type="password" name="regPass2" placeholder="Confirm password" required />
-                    <button type="button" class="loginTogglePwd" tabindex="-1" onclick="this.previousElementSibling.type=this.previousElementSibling.type==='password'?'text':'password';this.textContent=this.previousElementSibling.type==='password'?'👁':'🙈'">👁</button>
+                <div class="field">
+                    <label for="regPass2">Ulangi kata sandi</label>
+                    <div class="pwd">
+                        <input class="input" id="regPass2" name="regPass2" type="password" autocomplete="new-password" required>
+                        <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button>
+                    </div>
                 </div>
-                <button type="submit" id="registerBtn">Request Access →</button>
+
+                <?php if ($pvRegMessage !== ''): ?>
+                <div class="notice" role="alert"><?php echo $pvRegMessage; ?></div>
+                <?php endif; ?>
+
+                <button class="btn primary" type="submit">Kirim permintaan <?php echo pv_icon('arrow-right', 16); ?></button>
             </form>
-            <p class="loginHint">New accounts require <strong>admin approval</strong> before sign-in.</p>
+            <p class="small muted" style="margin-top:16px">Admin akan meninjau permintaan Anda. Sampai disetujui, akun belum bisa membuka fitur apa pun.</p>
+            <?php endif; ?>
         </div>
     </div>
 </div>
+<?php endif; ?>

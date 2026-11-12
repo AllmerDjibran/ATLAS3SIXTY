@@ -313,6 +313,11 @@ api_get "/auth.php?logout=1&csrf=$LOGOUT_TOKEN" "$JAR_LOGOUT"
 expect_status 302 "Logout dengan CSRF"
 api_get "/getScenes.php" "$JAR_LOGOUT"
 expect_status 401 "Sesi berakhir setelah logout"
+api_get "/getScenes.php" "$JAR_VISITOR"
+expect_status 401 "Token sesi lama tetap tidak valid setelah logout sesi terbaru"
+login "$JAR_VISITOR" "visitor" "TestPass#2026"
+api_get "/getScenes.php" "$JAR_VISITOR"
+expect_status 200 "Visitor masuk kembali untuk pengujian berikutnya"
 
 # Sesi tidak boleh berakhir karena idle: session_check tetap valid tanpa heartbeat
 sleep 2
@@ -563,6 +568,8 @@ expect_json "data.status" "Open" "Status observation awal"
 api_form POST "/observationController.php" "$JAR_ADMIN" "action=set_status" "id=$OBS_ID" "status=In Progress"
 expect_status 200 "Ubah status observation"
 expect_json "data.status" "In Progress" "Status observation baru"
+api_get "/dashboardController.php" "$JAR_ADMIN"
+expect_contains "Dikerjakan" "Aktivitas dashboard memakai status Indonesia"
 
 api_form POST "/observationController.php" "$JAR_ADMIN" \
     "action=save" "title=Obs Salah" "scene_id=999999" "pitch=0" "yaw=0"
@@ -609,6 +616,12 @@ api_form POST "/observationController.php" "$JAR_ADMIN" \
     "has_media_field=1" "media_paths[]=$MEDIA_PATH"
 expect_status 200 "Simpan observation dengan media"
 expect_json "data.media_count" "1" "Media observation terhubung"
+api_get "/observationController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
+expect_status 200 "Daftar observation membawa media"
+expect_json "data.0.media.0" "$MEDIA_PATH" "Media per baris daftar observation"
+api_get "/observationController.php?compact=1" "$JAR_ADMIN"
+expect_status 200 "Daftar observation ringkas membawa media"
+expect_json "data.0.media.0" "$MEDIA_PATH" "Media per baris daftar ringkas"
 
 api_form POST "/observationController.php" "$JAR_ADMIN" \
     "action=save" "id=$OBS_ID" "title=Obs A" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" \
@@ -712,8 +725,12 @@ expect_status 409 "Admin tidak boleh menghapus diri sendiri"
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=unknown"
 expect_status 405 "Aksi user tidak dikenal"
 
+db_scalar "INSERT INTO user_presence (username, last_seen) VALUES ('testuser', datetime('now'))" >/dev/null
+[ "$(db_scalar "SELECT COUNT(*) FROM user_presence WHERE username = 'testuser'")" = "1" ] && ok || bad "Presence user uji tidak tersimpan"
+
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$TEST_USER_ID"
 expect_status 200 "Hapus user uji"
+[ "$(db_scalar "SELECT COUNT(*) FROM user_presence WHERE username = 'testuser'")" = "0" ] && ok || bad "Presence akun terhapus masih ada"
 api_get "/getScenes.php" "$JAR_TESTUSER2"
 expect_status 401 "Sesi user berakhir setelah akun dihapus"
 
@@ -772,6 +789,13 @@ api_get "/dashboardController.php" "$JAR_ADMIN"
 expect_status 200 "Dashboard admin"
 expect_json "status" "success" "Dashboard admin"
 expect_json "canViewUsers" "true" "Dashboard admin boleh melihat user"
+expect_contains '"name":"Kontributor"' "Dashboard memakai label peran Indonesia"
+expect_not_contains '"name":"Contributor"' "Label peran Inggris tidak dikirim"
+db_scalar "INSERT INTO rp_report_log (action, report_title, recipients, file_name, user, timestamp) VALUES ('email','Laporan Email','','','admin','2099-01-01T00:00:03+00:00'),('print','Laporan Cetak','','','admin','2099-01-01T00:00:02+00:00'),('save','Laporan Simpan','','','admin','2099-01-01T00:00:01+00:00')" >/dev/null
+api_get "/dashboardController.php" "$JAR_ADMIN"
+expect_contains "Laporan dikirim: Laporan Email" "Aktivitas laporan email berbahasa Indonesia"
+expect_contains "Laporan dicetak: Laporan Cetak" "Aktivitas laporan cetak berbahasa Indonesia"
+expect_contains "Laporan disimpan: Laporan Simpan" "Aktivitas laporan simpan berbahasa Indonesia"
 [ "$(json_get stats.kpis.scenes)" = "$(db_scalar 'SELECT COUNT(*) FROM scenes')" ] && ok || bad "Statistik scene dashboard tidak sesuai"
 api_get "/dashboardController.php" "$JAR_VISITOR"
 expect_status 200 "Dashboard visitor"
@@ -799,20 +823,132 @@ api_json POST "/proceduresController.php" "$JAR_CONTRIB" \
     '{"action":"save_scenario","scenario":{"id":"sc1","title":"Skenario"}}'
 expect_status 403 "Contributor tidak boleh menyimpan skenario"
 
+SC_STEP='{"id":"st1","instructions":"Periksa tekanan","tasks":[{"label":"Buka valve","correct":true},{"label":"Tutup valve","correct":false}]}'
 api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"save_scenario","scenario":{"id":"sc1","title":"Skenario Uji","steps":[]}}'
+    '{"action":"save_scenario","scenario":{"id":"sc1","title":"Skenario Uji","steps":['"$SC_STEP"']}}'
 expect_status 200 "Admin menyimpan skenario"
-
 api_get "/proceduresController.php?what=scenarios" "$JAR_ADMIN"
 expect_status 200 "Admin membaca skenario"
 expect_contains "Skenario Uji" "Skenario tersimpan"
 
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-bad","title":"Penilaian Salah","grading":{"passingScore":200},"steps":['"$SC_STEP"']}}'
+expect_status 422 "Nilai penilaian di luar 0-100 ditolak"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-bad","title":"Satu Tindakan","steps":[{"id":"st1","instructions":"X","tasks":[{"label":"Hanya","correct":true}]}]}}'
+expect_status 422 "Langkah dengan kurang dari dua tindakan ditolak"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-legacy","title":"Daftar Lama","enrolled":["admin"],"steps":['"$SC_STEP"']}}'
+expect_status 422 "Pendaftaran peserta memakai username ditolak"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"","title":"Tanpa ID","steps":['"$SC_STEP"']}}'
+expect_status 422 "Skenario tanpa id ditolak"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" 'bukan-json'
+expect_status 422 "Body JSON procedures tidak valid"
+
+ADMIN_ID="$(db_scalar "SELECT id FROM users WHERE username = 'admin'")"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-own","title":"Skenario Ownership","enrolledIds":['"$ADMIN_ID"'],"enrollmentScope":"selected","steps":['"$SC_STEP"']}}'
+expect_status 200 "Admin membuat skenario ownership"
 api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run1","scenarioId":"sc1","score":80,"passed":true}}'
-expect_status 200 "Visitor menyimpan hasil simulasinya"
+    '{"action":"start_run","scenarioId":"sc-own"}'
+expect_status 403 "Peserta tidak terdaftar tidak dapat memulai skenario terbatas"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"start_run","scenarioId":"tidak-ada"}'
+expect_status 404 "Run untuk skenario tidak ada ditolak"
+
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"start_run","scenarioId":"sc1"}'
+expect_status 200 "Visitor memulai simulasi lewat server"
+RUN1="$(json_get data.run.id)"
+case "$RUN1" in run_*) ok ;; *) bad "ID run tidak diterbitkan server: [$RUN1]" ;; esac
 api_get "/proceduresController.php?what=runs" "$JAR_VISITOR"
-expect_status 200 "Visitor membaca run miliknya"
-expect_contains "run1" "Run visitor tersimpan"
+expect_not_contains "$RUN1" "Run yang masih aktif tidak tampil di riwayat"
+
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN1\",\"stepIndex\":0,\"taskIndex\":1,\"requestId\":\"req-wrong-0001\"}"
+expect_status 200 "Salah pilih dicatat server"
+expect_json "data.run.stepResults.0.wrongAttempts" "1" "Salah pilih menambah hitungan"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN1\",\"stepIndex\":0,\"taskIndex\":1,\"requestId\":\"req-wrong-0001\"}"
+expect_status 200 "Pengiriman ulang tindakan idempoten"
+expect_json "data.run.stepResults.0.wrongAttempts" "1" "Pengiriman ulang tidak menambah hitungan"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN1\",\"stepIndex\":0,\"taskIndex\":0,\"requestId\":\"req-wrong-0001\"}"
+expect_status 409 "ID tindakan yang sama untuk pilihan lain ditolak"
+api_json POST "/proceduresController.php" "$JAR_CONTRIB" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN1\",\"stepIndex\":0,\"taskIndex\":0,\"requestId\":\"req-foreign-01\"}"
+expect_status 403 "Run milik user lain tidak bisa dikerjakan"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN1\",\"stepIndex\":0,\"taskIndex\":0,\"requestId\":\"req-right-0001\"}"
+expect_status 200 "Tindakan benar dicatat server"
+api_json POST "/proceduresController.php" "$JAR_CONTRIB" \
+    "{\"action\":\"save_run\",\"runId\":\"$RUN1\"}"
+expect_status 403 "Run milik user lain tidak bisa disimpan"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"save_run\",\"runId\":\"$RUN1\",\"score\":5,\"passed\":false}"
+expect_status 200 "Pemilik menyimpan hasil simulasi"
+expect_json "data.run.state" "complete" "Run diselesaikan server"
+expect_json "data.run.score" "100" "Skor dihitung server, bukan dari client"
+[ "$(db_scalar "SELECT score FROM procedure_runs WHERE id = '$RUN1'")" = "100" ] && ok || bad "Skor tersimpan bukan hasil hitungan server"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"save_run\",\"runId\":\"$RUN1\",\"score\":5}"
+expect_status 200 "Menyimpan ulang run selesai tidak menggandakan"
+expect_json "data.run.score" "100" "Skor run selesai tetap hasil server"
+
+# BUG-05: langkah opsional tidak boleh membuat langkah wajib berikutnya dianggap tidak berurutan.
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc-opt","title":"Skenario Opsional","steps":[{"id":"o1","instructions":"Opsional","required":false,"tasks":[{"label":"A","correct":true},{"label":"B","correct":false}]},{"id":"o2","instructions":"Wajib satu","tasks":[{"label":"A","correct":true},{"label":"B","correct":false}]},{"id":"o3","instructions":"Wajib dua","tasks":[{"label":"A","correct":true},{"label":"B","correct":false}]}]}}'
+expect_status 200 "Admin membuat skenario dengan langkah opsional"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"start_run","scenarioId":"sc-opt"}'
+expect_status 200 "Visitor memulai skenario opsional"
+RUN2="$(json_get data.run.id)"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN2\",\"stepIndex\":1,\"taskIndex\":0,\"requestId\":\"req-opt-000001\"}"
+expect_status 200 "Langkah wajib pertama selesai"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"choose_task\",\"runId\":\"$RUN2\",\"stepIndex\":2,\"taskIndex\":0,\"requestId\":\"req-opt-000002\"}"
+expect_status 200 "Langkah wajib kedua selesai"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"save_run\",\"runId\":\"$RUN2\"}"
+expect_status 200 "Hasil skenario opsional disimpan"
+expect_json "data.run.score" "100" "Melewati langkah opsional tidak menurunkan skor"
+expect_json "data.run.outOfOrder" "0" "Langkah opsional tidak dihitung sebagai penghalang urutan"
+
+# BUG-08: run lama menyimpan snapshot definisi saat simulasi dikerjakan.
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"save_scenario","scenario":{"id":"sc1","title":"Skenario Uji","steps":[{"id":"st2","instructions":"Instruksi baru","tasks":[{"label":"Buka valve","correct":true},{"label":"Tutup valve","correct":false}]}]}}'
+expect_status 200 "Admin mengubah skenario setelah ada run"
+api_get "/proceduresController.php?what=scenarios" "$JAR_ADMIN"
+expect_contains "Instruksi baru" "Skenario memakai instruksi terbaru"
+api_get "/proceduresController.php?what=runs" "$JAR_VISITOR"
+expect_contains '"instructions":"Periksa tekanan"' "Run lama tetap memakai instruksi saat dikerjakan"
+expect_not_contains '"instructions":"Instruksi baru"' "Riwayat run tidak memakai definisi terbaru"
+
+api_get "/proceduresController.php?what=runs" "$JAR_CONTRIB"
+expect_not_contains "$RUN1" "Run user lain tidak tampil bagi contributor"
+
+# BUG-10: run lama hanya menyimpan username; akun bernama sama tidak mewarisinya.
+db_scalar "INSERT INTO procedure_runs (id,scenario_id,username,start_time,end_time,step_results,score,passed,timed_out,out_of_order) VALUES ('run-legacy','sc1','visitor','2026-01-01T00:00:00.000Z','2026-01-01T00:01:00.000Z','[]',100,1,0,0)" >/dev/null
+api_get "/proceduresController.php?what=runs" "$JAR_VISITOR"
+expect_not_contains "run-legacy" "Run tanpa identitas pengguna tidak diwariskan ke akun bernama sama"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","runId":"run-legacy"}'
+expect_status 403 "Run lama tanpa identitas tidak dapat diubah akun bernama sama"
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    '{"action":"save_run","runId":"run-palsu"}'
+expect_status 404 "Run yang tidak diterbitkan server ditolak"
+
+api_json POST "/proceduresController.php" "$JAR_VISITOR" \
+    "{\"action\":\"delete_run\",\"id\":\"$RUN1\"}"
+expect_status 403 "Visitor tidak boleh menghapus run"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    "{\"action\":\"delete_run\",\"id\":\"$RUN1\"}"
+expect_status 200 "Admin menghapus run"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    "{\"action\":\"delete_run\",\"id\":\"$RUN1\"}"
+expect_status 404 "Hapus run yang sudah hilang"
 
 api_json POST "/proceduresController.php" "$JAR_ADMIN" \
     '{"action":"delete_scenario","id":"sc1"}'
@@ -820,59 +956,12 @@ expect_status 200 "Admin menghapus skenario"
 api_json POST "/proceduresController.php" "$JAR_ADMIN" \
     '{"action":"delete_scenario","id":"sc1"}'
 expect_status 404 "Hapus skenario yang sudah hilang"
-
-api_json POST "/proceduresController.php" "$JAR_ADMIN" 'bukan-json'
-expect_status 422 "Body JSON procedures tidak valid"
-
-# ==========================================================
-section "Procedures lanjutan"
-# ==========================================================
-api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"save_scenario","scenario":{"id":"","title":"Tanpa ID"}}'
-expect_status 422 "Skenario tanpa id ditolak"
-api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"save_scenario","scenario":{"id":"sc-own","title":"Skenario Ownership"}}'
-expect_status 200 "Admin membuat skenario ownership"
-
-api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"save_run","run":{"id":"run-missing","scenarioId":"tidak-ada","score":50}}'
-expect_status 404 "Run untuk skenario tidak ada ditolak"
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":101}}'
-expect_status 422 "Skor di atas 100 ditolak"
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":-1}}'
-expect_status 422 "Skor negatif ditolak"
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":50,"outOfOrder":-2}}'
-expect_status 422 "Out of order negatif ditolak"
-
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":50,"passed":true}}'
-expect_status 200 "Visitor menyimpan run miliknya"
-api_json POST "/proceduresController.php" "$JAR_CONTRIB" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":90}}'
-expect_status 403 "Run milik user lain tidak bisa ditimpa"
-[ "$(db_scalar "SELECT score FROM procedure_runs WHERE id = 'run-own'")" = "50" ] && ok || bad "Skor run berubah setelah update ditolak"
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"save_run","run":{"id":"run-own","scenarioId":"sc-own","score":75}}'
-expect_status 200 "Pemilik dapat memperbarui run"
-[ "$(db_scalar "SELECT score FROM procedure_runs WHERE id = 'run-own'")" = "75" ] && ok || bad "Skor run tidak diperbarui"
-api_get "/proceduresController.php?what=runs" "$JAR_CONTRIB"
-expect_not_contains "run-own" "Run user lain tidak tampil bagi contributor"
-
-api_json POST "/proceduresController.php" "$JAR_VISITOR" \
-    '{"action":"delete_run","id":"run-own"}'
-expect_status 403 "Visitor tidak boleh menghapus run"
-api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"delete_run","id":"run-own"}'
-expect_status 200 "Admin menghapus run"
-api_json POST "/proceduresController.php" "$JAR_ADMIN" \
-    '{"action":"delete_run","id":"run-own"}'
-expect_status 404 "Hapus run yang sudah hilang"
 api_json POST "/proceduresController.php" "$JAR_ADMIN" \
     '{"action":"delete_scenario","id":"sc-own"}'
 expect_status 200 "Admin menghapus skenario ownership"
+api_json POST "/proceduresController.php" "$JAR_ADMIN" \
+    '{"action":"delete_scenario","id":"sc-opt"}'
+expect_status 200 "Admin menghapus skenario opsional"
 
 # ==========================================================
 section "Reports lanjutan"
@@ -887,10 +976,10 @@ api_json POST "/reportController.php" "$JAR_ADMIN" \
     '{"action":"upsert_snippet","payload":{"name":"Tanpa ID"}}'
 expect_status 400 "Snippet tanpa id ditolak"
 api_json POST "/reportController.php" "$JAR_ADMIN" \
-    '{"action":"upsert_template","payload":{"id":"tpl1","name":"Template"}}'
+    '{"action":"upsert_template","payload":{"id":"tpl1","name":"Template","snippetIds":["snip1"]}}'
 expect_status 200 "Admin menambah template"
 api_json POST "/reportController.php" "$JAR_ADMIN" \
-    '{"action":"upsert_group","payload":{"id":"grp1","name":"Grup"}}'
+    '{"action":"upsert_group","payload":{"id":"grp1","name":"Grup","sceneIds":[],"scope":"all","confirmScopeAll":true}}'
 expect_status 200 "Admin menambah grup"
 api_get "/reportController.php?what=snippets" "$JAR_VISITOR"
 expect_contains "snip1" "Snippet tersimpan"
@@ -901,6 +990,9 @@ expect_contains "grp1" "Grup tersimpan"
 api_json POST "/reportController.php" "$JAR_ADMIN" \
     '{"action":"delete_snippet","payload":{"id":"snip1"}}'
 expect_status 200 "Admin menghapus snippet"
+expect_json "message" "Bagian laporan berhasil dihapus." "Label hapus snippet bahasa Indonesia"
+api_get "/reportController.php?what=templates" "$JAR_ADMIN"
+expect_not_contains "snip1" "Snippet terhapus dikeluarkan dari template"
 api_json POST "/reportController.php" "$JAR_ADMIN" \
     '{"action":"delete_snippet","payload":{"id":"snip1"}}'
 expect_status 404 "Hapus snippet yang sudah hilang"
@@ -1036,8 +1128,12 @@ api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panor
 expect_status 200 "Tambah scene dengan dependen"
 CAS_ID="$(json_get id)"
 CAS_PANO="$(db_scalar "SELECT panorama FROM scenes WHERE id = $CAS_ID")"
+api_upload POST "/tagController.php" "$JAR_ADMIN" "$TMP/sample.pdf" "datasheet" "action=upload_datasheet"
+expect_status 200 "Upload datasheet tag cascade"
+CAS_DS="$(json_get path)"
+expect_file "$CAS_DS" "Datasheet tag cascade tersimpan"
 api_form POST "/tagController.php" "$JAR_ADMIN" \
-    "scene_id=$CAS_ID" "label=Tag Cascade" "pitch=0" "yaw=0"
+    "scene_id=$CAS_ID" "label=Tag Cascade" "pitch=0" "yaw=0" "datasheet_url=$CAS_DS"
 expect_status 200 "Tambah tag pada scene cascade"
 api_form POST "/navLinkController.php" "$JAR_ADMIN" \
     "scene_id=$SCENE_A_ID" "target_scene_id=$CAS_ID" "label=Ke Cascade" "symbol=up"
@@ -1059,6 +1155,8 @@ api_form POST "/deleteScene.php" "$JAR_ADMIN" "id=$CAS_ID"
 expect_status 200 "Hapus scene dengan dependen"
 expect_no_file "$CAS_PANO" "Panorama scene cascade dihapus"
 expect_no_file "$CAS_MEDIA" "Media observation cascade dihapus"
+expect_no_file "$CAS_DS" "Datasheet tag cascade dihapus"
+[ "$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'delete' AND path = '$CAS_DS'")" = "1" ] && ok || bad "Hapus datasheet tidak tercatat di upload_events"
 [ "$(db_scalar "SELECT COUNT(*) FROM scenes WHERE id = $CAS_ID")" = "0" ] && ok || bad "Baris scene cascade masih ada"
 [ "$(db_scalar "SELECT COUNT(*) FROM observations WHERE scene_id = $CAS_ID")" = "0" ] && ok || bad "Observation cascade masih ada"
 [ "$(db_scalar "SELECT COUNT(*) FROM observation_attachments WHERE observation_id = '$CAS_OBS_ID'")" = "0" ] && ok || bad "Lampiran cascade masih ada"

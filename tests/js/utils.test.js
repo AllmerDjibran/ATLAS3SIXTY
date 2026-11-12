@@ -1,4 +1,4 @@
-// Unit test untuk fungsi murni di js/frontend/utils.js.
+// Unit test untuk fungsi murni di js/atlas/utils.js dan js/atlas/bridge.js.
 // Tidak membutuhkan dependency eksternal: cukup Node.js (>=18).
 'use strict';
 
@@ -7,8 +7,10 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('node:assert/strict');
 
-const utilsPath = path.join(__dirname, '..', '..', 'js', 'frontend', 'utils.js');
-const source = fs.readFileSync(utilsPath, 'utf8');
+const utilsPath = path.join(__dirname, '..', '..', 'js', 'atlas', 'utils.js');
+const bridgePath = path.join(__dirname, '..', '..', 'js', 'atlas', 'bridge.js');
+const utilsSource = fs.readFileSync(utilsPath, 'utf8');
+const bridgeSource = fs.readFileSync(bridgePath, 'utf8');
 
 let pass = 0;
 let fail = 0;
@@ -36,38 +38,54 @@ async function testAsync(name, fn) {
 }
 
 function loadUtils(options = {}) {
-    const fetchCalls = [];
     const controls = options.controls || [];
-
-    const meta = options.csrfToken ? { content: options.csrfToken } : null;
     const document = {
         readyState: 'complete',
         documentElement: { dataset: {} },
-        querySelector(selector) {
-            return selector === 'meta[name="csrf-token"]' ? meta : null;
-        },
-        querySelectorAll() {
-            return controls;
-        },
-        getElementById() {
-            return null;
-        },
+        querySelector() { return null; },
+        querySelectorAll() { return controls; },
+        getElementById() { return null; },
         addEventListener() {},
         createElement() {
-            return { appendChild() {}, addEventListener() {}, remove() {}, removeChild() {} };
+            return { appendChild() {}, addEventListener() {}, remove() {}, removeChild() {}, setAttribute() {} };
         },
         body: { appendChild() {} },
+        contains() { return false; },
     };
 
     const sandbox = {
         console,
         document,
         location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
-        localStorage: {
-            _data: {},
-            getItem(key) { return Object.prototype.hasOwnProperty.call(this._data, key) ? this._data[key] : null; },
-            setItem(key, value) { this._data[key] = String(value); },
+        localStorage: { getItem() { return null; }, setItem() {} },
+        URL,
+        Headers,
+        Request,
+        setTimeout,
+        clearTimeout,
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+
+    vm.createContext(sandbox);
+    vm.runInContext(utilsSource, sandbox, { filename: utilsPath });
+    return { sandbox };
+}
+
+function loadBridge(options = {}) {
+    const fetchCalls = [];
+    const meta = options.csrfToken ? { content: options.csrfToken } : null;
+    const document = {
+        querySelector(selector) {
+            return selector === 'meta[name="csrf-token"]' ? meta : null;
         },
+        baseURI: 'http://atlas.local/index.php',
+    };
+
+    const sandbox = {
+        console,
+        document,
+        location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
         URL,
         Headers,
         Request,
@@ -75,19 +93,15 @@ function loadUtils(options = {}) {
         clearTimeout,
         fetch(input, init) {
             fetchCalls.push({ input, init });
-            return options.fetchImpl
-                ? options.fetchImpl(input, init)
-                : Promise.resolve({ ok: true });
+            return Promise.resolve({ ok: true, text: async () => '{}' });
         },
     };
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
 
     vm.createContext(sandbox);
-    vm.runInContext(source, sandbox, { filename: utilsPath });
-    // Deklarasi const tidak menjadi properti global; ambil dari konteks.
-    const configReturn = vm.runInContext('atlasConfigReturn', sandbox);
-    return { sandbox, fetchCalls, configReturn };
+    vm.runInContext(bridgeSource, sandbox, { filename: bridgePath });
+    return { sandbox, fetchCalls };
 }
 
 function loadUtilsForToast() {
@@ -99,6 +113,7 @@ function loadUtilsForToast() {
             tagName: tag,
             _class: new Set(),
             _parent: null,
+            parentNode: null,
             style: {},
             dataset: {},
             classList: {
@@ -108,17 +123,19 @@ function loadUtilsForToast() {
             },
             setAttribute() {},
             append(...nodes) { nodes.forEach((n) => el.appendChild(n)); },
-            appendChild(child) { child._parent = el; kids.push(child); return child; },
+            appendChild(child) { child._parent = el; child.parentNode = el; kids.push(child); return child; },
             addEventListener() {},
             remove() {
                 if (!el._parent) return;
                 const i = el._parent.children.indexOf(el);
                 if (i >= 0) el._parent.children.splice(i, 1);
                 el._parent = null;
+                el.parentNode = null;
             },
             querySelectorAll() { return []; },
             textContent: '',
             className: '',
+            innerHTML: '',
         };
         // Getter berhitung: kode lama yang berputar pada children.length akan
         // melempar error di sini, bukan menggantung proses tes.
@@ -129,6 +146,7 @@ function loadUtilsForToast() {
                 return kids;
             },
         });
+        Object.defineProperty(el, 'firstElementChild', { get() { return kids[0] || null; } });
         return el;
     }
 
@@ -145,6 +163,7 @@ function loadUtilsForToast() {
         addEventListener() {},
         createElement: makeEl,
         body: bodyEl,
+        contains() { return false; },
     };
 
     const sandbox = {
@@ -157,13 +176,12 @@ function loadUtilsForToast() {
         Request,
         setTimeout,
         clearTimeout,
-        fetch: () => Promise.resolve({ ok: true }),
     };
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
 
     vm.createContext(sandbox);
-    vm.runInContext(source, sandbox, { filename: utilsPath });
+    vm.runInContext(utilsSource, sandbox, { filename: utilsPath });
     return { sandbox, containerEl: () => containerEl, toast: vm.runInContext('atlasToast', sandbox) };
 }
 
@@ -179,8 +197,13 @@ function control(props) {
     }, props);
 }
 
+const localOf = (d) => {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
 async function main() {
-    const { sandbox, fetchCalls, configReturn } = loadUtils({ csrfToken: 'csrf-test-token' });
+    const { sandbox } = loadUtils();
 
     console.log('\n=== escapeHtml ===');
     test('mengosongkan nilai kosong', () => {
@@ -191,43 +214,29 @@ async function main() {
     test('meng-escape karakter HTML', () => {
         assert.equal(
             sandbox.escapeHtml('<a href="x">Tom & Jerry\'s</a>'),
-            '&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#039;s&lt;/a&gt;'
+            '&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#39;s&lt;/a&gt;'
         );
     });
 
-    console.log('\n=== atlasCsvCell ===');
-    test('teks biasa tidak diubah', () => {
-        assert.equal(sandbox.atlasCsvCell('Hello'), 'Hello');
-        assert.equal(sandbox.atlasCsvCell(''), '');
+    console.log('\n=== atlasCsv ===');
+    test('header apa adanya, sel dikutip dan tanda kutip digandakan', () => {
+        const csv = sandbox.atlasCsv(
+            [{ a: 'Halo', b: 'x"y' }],
+            [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }]
+        );
+        assert.equal(csv, '\uFEFFA,B\r\n"Halo","x""y"');
     });
-    test('angka tetap numerik', () => {
-        assert.equal(sandbox.atlasCsvCell('-1.5'), '-1.5');
-        assert.equal(sandbox.atlasCsvCell('+62'), '+62');
-        assert.equal(sandbox.atlasCsvCell('1e-3'), '1e-3');
-    });
-    test('awalan formula diberi apostrof', () => {
-        assert.equal(sandbox.atlasCsvCell('=SUM(A1)'), "'=SUM(A1)");
-        assert.equal(sandbox.atlasCsvCell('+cmd'), "'+cmd");
-        assert.equal(sandbox.atlasCsvCell('-cmd'), "'-cmd");
-        assert.equal(sandbox.atlasCsvCell('@cmd'), "'@cmd");
-        assert.equal(sandbox.atlasCsvCell('\tx'), "'\tx");
-    });
-
-    console.log('\n=== atlasParseDate / atlasLocalDateTime ===');
-    test('timestamp UTC naive dibaca sebagai UTC', () => {
-        assert.equal(sandbox.atlasParseDate('2026-01-02 03:04:05').toISOString(), '2026-01-02T03:04:05.000Z');
-    });
-    test('zona waktu eksplisit dihormati', () => {
-        assert.equal(sandbox.atlasParseDate('2026-01-02T03:04:05+07:00').toISOString(), '2026-01-01T20:04:05.000Z');
-        assert.equal(sandbox.atlasParseDate('2026-01-02T03:04:05Z').toISOString(), '2026-01-02T03:04:05.000Z');
-    });
-    test('nilai tidak valid menjadi null', () => {
-        assert.equal(sandbox.atlasParseDate(''), null);
-        assert.equal(sandbox.atlasParseDate('bukan tanggal'), null);
-    });
-    test('nilai kosong/tidak valid dikembalikan apa adanya', () => {
-        assert.equal(sandbox.atlasLocalDateTime(''), '');
-        assert.equal(sandbox.atlasLocalDateTime('bukan tanggal'), 'bukan tanggal');
+    test('awalan formula diberi apostrof, angka murni tetap numerik', () => {
+        const out = (v) => sandbox.atlasCsv([{ a: v }], [{ key: 'a', label: 'A' }]).split('\r\n')[1];
+        assert.equal(out('=SUM(A1)'), '"\'=SUM(A1)"');
+        assert.equal(out('+cmd'), '"\'+cmd"');
+        assert.equal(out('-cmd'), '"\'-cmd"');
+        assert.equal(out('@cmd'), '"\'@cmd"');
+        assert.equal(out('\tx'), '"\'\tx"');
+        assert.equal(out('-1.5'), '"-1.5"');
+        assert.equal(out('+62'), '"+62"');
+        assert.equal(out('1e-3'), '"1e-3"');
+        assert.equal(out(''), '""');
     });
 
     console.log('\n=== atlasSafeUrl ===');
@@ -277,81 +286,40 @@ async function main() {
         assert.equal(sandbox.atlasIsDirty(root, baseline), true);
     });
 
-    console.log('\n=== atlasConfigReturn ===');
-    test('remember lalu consume mengosongkan target', () => {
-        assert.equal(configReturn.targetId, null);
-        configReturn.remember('formScene');
-        assert.equal(configReturn.targetId, 'formScene');
-        configReturn.consume();
-        assert.equal(configReturn.targetId, null);
+    console.log('\n=== atlasUtcLocal ===');
+    test('timestamp UTC naive dikonversi ke jam lokal', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(bridge.atlasUtcLocal('2026-01-02 03:04:05'), localOf(new Date('2026-01-02T03:04:05Z')));
     });
-
-    console.log('\n=== atlasLoadScenes ===');
-    await testAsync('panggilan bersamaan berbagi satu request', async () => {
-        let release;
-        const response = new Promise(resolve => { release = resolve; });
-        const { sandbox, fetchCalls } = loadUtils({ fetchImpl: () => response });
-
-        const first = sandbox.atlasLoadScenes();
-        const second = sandbox.atlasLoadScenes();
-        assert.equal(fetchCalls.length, 1);
-
-        release({ json: async () => ({ status: 'success', data: [{ id: 1 }] }) });
-        const [a, b] = await Promise.all([first, second]);
-        assert.equal(a, b);
-        assert.deepEqual(JSON.parse(JSON.stringify(a)), { status: 'success', data: [{ id: 1 }] });
-
-        // Hasil sukses di-cache sebentar: panggilan berikutnya tidak memicu request baru.
-        await sandbox.atlasLoadScenes();
-        assert.equal(fetchCalls.length, 1);
+    test('zona waktu eksplisit dihormati', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(
+            bridge.atlasUtcLocal('2026-01-02T03:04:05+07:00'),
+            localOf(new Date('2026-01-02T03:04:05+07:00'))
+        );
+        assert.equal(bridge.atlasUtcLocal('2026-01-02T03:04:05Z'), localOf(new Date('2026-01-02T03:04:05Z')));
     });
-    await testAsync('force melewati cache hasil', async () => {
-        const { sandbox, fetchCalls } = loadUtils({
-            fetchImpl: () => Promise.resolve({ json: async () => ({ status: 'success', data: [] }) }),
-        });
-        await sandbox.atlasLoadScenes();
-        await sandbox.atlasLoadScenes();
-        assert.equal(fetchCalls.length, 1);
-        await sandbox.atlasLoadScenes(true);
-        assert.equal(fetchCalls.length, 2);
-    });
-    await testAsync('force memulai request baru', async () => {
-        const { sandbox, fetchCalls } = loadUtils({
-            fetchImpl: () => new Promise(() => {}),
-        });
-        sandbox.atlasLoadScenes();
-        sandbox.atlasLoadScenes(true);
-        assert.equal(fetchCalls.length, 2);
-    });
-    await testAsync('kegagalan tidak menyisakan request berjalan', async () => {
-        let calls = 0;
-        const { sandbox, fetchCalls } = loadUtils({
-            fetchImpl: () => {
-                calls++;
-                return calls === 1
-                    ? Promise.reject(new Error('jaringan'))
-                    : Promise.resolve({ json: async () => ({ status: 'success', data: [] }) });
-            },
-        });
-        await assert.rejects(sandbox.atlasLoadScenes(), /jaringan/);
-        const result = await sandbox.atlasLoadScenes();
-        assert.equal(result.status, 'success');
-        assert.equal(fetchCalls.length, 2);
+    test('nilai kosong/tidak valid dikembalikan apa adanya', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(bridge.atlasUtcLocal(''), '');
+        assert.equal(bridge.atlasUtcLocal('bukan tanggal'), 'bukan tanggal');
     });
 
     console.log('\n=== CSRF fetch wrapper ===');
+    const { sandbox: bridge, fetchCalls } = loadBridge({ csrfToken: 'csrf-test-token' });
+
     await testAsync('POST ke origin sendiri membawa token', async () => {
-        await sandbox.fetch('/tagController.php', { method: 'POST' });
+        await bridge.fetch('/tagController.php', { method: 'POST' });
         const call = fetchCalls[fetchCalls.length - 1];
         assert.equal(call.init.headers.get('X-CSRF-Token'), 'csrf-test-token');
     });
     await testAsync('GET tidak membawa token', async () => {
-        await sandbox.fetch('/getScenes.php', { method: 'GET' });
+        await bridge.fetch('/getScenes.php', { method: 'GET' });
         const call = fetchCalls[fetchCalls.length - 1];
         assert.equal(call.init.headers, undefined);
     });
     await testAsync('POST ke origin lain tidak membawa token', async () => {
-        await sandbox.fetch('https://other.example/api', { method: 'POST' });
+        await bridge.fetch('https://other.example/api', { method: 'POST' });
         const call = fetchCalls[fetchCalls.length - 1];
         assert.equal(call.init.headers, undefined);
     });
@@ -364,6 +332,46 @@ async function main() {
         assert.ok(wrap, 'kontainer toast dibuat');
         const active = wrap.children.filter((el) => !el.classList.contains('atlas-toast-out'));
         assert.equal(active.length, 5);
+    });
+
+    console.log('\n=== Penilaian simulasi prosedur ===');
+    const scoreSource = fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'atlas', 'procedure-score.js'), 'utf8');
+    const scoreSandbox = { window: {}, console };
+    vm.createContext(scoreSandbox);
+    vm.runInContext(scoreSource, scoreSandbox);
+    const psScore = scoreSandbox.window.psScore;
+    const psFirstProblem = scoreSandbox.window.psFirstProblem;
+
+    test('BUG-05: langkah opsional tidak menurunkan skor langkah wajib', () => {
+        const sc = { steps: [{ id: 'a', required: false }, { id: 'b' }, { id: 'c' }], grading: { passingScore: 80, sequencePenalty: 20 } };
+        const results = [
+            { completed: false, wrongAttempts: 0, inOrder: null },
+            { completed: true, wrongAttempts: 0, inOrder: true },
+            { completed: true, wrongAttempts: 0, inOrder: true },
+        ];
+        const out = psScore(sc, results, false);
+        assert.equal(out.score, 100);
+        assert.equal(out.passed, true);
+        assert.equal(out.outOfOrder, 0);
+    });
+    test('BUG-05: langkah opsional yang dilewati bukan masalah pertama', () => {
+        const steps = [{ required: false }, { required: true }, { required: true }];
+        const results = [
+            { completed: false, wrongAttempts: 0, inOrder: null },
+            { completed: true, wrongAttempts: 1, inOrder: true },
+            { completed: true, wrongAttempts: 0, inOrder: true },
+        ];
+        assert.equal(psFirstProblem(results, steps), 1);
+        results[1].wrongAttempts = 0;
+        assert.equal(psFirstProblem(results, steps), -1);
+    });
+    test('langkah wajib yang belum selesai tetap dianggap masalah', () => {
+        const steps = [{ required: true }, { required: true }];
+        const results = [
+            { completed: false, wrongAttempts: 0, inOrder: null },
+            { completed: true, wrongAttempts: 0, inOrder: true },
+        ];
+        assert.equal(psFirstProblem(results, steps), 0);
     });
 
     console.log(`\nHasil: ${pass} lulus, ${fail} gagal`);

@@ -269,7 +269,7 @@ try {
         }
         piRespond([
             'status' => 'success',
-            'message' => '✓ Terhubung! PI Web API v' . ($data['PIWEBAPIVersion'] ?? $data['PIWebAPI'] ?? '?')
+            'message' => 'Terhubung! PI Web API v' . ($data['PIWEBAPIVersion'] ?? $data['PIWebAPI'] ?? '?')
                 . ' on ' . ($data['MachineName'] ?? $data['PI Data Archive'] ?? '?'),
         ]);
     }

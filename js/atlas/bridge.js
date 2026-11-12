@@ -1,0 +1,180 @@
+// ==========================================
+// JEMBATAN KE BACKEND PHP
+// Menggantikan fake-server prototipe (js/fake-server/router.js + clock.js):
+//   - AtlasClock  : jam nyata (aplikasi tidak punya waktu simulasi)
+//   - AtlasSession: sesi PHP yang disuntik index.php sebagai window.ATLAS_SESSION
+//   - atlasApi    : fetch + token CSRF (header X-CSRF-Token), JSON/form/berkas
+//   - atlasFileUrl: URL berkas unggahan apa adanya; "idb:" tidak dipakai lagi
+//   - AtlasStore  : sisa API prototipe yang masih dipanggil (tanpa penyimpanan lokal)
+//   - atlasIcon   : alias nama ikon prototipe ke js/frontend/icons.js
+// ==========================================
+
+// ---------- CSRF untuk semua fetch non-GET (termasuk unggahan & laporan) ----------
+(() => {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  const token = meta ? meta.content : '';
+  if (!token || !window.fetch) return;
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const isRequest = input instanceof Request;
+    const method = String(init.method || (isRequest ? input.method : 'GET')).toUpperCase();
+    const url = new URL(isRequest ? input.url : String(input), location.href);
+    if (method !== 'GET' && method !== 'HEAD' && url.origin === location.origin) {
+      const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+      if (!headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
+      init = { ...init, headers };
+    }
+    return nativeFetch(input, init);
+  };
+})();
+
+// ---------- jam ----------
+const AtlasClock = (() => ({
+  now: () => new Date(),
+  set() { /* aplikasi tidak memakai waktu simulasi */ },
+}))();
+
+// ---------- sesi ----------
+const AtlasSession = (() => {
+  const raw = window.ATLAS_SESSION || null;
+  const session = raw && raw.id ? raw : null;
+  return {
+    current: () => session,
+    lastActivity: () => null,
+    logout() { location.href = 'auth.php?logout=true&csrf=' + encodeURIComponent((document.querySelector('meta[name="csrf-token"]') || {}).content || ''); },
+    login() { return null; },
+    end() {},
+    touch() {},
+    idleMinutes: () => 0,
+    remainingSeconds: () => null,
+  };
+})();
+
+// ---------- API ----------
+async function atlasApi(url, { method = 'GET', params = {}, form = null, json = null, files = null } = {}) {
+  let target;
+  try {
+    target = new URL(String(url), document.baseURI);
+  } catch (e) {
+    return { status: 'error', message: 'Alamat endpoint tidak valid.' };
+  }
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) target.searchParams.set(key, String(value));
+  });
+
+  const verb = String(method || 'GET').toUpperCase();
+  const init = { method: verb, headers: {} };
+  // Array dikirim sebagai key berulang "nama[]" agar PHP membaca $_POST['nama']
+  // sebagai list (mis. media_paths[] pada simpan observation).
+  const appendForm = (body, key, value) => {
+    if (value === undefined || value === null) return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => appendForm(body, key + '[]', item));
+      return;
+    }
+    body.append(key, value);
+  };
+  if (files) {
+    const body = new FormData();
+    Object.entries(form || {}).forEach(([key, value]) => appendForm(body, key, value));
+    Object.entries(files).forEach(([key, value]) => {
+      if (value === undefined || value === null) return;
+      (Array.isArray(value) ? value : [value]).forEach((item) => body.append(key, item));
+    });
+    init.body = body;
+  } else if (json !== null && json !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(json);
+  } else if (form) {
+    const body = new URLSearchParams();
+    Object.entries(form).forEach(([key, value]) => appendForm(body, key, value));
+    init.headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+    init.body = body.toString();
+  }
+
+  try {
+    const res = await fetch(target, init);
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
+    if (!data || typeof data !== 'object') {
+      const message = res.status === 403
+        ? 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.'
+        : `Balasan server tidak valid (HTTP ${res.status}).`;
+      return { status: 'error', message };
+    }
+    if (data.status === undefined) data.status = res.ok ? 'success' : 'error';
+    return data;
+  } catch (e) {
+    return { status: 'error', message: 'Gagal terhubung ke server. Periksa koneksi lalu coba lagi.' };
+  }
+}
+
+// ---------- waktu ----------
+// Kolom waktu SQLite disimpan dalam UTC (gmdate / CURRENT_TIMESTAMP). String tanpa
+// zona dianggap UTC lalu dikembalikan sebagai "YYYY-MM-DD HH:MM" waktu lokal.
+function atlasUtcLocal(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  let iso = raw;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(raw)) {
+    iso = raw.replace(' ', 'T');
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) iso += ':00';
+    iso += 'Z';
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return raw;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// ---------- berkas ----------
+async function atlasFileUrl(path) {
+  const p = String(path || '').trim();
+  if (!p || /^idb:/i.test(p)) return '';
+  if (/^https?:\/\//i.test(p) || p.startsWith('data:') || p.startsWith('blob:')) return p;
+  return p;
+}
+
+// Sisa API penyimpanan prototipe: aplikasi memakai server, bukan IndexedDB.
+const AtlasStore = {
+  persistent: true,
+  async open() { return true; },
+  async deleteBlob() { return true; },
+  async getBlob() { return null; },
+  async putBlob(key) { return key; },
+  async reset() {},
+};
+
+// ---------- ikon ----------
+// Halaman prototipe memakai nama ikon sendiri; dipetakan ke set outline aplikasi.
+const ATLAS_ICON_ALIAS = {
+  ringkasan: 'dashboard', viewer: 'viewer', temuan: 'observations', tag: 'tags', tautan: 'links',
+  scene: 'scene', laporan: 'reports', prosedur: 'procedures', pengguna: 'users', pengaturan: 'settings',
+  cari: 'search', tema: 'moon', menu: 'menu', tutup: 'x', ulang: 'refresh', minus: 'minus',
+  kiri: 'chevron-left', kanan: 'chevron-right', layar: 'expand', unduh: 'download', plus: 'plus',
+  simpan: 'save', unggah: 'upload', hapus: 'trash', kalender: 'calendar', jam: 'clock',
+  tautanEksternal: 'external', info: 'info', peringatan: 'alert', centang: 'check',
+  panahBawah: 'chevron-down', panahKanan: 'chevron-right', panahKiri: 'chevron-right',
+  penggunaTunggal: 'user', kunci: 'lock', mata: 'eye', mataTutup: 'eye-off',
+};
+function atlasIcon(name, size = 16, className = '') {
+  const mapped = ATLAS_ICON_ALIAS[name] || name;
+  const d = (window.ATLAS_ICON_PATHS || {})[mapped];
+  if (!d) return '';
+  return `<svg class="icon${className ? ' ' + className : ''}" width="${size}" height="${size}"`
+    + ' viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"'
+    + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+}
+
+// Dipakai tombol mata pada formulir login PHP (onclick inline).
+function atlasTogglePwd(btn) {
+  const input = btn && btn.previousElementSibling;
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.innerHTML = atlasIcon(show ? 'eye-off' : 'eye', 15);
+  btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+}
+
+Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal });

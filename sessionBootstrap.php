@@ -67,6 +67,10 @@ if (!defined('PV_CSRF_MANUAL')
 
 // ---------- Sinkronisasi user sesi dengan database ----------
 
+function pv_sessionTokenMatches($stored, $sent): bool {
+    return is_string($stored) && $stored !== '' && is_string($sent) && $sent !== '' && hash_equals($stored, $sent);
+}
+
 function pv_refreshSessionUser(PDO $pdo): ?string {
     if (!isset($_SESSION['user'])) return null;
 
@@ -88,7 +92,7 @@ function pv_refreshSessionUser(PDO $pdo): ?string {
 
     // Login di perangkat lain mengganti session_token di database. Halaman
     // (auth.php) menangani redirect + alasan logout; endpoint JSON langsung 401.
-    if (!empty($_SESSION['token']) && $user['session_token'] !== null && $user['session_token'] !== $_SESSION['token']) {
+    if (!pv_sessionTokenMatches($user['session_token'], $_SESSION['token'] ?? null)) {
         return 'concurrent';
     }
 

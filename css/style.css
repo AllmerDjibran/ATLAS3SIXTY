@@ -40,6 +40,16 @@
     --info:          #1a5276;
     --info-tint:     rgba(91, 141, 184, .18);
 
+    /* Kode warna kategori Dashboard — dipakai accent kartu KPI, ikon, dan legenda */
+    --dash-scene:    #0f766e;
+    --dash-tag:      #5b46c4;
+    --dash-obs:      #c0392b;
+    --dash-users:    #1e8a5e;
+    --dash-docs:     #c2650a;
+    --dash-scenario: #7c3aed;
+    --dash-score:    #a16207;
+    --dash-report:   #b02a6b;
+
     /* Warna teks di atas warna solid (tombol primer, badge solid, hotspot) */
     --on-solid:      #ffffff;
 
@@ -109,6 +119,16 @@ html[data-theme="dark"] {
     --success-tint:  #1d3629;
     --info:        #9cc7e6;
     --info-tint:   #1d3346;
+
+    /* Kode warna kategori Dashboard (versi tema gelap) */
+    --dash-scene:    #34d3c3;
+    --dash-tag:      #b4a7ff;
+    --dash-obs:      #ff8a80;
+    --dash-users:    #6ee7a8;
+    --dash-docs:     #ffb066;
+    --dash-scenario: #c4b5fd;
+    --dash-score:    #fbbf24;
+    --dash-report:   #ff8fc0;
 
     --on-solid:    #ffffff;
     --focus-ring:  rgba(74, 158, 222, .28);
@@ -360,10 +380,14 @@ button { font-family: inherit; }
 .loginFieldIcon {
     position: absolute;
     left: 13px;
+    display: grid;
+    place-items: center;
     font-size: 1rem;
-    opacity: .7;
+    color: var(--ink-soft);
+    opacity: .85;
     pointer-events: none;
 }
+.loginMsg .icon { vertical-align: -2px; margin-right: 4px; }
 
 .loginTogglePwd {
     position: absolute;
@@ -728,8 +752,8 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     padding: 3px 8px;
 }
 #tagSearchWrap input { flex: 1; min-width: 160px; background: transparent; border: none; color: #fff; outline: none; font-size: .85rem; }
-#tagSearchIcon { font-size: .85rem; }
-#tagSearchClear { background: none; border: none; color: #fff; cursor: pointer; font-size: .85rem; }
+#tagSearchIcon { display: grid; place-items: center; color: rgba(255, 255, 255, .7); }
+#tagSearchClear { display: grid; place-items: center; background: none; border: none; color: #fff; cursor: pointer; padding: 2px; }
 #tagSearchResults {
     position: absolute;
     top: calc(100% + 6px);
@@ -746,11 +770,14 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 }
 .search-result-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; color: #fff; }
 .search-result-item:hover { background: rgba(255, 255, 255, 0.1); }
-.search-result-icon { flex-shrink: 0; }
+.search-result-icon { flex-shrink: 0; display: grid; place-items: center; }
 .search-result-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .search-result-label { font-size: .83rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.search-result-scene { font-size: .72rem; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.search-result-arrow { color: rgba(255, 255, 255, 0.5); }
+.search-result-scene {
+    display: flex; align-items: center; gap: 4px;
+    font-size: .72rem; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.search-result-arrow { display: grid; place-items: center; color: rgba(255, 255, 255, 0.5); }
 .search-no-result, .search-more { padding: 8px; font-size: .78rem; color: rgba(255, 255, 255, 0.6); text-align: center; }
 
 /* 2. Pindahkan kontrol bawaan Pannellum (Zoom & Fullscreen) secara mutlak ke Pojok Kiri Bawah */
@@ -1217,6 +1244,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 #searchUsername { width: 100%; max-width: 320px; }
 
 #btnToggleAddForm, #addAccountForm button[type="submit"], #btnCloseAddForm {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 9px 16px;
     font-size: .9rem;
     font-weight: 600;
@@ -1283,6 +1313,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 
 /* tombol aksi di dalam tabel akun */
 .acct-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin-right: 6px;
     padding: 6px 12px;
     font-size: .85rem;
@@ -1490,8 +1523,27 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     gap: 12px;
     margin-bottom: 14px;
 }
-.navlinks-header h4 { margin: 0 0 2px; font-size: 1rem; }
+.navlinks-header h4 { margin: 0 0 2px; font-size: 1rem; display: flex; align-items: center; gap: 7px; }
+.navlinks-header h4 .icon { color: var(--brand); }
 .navlinks-header .hint { margin: 0; }
+
+.config-section-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--brand-tint);
+    color: var(--ink-soft);
+    font-size: .85rem;
+}
+.config-section-notice .icon { margin-top: 1px; color: var(--brand); }
+.btn-sm:disabled,
+button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
 
 /* Daftar nav link */
 .navlinks-list { display: flex; flex-direction: column; gap: 8px; }
@@ -1538,7 +1590,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.nav-link-meta { font-size: .8rem; color: var(--ink-faint); }
+.nav-link-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .8rem; color: var(--ink-faint); }
 .obs-config-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 .nav-link-actions { display: flex; flex-shrink: 0; gap: 6px; }
 .nav-link-actions .btnDeleteNavLink:hover { background: var(--danger); }
@@ -1831,6 +1883,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 .obs-media-item { width: 100%; height: 84px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
 .obs-media-item:hover { transform: scale(1.03); box-shadow: var(--shadow); }
 .obs-media-vid-thumb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; background: var(--brand-deep); }
+.obs-media-play { display: grid; place-items: center; }
 .obs-media-file-name { padding: 0 6px; font-size: .68rem; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* Lightbox media observation */
@@ -1838,7 +1891,7 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 #obsLightbox.hidden { display: none; }
 #obsLightboxImg, #obsLightboxVideo { max-width: 90vw; max-height: 88vh; border-radius: var(--radius-sm); box-shadow: var(--shadow); }
 #obsLightboxImg.hidden, #obsLightboxVideo.hidden { display: none; }
-#obsLightboxClose { position: absolute; top: 16px; right: 20px; width: 40px; height: 40px; font-size: 1.3rem; color: #fff; background: rgba(255, 255, 255, .12); border: 0; border-radius: 50%; cursor: pointer; }
+#obsLightboxClose { position: absolute; top: 16px; right: 20px; display: grid; place-items: center; width: 40px; height: 40px; color: #fff; background: rgba(255, 255, 255, .12); border: 0; border-radius: 50%; cursor: pointer; }
 #obsLightboxClose:hover { background: rgba(255, 255, 255, .25); }
 
 .obs-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .88rem; cursor: pointer; }
@@ -2184,7 +2237,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     font-weight: 600;
 }
 .tag-popup-link {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     margin-top: 10px;
     padding: 7px 12px;
     font-size: .85rem;
@@ -2204,6 +2259,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     overflow: hidden;
 }
 .equip-section-header {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     padding: 7px 10px;
     font-size: .78rem;
     font-weight: 700;
@@ -2218,7 +2276,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 .equip-table tr:last-child td { border-bottom: 0; }
 .equip-table td:first-child { width: 42%; color: var(--ink-faint); white-space: nowrap; }
 .equip-datasheet-btn {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 6px 12px;
     font-size: .85rem;
     font-weight: 600;
@@ -2260,7 +2320,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
    INFO TAG — daftar & form di tab Config
    ============================================================ */
 .tag-item-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     margin-left: 4px;
     padding: 1px 7px;
     font-size: .7rem;
@@ -2530,7 +2592,8 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     flex-wrap: wrap;
 }
 .dash-head-left { display: flex; flex-direction: column; gap: 2px; }
-.dash-title { margin: 0; font-size: 20px; color: var(--heading); }
+.dash-title { margin: 0; font-size: 20px; color: var(--heading); display: flex; align-items: center; gap: 8px; }
+.dash-title .icon { color: var(--dash-scene); }
 .dash-subtitle { color: var(--ink-faint); font-size: 13px; }
 .dash-head-actions { display: flex; align-items: center; gap: 10px; }
 .dash-updated { color: var(--ink-faint); font-size: 12px; }
@@ -2554,7 +2617,18 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     transition: transform .15s, box-shadow .15s;
 }
 .dash-kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-.dash-kpi-icon { font-size: 24px; line-height: 1; }
+.dash-kpi-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-bottom: 2px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface-alt);
+    color: var(--kpi-accent, var(--brand-deep));
+}
+.dash-kpi-icon .icon { width: 18px; height: 18px; }
 .dash-kpi-value { font-size: 26px; font-weight: 800; color: var(--heading); line-height: 1.1; }
 .dash-kpi-label { font-size: 12px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .4px; }
 .dash-kpi-sub { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
@@ -2578,6 +2652,9 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 .dash-card-lg { grid-column: span 2; }
 .dash-card-full { grid-column: 1 / -1; }
 .dash-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 13px;
     font-weight: 700;
     color: var(--heading);
@@ -2586,6 +2663,15 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     text-transform: uppercase;
     letter-spacing: .5px;
     margin: 0;
+}
+.dash-card-ic {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-alt);
 }
 .dash-card-body { padding: 14px 16px 16px; flex: 1; overflow: hidden; }
 .dash-empty { color: var(--ink-faint); font-size: 13px; padding: 16px 0; text-align: center; }
@@ -2661,7 +2747,16 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
 }
-.dash-act-icon { font-size: 18px; flex-shrink: 0; }
+.dash-act-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+}
 .dash-act-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dash-act-title { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-act-meta { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }

@@ -51,7 +51,9 @@ const OBS_SELECT = "SELECT o.*,
                 OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
           ORDER BY oa.id DESC LIMIT 1) AS photo,
         (SELECT COUNT(*) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_count
+          WHERE oa.observation_id = o.observation_id) AS media_count,
+        (SELECT GROUP_CONCAT(oa.file_path, char(31)) FROM observation_attachments oa
+          WHERE oa.observation_id = o.observation_id) AS media_paths
     FROM observations o
     JOIN scenes s ON s.id = o.scene_id";
 
@@ -71,7 +73,9 @@ const OBS_SELECT_COMPACT = "SELECT o.id, o.observation_id, o.scene_id, o.status,
                 OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
           ORDER BY oa.id DESC LIMIT 1) AS photo,
         (SELECT COUNT(*) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_count
+          WHERE oa.observation_id = o.observation_id) AS media_count,
+        (SELECT GROUP_CONCAT(oa.file_path, char(31)) FROM observation_attachments oa
+          WHERE oa.observation_id = o.observation_id) AS media_paths
     FROM observations o
     JOIN scenes s ON s.id = o.scene_id";
 
@@ -110,6 +114,9 @@ function obsCurrentUser() {
 
 function obsDecorate(array $row) {
     $row['type_color'] = OBS_TYPES[$row['type'] ?? ''] ?? null;
+    $raw = (string) ($row['media_paths'] ?? '');
+    unset($row['media_paths']);
+    $row['media'] = $raw === '' ? [] : array_values(array_filter(explode(chr(31), $raw), 'strlen'));
     return $row;
 }
 
@@ -240,14 +247,8 @@ function obsMediaRealPath($path) {
     return $real;
 }
 
-function obsDeletePhoto($path, ?PDO $pdo = null) {
-    $full = obsMediaRealPath($path);
-    if ($full !== false) {
-        $bytes = @filesize($full) ?: null;
-        if (@unlink($full) && $pdo !== null) {
-            uploadLogEvent($pdo, 'delete', (string) $path, $bytes);
-        }
-    }
+function obsDeletePhoto($path, PDO $pdo) {
+    if (obsMediaRealPath($path) !== false) uploadDeleteUnreferenced($pdo, (string) $path);
 }
 
 // Samuaikan lampiran observation dengan daftar path final: hapus yang tidak
@@ -271,7 +272,6 @@ function obsSyncAttachments(PDO $pdo, $observationId, array $finalPaths, $now) {
     $del = $pdo->prepare('DELETE FROM observation_attachments WHERE observation_id = ? AND file_path = ?');
     foreach (array_diff($current, $final) as $p) {
         $del->execute([$observationId, $p]);
-        obsDeletePhoto($p, $pdo);
     }
 
     $ins = $pdo->prepare('INSERT INTO observation_attachments
@@ -281,6 +281,7 @@ function obsSyncAttachments(PDO $pdo, $observationId, array $finalPaths, $now) {
         $size = @filesize(__DIR__ . '/' . $p) ?: null;
         $ins->execute([$observationId, $p, $size, $now]);
     }
+    return array_values(array_diff($current, $final));
 }
 
 // Daftar media (path + tipe + nama) untuk satu observation
@@ -478,6 +479,7 @@ function obsActionSave(PDO $pdo) {
 
     // Media dikirim dua tahap: file sudah diunggah lewat action=upload_media,
     // form save hanya mengirim daftar path final (media_paths[]) + flag sinkron.
+    $removedMedia = [];
     $hasMediaSync = isset($_POST['has_media_field']);
     $mediaPaths = $_POST['media_paths'] ?? [];
     if (!is_array($mediaPaths)) {
@@ -536,7 +538,7 @@ function obsActionSave(PDO $pdo) {
             }
 
             if ($hasMediaSync) {
-                obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
+                $removedMedia = obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
             $message = 'Observation berhasil diperbarui.';
         } else {
@@ -572,7 +574,7 @@ function obsActionSave(PDO $pdo) {
             obsLogStatus($pdo, $observationId, $input['status'], $now);
 
             if ($hasMediaSync && count($mediaPaths) > 0) {
-                obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
+                $removedMedia = obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
             $message = 'Observation berhasil ditambahkan.';
         }
@@ -589,6 +591,7 @@ function obsActionSave(PDO $pdo) {
         obsRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada server.'], 500);
     }
 
+    foreach ($removedMedia as $path) obsDeletePhoto($path, $pdo);
     obsRespond([
         'status'  => 'success',
         'message' => $message,

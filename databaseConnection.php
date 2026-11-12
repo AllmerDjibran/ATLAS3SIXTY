@@ -190,7 +190,10 @@ function getDBConnection() {
             timing TEXT,
             enrolled TEXT,
             created_by TEXT,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            created_by_id INTEGER,
+            enrolled_ids TEXT,
+            enrollment_scope TEXT
         )");
 
         // Procedure simulator: hasil run (stepResults disimpan sebagai JSON)
@@ -205,7 +208,12 @@ function getDBConnection() {
             passed INTEGER,
             timed_out INTEGER,
             out_of_order INTEGER,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            user_id INTEGER,
+            scenario_snapshot TEXT,
+            run_state TEXT NOT NULL DEFAULT 'legacy',
+            wait_until REAL,
+            action_log TEXT
         )");
 
         // Reports: snippet / template / group disimpan per-baris sebagai JSON utuh

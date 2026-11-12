@@ -4,15 +4,14 @@
 // - Aktivitas user (throttle 30 dtk) -> perbarui last_seen untuk Dashboard
 // - Polling tiap 10 dtk -> sesi berakhir hanya bila akun login di tempat lain
 //   atau dihapus admin, lalu redirect ke login dengan pesan
-// Depends on: navbar.php (element .app-navbar dirender hanya saat login)
+// Depends on: index.php (window.ATLAS_SESSION.id > 0 untuk sesi login)
 // ==========================================
 
 const PV_SESSION_ACTIVITY_THROTTLE = 30_000;
 const PV_SESSION_POLL_MS = 10_000;
 
 document.addEventListener('DOMContentLoaded', () => {
-    const navbar = document.querySelector('.app-navbar');
-    if (!navbar) return; // tidak login -> tidak ada yang perlu dijaga
+    if (!(Number(window.ATLAS_SESSION?.id) > 0)) return;
 
     let lastActivityPing = Date.now();
 

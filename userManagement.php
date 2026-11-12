@@ -133,11 +133,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('Anda tidak dapat menghapus akun Anda sendiri.', 409);
                 }
 
-                $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
-                $stmtDelete->execute([$id]);
-                if ($stmtDelete->rowCount() === 0) {
+                $stmtUser = $pdo->prepare("SELECT username FROM users WHERE id = ?");
+                $stmtUser->execute([$id]);
+                $username = $stmtUser->fetchColumn();
+                if ($username === false) {
                     throw new Exception('Akun tidak ditemukan.', 404);
                 }
+
+                $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
+                $stmtDelete->execute([$id]);
+                // Baris presence tanpa akun tidak boleh dihitung "aktif" di dashboard.
+                $pdo->prepare("DELETE FROM user_presence WHERE username = ?")->execute([(string) $username]);
 
                 echo json_encode(['status' => 'success', 'message' => "Akun berhasil dihapus."]);
                 exit;

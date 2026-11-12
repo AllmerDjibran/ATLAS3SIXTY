@@ -150,10 +150,10 @@ try {
                                    FROM tags t JOIN scenes s ON s.id = t.scene_id
                                    GROUP BY t.scene_id ORDER BY value DESC, name ASC LIMIT 8"),
         'usersByRole'   => $isAdmin ? $pairs("SELECT CASE
-                                            WHEN status = 'pending' THEN 'Pending'
+                                            WHEN status = 'pending' THEN 'Menunggu'
                                             WHEN role = 'admin' THEN 'Admin'
-                                            WHEN role = 'contributor' THEN 'Contributor'
-                                            ELSE 'Visitor' END AS name, COUNT(*) AS value
+                                            WHEN role = 'contributor' THEN 'Kontributor'
+                                            ELSE 'Pengunjung' END AS name, COUNT(*) AS value
                                    FROM users GROUP BY name ORDER BY value DESC") : [],
         'activity'      => [],
     ];
@@ -162,14 +162,18 @@ try {
     $activityRows = [];
     $stmt = $pdo->prepare("SELECT h.changed_at AS time,
                                   'status' AS kind,
-                                  o.title || ' → ' || h.status AS text
+                                  o.title || ' → ' || CASE h.status
+                                      WHEN 'Open' THEN 'Terbuka'
+                                      WHEN 'In Progress' THEN 'Dikerjakan'
+                                      WHEN 'Closed' THEN 'Selesai'
+                                      ELSE h.status END AS text
                            FROM observation_status_history h
                            JOIN observations o ON o.observation_id = h.observation_id
                            ORDER BY h.id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, 'Observation baru: ' || title AS text
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, 'Temuan baru: ' || title AS text
                            FROM observations ORDER BY id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -181,8 +185,8 @@ try {
 
     if ($tableExists('rp_report_log')) {
         $stmt = $pdo->prepare("SELECT timestamp AS time, 'rp' AS kind,
-                                      CASE action WHEN 'email' THEN 'Email report: ' WHEN 'print' THEN 'Cetak report: '
-                                      ELSE 'Simpan report: ' END || report_title AS text
+                                      CASE action WHEN 'email' THEN 'Laporan dikirim: ' WHEN 'print' THEN 'Laporan dicetak: '
+                                      ELSE 'Laporan disimpan: ' END || report_title AS text
                                FROM rp_report_log ORDER BY id DESC LIMIT 10");
         $stmt->execute();
         $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));

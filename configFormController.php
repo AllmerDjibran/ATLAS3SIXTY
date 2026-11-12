@@ -17,32 +17,6 @@ if (($_SESSION['status'] ?? 'guest') !== 'approved'
 
 $pdo = getDBConnection();
 
-// Hapus panorama hanya jika path-nya benar-benar berada di uploads/panos.
-function cfgDeletePanoramaFile(?string $relativePath): bool
-{
-    if ($relativePath === null || $relativePath === '') {
-        return false;
-    }
-
-    $base = realpath(__DIR__ . '/uploads/panos');
-    $target = realpath(__DIR__ . '/' . $relativePath);
-    if ($base === false || $target === false) {
-        return false;
-    }
-
-    $prefix = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-    if (strpos($target, $prefix) !== 0) {
-        error_log('[configFormController] Tolak hapus di luar uploads/panos: ' . $relativePath);
-        return false;
-    }
-
-    if (!@unlink($target)) {
-        error_log('[configFormController] Gagal menghapus panorama: ' . $relativePath);
-        return false;
-    }
-    return true;
-}
-
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         jsonError('Metode request tidak didukung.', 405);
@@ -66,7 +40,9 @@ try {
     // simpan yang gagal tidak meninggalkan panorama orphan.
     $sceneId      = trim((string) ($_POST['sceneId'] ?? ''));
     $area         = trim((string) ($_POST['area'] ?? ''));
-    $title        = $sceneId;
+    // Judul boleh diisi sendiri; kosong = ikut Scene ID (perilaku lama).
+    $title        = trim((string) ($_POST['title'] ?? ''));
+    if ($title === '') $title = $sceneId;
 
     $numField = function (string $key) {
         $raw = trim((string) ($_POST[$key] ?? ''));
@@ -102,13 +78,11 @@ try {
         throw new Exception("Scene ID wajib diisi.");
     }
 
-    if ($latitude === null || $longitude === null) {
-        throw new Exception("Latitude dan Longitude wajib diisi.");
-    }
-    if ($latitude < -90 || $latitude > 90) {
+    // Koordinat boleh kosong (scene tanpa GPS); hanya nilai yang diisi yang divalidasi.
+    if ($latitude !== null && ($latitude < -90 || $latitude > 90)) {
         throw new Exception("Latitude harus berada di antara -90 dan 90.", 422);
     }
-    if ($longitude < -180 || $longitude > 180) {
+    if ($longitude !== null && ($longitude < -180 || $longitude > 180)) {
         throw new Exception("Longitude harus berada di antara -180 dan 180.", 422);
     }
     if ($defaultPitch !== null && ($defaultPitch < -90 || $defaultPitch > 90)) {
@@ -136,7 +110,11 @@ try {
         $panoramaPath    = $oldPanorama;
         $newPanoramaPath = null;
 
-        if (isset($_FILES['panoramaUpload']) && $_FILES['panoramaUpload']['error'] === UPLOAD_ERR_OK) {
+        $uploadError = $_FILES['panoramaUpload']['error'] ?? UPLOAD_ERR_NO_FILE;
+        if (!in_array($uploadError, [UPLOAD_ERR_OK, UPLOAD_ERR_NO_FILE], true)) {
+            throw new Exception('Unggah panorama gagal (kode ' . (int) $uploadError . '). Tidak ada perubahan yang disimpan.', 422);
+        }
+        if ($uploadError === UPLOAD_ERR_OK) {
             $fileTmpPath = $_FILES['panoramaUpload']['tmp_name'];
             $fileName = $_FILES['panoramaUpload']['name'];
             $fileExtension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
@@ -258,16 +236,14 @@ try {
                 $pdo->rollBack();
             }
             if ($newPanoramaPath !== null) {
-                cfgDeletePanoramaFile($newPanoramaPath);
+                uploadDeleteUnreferenced($pdo, $newPanoramaPath);
             }
             throw $e;
         }
 
         // File lama dihapus hanya setelah perubahan database berhasil.
         if ($newPanoramaPath !== null && $oldPanorama && $oldPanorama !== $newPanoramaPath) {
-            if (cfgDeletePanoramaFile($oldPanorama)) {
-                uploadLogEvent($pdo, 'delete', $oldPanorama);
-            }
+            uploadDeleteUnreferenced($pdo, $oldPanorama);
         }
 
         if ($newPanoramaPath !== null) {

@@ -1,0 +1,140 @@
+/* ==========================================================================
+   ATLAS 3SIXTY — atlas-shell.css
+   Lapisan responsif bingkai. Dimuat SETELAH atlas-pages.css (desain prototipe
+   desktop) supaya drawer ponsel, rel ikon tablet, dan sasaran sentuh tetap
+   bekerja tanpa mengubah tampilan desktop.
+   ========================================================================== */
+
+.icon { flex: none; vertical-align: middle; }
+
+body.app-shell-body {
+    --nav-h: 0px; /* panel lama memakai offset bar atas; di dalam lembar offsetnya nol */
+    height: 100dvh;
+    overflow: hidden;
+}
+
+.top-brand,
+.top .shell-nav-toggle { display: none; }
+
+/* ---------- tablet: rel ikon ---------- */
+@media (max-width: 860px) {
+    :root { --sidebar-w: 64px; }
+    .side { padding: 12px 8px; }
+    .brand { justify-content: center; padding: 6px 0 2px; }
+    .brand b { display: none; }
+    .brand::after {
+        content: "A3";
+        font: 600 15px/20px var(--font);
+        letter-spacing: .02em;
+    }
+    .scope,
+    .nav-group,
+    .shell-nav a span,
+    .me .who { display: none; }
+    .nav { gap: 4px; }
+    .shell-nav a { justify-content: center; padding: 0; }
+    .me { flex-direction: column; gap: 6px; padding: 8px 0; }
+    .me-out {
+        margin-left: 0;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        font-size: 0;
+        border-radius: var(--radius-control);
+    }
+    .me-out::before { content: "⏻"; font-size: 14px; line-height: 1; }
+    .me-out:hover { background: var(--active); text-decoration: none; }
+}
+
+/* ---------- ponsel: drawer ---------- */
+@media (max-width: 640px) {
+    :root { --sidebar-w: 0px; --topbar-h: 48px; }
+    .app { grid-template-columns: 1fr; }
+    .top {
+        grid-column: 1;
+        gap: 8px;
+        padding: 0 calc(var(--sheet-inset) + 8px) 0 8px;
+    }
+    .sheet { grid-column: 1; margin-left: var(--sheet-inset); }
+
+    .top .shell-nav-toggle,
+    .top-brand { display: grid; }
+    .top-brand {
+        align-items: center;
+        color: var(--text);
+        font: 600 13px/16px var(--font);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .top-brand:hover { text-decoration: none; }
+    .top .search { flex: 1 1 auto; width: auto; margin: 0; }
+    .top .search kbd { display: none; }
+    .top .search input { padding-right: 12px; font-size: 16px; }
+
+    .side {
+        grid-row: auto;
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 60;
+        width: 264px;
+        padding: 12px;
+        background: var(--ground);
+        border-right: 1px solid var(--border);
+        box-shadow: 12px 0 32px rgba(0, 0, 0, .18);
+        transform: translateX(-100%);
+        transition: transform .18s var(--ease);
+    }
+    .app.nav-open .side { transform: none; }
+
+    .side .brand { justify-content: flex-start; padding: 6px 8px 2px; }
+    .side .brand b { display: inline; }
+    .side .brand::after { content: none; }
+    .scope,
+    .nav-group,
+    .shell-nav a span,
+    .me .who { display: block; }
+    .scope { padding: 0 8px 14px; }
+    .nav-group { margin-top: 18px; padding: 0 8px 6px; }
+    .shell-nav a { justify-content: flex-start; padding: 0 8px; }
+    .me { flex-direction: row; gap: 10px; padding: 8px; }
+    .me-out { margin-left: auto; width: auto; height: auto; font-size: 12px; }
+    .me-out::before { content: none; }
+
+    .dashboard-view .grid-12 { grid-template-columns: minmax(0, 1fr); }
+    .dashboard-view .grid-12 > * { grid-column: 1; }
+    .dashboard-view > .title-row { flex-wrap: wrap; }
+    .dashboard-view .title-row .actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+    .dashboard-view .panel-head { flex-wrap: wrap; }
+    .dashboard-view .queue-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
+    .dashboard-view .queue-row .what { grid-column: 1 / -1; grid-row: 2; }
+    .dashboard-view .queue-row .status { grid-column: 1; }
+    .dashboard-view .queue-row .due { grid-column: 2; }
+
+    body.app-shell-body #atlasToastContainer { top: calc(var(--topbar-h) + 10px); }
+}
+
+@media (pointer: coarse) {
+    .shell-nav a { min-height: 40px; }
+    .top .icon-btn,
+    .top #btnThemeToggle { width: 40px; height: 40px; }
+}
+
+/* ---------- layar masuk & menunggu di layar sempit ---------- */
+@media (max-width: 860px) {
+    .auth { grid-template-columns: 1fr; }
+    .auth-photo { display: none; }
+    .auth-form { padding: 32px 24px; }
+    .auth-form form { margin-top: 20px; }
+}
+
+@media (max-width: 480px) {
+    .auth-form { padding: 24px 18px; }
+    .auth-title { margin-bottom: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .side,
+    .shell-nav a { transition: none; }
+}

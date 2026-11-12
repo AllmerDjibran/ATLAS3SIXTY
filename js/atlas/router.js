@@ -1,0 +1,227 @@
+// ==========================================
+// ROUTER HALAMAN
+// Menggantikan js/frontend/tab-management.js + shell-nav.js. Bingkai (sidebar,
+// bar atas, sesi) tetap dirender PHP; skrip ini hanya mengganti isi #appSheet
+// sesuai hash rute dan melengkapi perilaku prototipe (drawer, Ctrl+K, tema,
+// hitungan navigasi, pencarian global, penjaga halaman).
+// ==========================================
+const AtlasShell = (() => {
+  const TITLES = {
+    ringkasan: 'Ringkasan', viewer: 'Viewer 360°', temuan: 'Temuan', tag: 'Tag peralatan',
+    tautan: 'Tautan scene', scene: 'Scene', laporan: 'Laporan', prosedur: 'Prosedur',
+    pengguna: 'Pengguna', pengaturan: 'Pengaturan',
+  };
+  const pages = {};
+  const listeners = {};
+  const session = () => (window.AtlasSession ? AtlasSession.current() : null);
+  let current = null;
+  let rendering = 0;
+  let active = null;
+  let leaveGuard = null;
+  let booted = false;
+  let confirmingLeave = false;
+
+  function unmountActive() {
+    if (active && active.unmount) {
+      try { active.unmount(); } catch (e) { console.error(e); }
+    }
+    active = null;
+  }
+
+  const routeLinks = () => [...document.querySelectorAll('.shell-nav a[data-route]')];
+
+  function availableRoutes() {
+    return routeLinks().map((a) => a.dataset.route).filter((r) => TITLES[r]);
+  }
+
+  function fallbackRoute() {
+    const routes = availableRoutes();
+    return routes.includes('ringkasan') ? 'ringkasan' : (routes[0] || null);
+  }
+
+  async function renderNavCounts() {
+    const scope = document.getElementById('navScope');
+    if (!scope && !document.getElementById('navObsCount')) return;
+    const [sc, obs] = await Promise.all([atlasApi('getScenes.php'), atlasApi('observationController.php')]);
+    if (scope && sc && sc.status === 'success' && Array.isArray(sc.data)) {
+      const areas = new Set(sc.data.map((s) => s.area).filter(Boolean));
+      scope.textContent = `${sc.data.length} scene di ${areas.size} area`;
+    }
+    const count = document.getElementById('navObsCount');
+    if (count && obs && obs.status === 'success' && Array.isArray(obs.data)) {
+      const open = obs.data.filter((o) => o.status !== 'Closed').length;
+      count.textContent = open ? String(open) : '';
+      count.setAttribute('aria-label', `${open} temuan belum selesai`);
+    }
+  }
+
+  function markNav(route) {
+    routeLinks().forEach((link) => {
+      if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+  }
+
+  function errorView(route, message) {
+    return `<div class="view"><div class="title-row"><div><h1>${escapeHtml(TITLES[route] || 'Halaman')}</h1></div></div>
+      <div class="error-box" role="alert"><span class="grow">${escapeHtml(message)}</span><button type="button" class="btn sm" data-retry>Coba lagi</button></div></div>`;
+  }
+
+  async function route() {
+    let sheet = document.getElementById('appSheet');
+    const s = session();
+    if (!sheet || !s || s.status !== 'approved') return;
+
+    let r = (location.hash || '').replace(/^#/, '') || 'ringkasan';
+    if (!TITLES[r] || !pages[r]) r = fallbackRoute();
+    if (!r) return;
+
+    const link = routeLinks().find((a) => a.dataset.route === r);
+    if (!link) {
+      // Rute ada tetapi tidak boleh dibuka peran ini: kembali ke rute pertama yang tersedia.
+      const fallback = fallbackRoute();
+      if (fallback && fallback !== r) {
+        history.replaceState(null, '', '#' + fallback);
+        r = fallback;
+      }
+    }
+
+    if (confirmingLeave) {
+      history.replaceState(null, '', '#' + current);
+      return;
+    }
+    if (leaveGuard && current) {
+      const message = leaveGuard();
+      if (message) {
+        history.replaceState(null, '', '#' + current);
+        confirmingLeave = true;
+        let ok;
+        try {
+          ok = await atlasConfirm({ title: 'Tinggalkan halaman ini?', message, confirmText: 'Tinggalkan', cancelText: 'Tetap di sini', danger: true });
+        } finally { confirmingLeave = false; }
+        if (!ok) return;
+        history.replaceState(null, '', '#' + r);
+      }
+    }
+
+    const token = ++rendering;
+    unmountActive();
+    leaveGuard = null;
+    current = r;
+    markNav(r);
+    const nextSheet = sheet.cloneNode(false);
+    delete nextSheet.dataset.route;
+    sheet.replaceWith(nextSheet);
+    sheet = nextSheet;
+    const context = { isCurrent: () => token === rendering && sheet.isConnected };
+    document.title = `${TITLES[r]} · ATLAS 3SIXTY`;
+
+    const page = pages[r];
+    active = page;
+    try {
+      await page.render(sheet, context);
+    } catch (e) {
+      if (!context.isCurrent()) return;
+      console.error('[atlas] gagal merender', r, e);
+      sheet.innerHTML = errorView(r, e.message || 'Halaman gagal dimuat. Coba lagi.');
+      sheet.querySelector('[data-retry]')?.addEventListener('click', () => api.refresh());
+    }
+    if (token === rendering) sheet.dataset.route = r;
+  }
+
+  const api = {
+    ready: false,
+    register(name, def) { pages[name] = def; },
+    canWrite() { const s = session(); return !!s && s.status === 'approved' && (s.role === 'admin' || s.role === 'contributor'); },
+    isAdmin() { const s = session(); return !!s && s.status === 'approved' && s.role === 'admin'; },
+    current: () => current,
+    on(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
+    emit(evt, data) { (listeners[evt] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } }); },
+    async dataChanged() { api.emit('data-changed'); await renderNavCounts(); },
+    go(name) { if (location.hash === '#' + name) api.refresh(); else location.hash = '#' + name; },
+    refresh() { return route(); },
+    checkSession: async () => ({ valid: true }),
+    logout() { AtlasSession.logout(); },
+    setLeaveGuard(fn) { leaveGuard = fn; },
+  };
+
+  // ---------- perilaku bingkai ----------
+  function toggleTheme() {
+    const root = document.documentElement;
+    const dark = root.dataset.theme === 'dark';
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('atlas-theme', root.dataset.theme); } catch (e) { /* tema tidak diingat */ }
+    const btn = document.getElementById('btnThemeToggle');
+    if (btn) {
+      btn.setAttribute('aria-pressed', root.dataset.theme === 'dark' ? 'true' : 'false');
+      btn.title = root.dataset.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap';
+    }
+  }
+
+  function wireDrawer(app) {
+    const toggle = document.getElementById('shellNavToggle');
+    const backdrop = document.getElementById('shellNavBackdrop');
+    const mobile = window.matchMedia('(max-width: 640px)');
+    const setDrawer = (open) => {
+      if (!mobile.matches) open = false;
+      app.classList.toggle('nav-open', open);
+      if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (backdrop) backdrop.hidden = !open;
+    };
+    if (toggle) toggle.addEventListener('click', () => setDrawer(!app.classList.contains('nav-open')));
+    if (backdrop) backdrop.addEventListener('click', () => setDrawer(false));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && app.classList.contains('nav-open')) setDrawer(false);
+    });
+    app.querySelectorAll('.side a').forEach((link) => link.addEventListener('click', () => setDrawer(false)));
+    mobile.addEventListener('change', () => setDrawer(false));
+  }
+
+  function wireSearch() {
+    const form = document.getElementById('shellSearch');
+    const input = document.getElementById('shellSearchInput');
+    if (form && input) {
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (value) api.emit('search', value);
+      });
+    }
+    if (input) {
+      document.addEventListener('keydown', (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          input.focus();
+          input.select();
+        }
+      });
+    }
+  }
+
+  function boot() {
+    if (booted) return;
+    booted = true;
+    const app = document.getElementById('appShell');
+    const sheet = document.getElementById('appSheet');
+    if (!app || !sheet) return; // login atau akun menunggu: biarkan markup PHP
+    const s = session();
+    if (!s || s.status !== 'approved') return;
+
+    const themeBtn = document.getElementById('btnThemeToggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', toggleTheme);
+      themeBtn.setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark' ? 'true' : 'false');
+    }
+    wireDrawer(app);
+    wireSearch();
+    renderNavCounts();
+    window.addEventListener('hashchange', route);
+    route();
+    api.ready = true;
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  return api;
+})();
+window.AtlasShell = AtlasShell;

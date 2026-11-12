@@ -1,0 +1,115 @@
+// ==========================================
+// TAUTAN SCENE (setara halaman Nav Links aplikasi, komposisi baru): pertanyaan layar = "Bisakah setiap scene
+// dicapai dan ditinggalkan?". Hitungan keluar/masuk dan catatan dihitung dari navLinkController.
+// ==========================================
+(() => {
+  let sel = null, area = '', q = '';
+
+  async function render(sheet) {
+    const [sc, ln, tg, ob] = await Promise.all([atlasApi('getScenes.php'), atlasApi('navLinkController.php?all=1'), atlasApi('tagController.php?all=1'), atlasApi('observationController.php')]);
+    if (!sheet.isConnected) return;
+    const scenes = atlasRequire(sc).slice().sort((a, b) => a.id - b.id);
+    const links = atlasRequire(ln), tags = atlasRequire(tg), obs = atlasRequire(ob);
+    if (!scenes.some((s) => s.id === sel)) sel = (scenes.find((s) => !links.some((l) => l.scene_id === s.id)) || scenes[0] || {}).id ?? null;
+    const out = (id) => links.filter((l) => l.scene_id === id);
+    const inc = (id) => links.filter((l) => l.target_scene_id === id);
+    const deadEnds = scenes.filter((s) => !out(s.id).length);
+    const unreachable = scenes.filter((s) => !inc(s.id).length);
+    const areaOf = (id) => (scenes.find((s) => s.id === id) || {}).area || 'Tanpa area';
+    const areas = [...new Set(scenes.map((s) => s.area || 'Tanpa area'))];
+    if (area && !areas.includes(area)) area = '';
+    const islands = areas.length > 1 ? areas.filter((a) => !links.some((l) => (areaOf(l.scene_id) === a) !== (areaOf(l.target_scene_id) === a))) : [];
+    // Daftar scene bisa ratusan; ringkas agar kalimat pembuka tidak mendorong tabel keluar layar.
+    const names = (arr) => (arr.length > 4
+      ? `${arr.slice(0, 4).map((s) => escapeHtml(s.scene_id)).join(', ')} dan ${arr.length - 4} scene lain`
+      : arr.map((s) => escapeHtml(s.scene_id)).join(', '));
+    const notes = [];
+    if (deadEnds.length) notes.push(`<strong>${names(deadEnds)} tidak punya tautan keluar.</strong>`);
+    if (unreachable.length) notes.push(`<strong>${names(unreachable)} tidak bisa dicapai.</strong>`);
+    if (islands.length) notes.push(`Area ${islands.map((a) => escapeHtml(a.toLowerCase())).join(' dan ')} belum terhubung ke area lain.`);
+    const s = scenes.find((x) => x.id === sel);
+    const write = AtlasShell.canWrite();
+    sheet.innerHTML = `<div class="view page-view">
+      <section class="page-head">
+        <div class="title-row">
+          <div><h1>Tautan scene</h1><p class="sub">${links.length} tautan antar ${scenes.length} scene. ${notes.join(' ') || 'Semua scene bisa dicapai dan ditinggalkan.'}</p></div>
+          <div class="actions">${write && s ? `<button type="button" class="btn primary" id="linkAdd" data-requires="write">Tambah tautan dari ${escapeHtml(s.scene_id)}</button>` : ''}</div>
+        </div>
+        ${scenes.length ? `<div class="toolbar">
+          <div class="filter">${atlasIcon('cari')}<label class="sr" for="linkQ">Cari scene</label><input id="linkQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(q)}" autocomplete="off"></div>
+          <label class="sr" for="linkArea">Area</label>
+          <select class="select" id="linkArea"><option value="">Semua area</option>${areas.map((a) => `<option ${area === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
+          <span class="grow"></span><span class="count" id="linkCount">${scenes.length} scene</span>
+        </div>` : ''}
+      </section>
+      ${scenes.length ? `<div class="split pane-split" style="grid-template-columns:1fr 520px">
+        <section class="page-table links-table" aria-label="Daftar scene dan jumlah tautan">
+          <table class="data" id="linkTable"><thead><tr><th>Scene</th><th class="num">Keluar</th><th class="num">Masuk</th><th>Catatan</th></tr></thead><tbody>
+            ${scenes.map((x) => { const o = out(x.id).length, i = inc(x.id).length; const note = !o ? '<span class="neg">Tidak bisa ditinggalkan</span>' : !i ? '<span class="neg">Tidak bisa dicapai</span>' : islands.includes(x.area || 'Tanpa area') ? '<span class="muted">Hanya di dalam area</span>' : '';
+              return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, x.area || 'Tanpa area'].join(' '))}" data-area="${escapeHtml(x.area || 'Tanpa area')}" aria-selected="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`; }).join('')}
+          </tbody></table>
+          <p class="muted small" id="linkNoMatch" hidden>Tidak ada scene yang cocok dengan pencarian.</p>
+        </section>
+        ${s ? `<article class="detail" aria-labelledby="h-tl">
+          <div class="head">
+            <div class="sel-kind"><span class="plate">${escapeHtml(s.scene_id)}</span><span class="muted">${escapeHtml(s.area || 'Tanpa area')}</span></div>
+            <h2 id="h-tl">${escapeHtml(s.title)}</h2>
+            <div id="tlHorizon"></div>
+          </div>
+          <div class="body">
+            <div><h3 class="section-title">Keluar dari scene ini</h3>
+              ${out(s.id).length ? `<table class="data"><thead><tr><th>Label panah</th><th>Tujuan</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
+                <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Ubah</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Hapus</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+              : `<div class="empty"><span class="grow">Belum ada panah keluar. Orang yang masuk ke ${escapeHtml(s.scene_id)} harus memakai daftar scene untuk pindah.</span></div>`}
+            </div>
+            <div><h3 class="section-title">Masuk ke scene ini</h3>
+              ${inc(s.id).length ? `<table class="data"><thead><tr><th>Dari</th><th>Label panah</th></tr></thead><tbody>${inc(s.id).map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Belum ada scene yang menautkan ke sini.</p>'}
+            </div>
+          </div>
+        </article>` : ''}
+      </div>` : '<div class="empty"><span class="grow">Belum ada scene, jadi belum ada tautan.</span></div>'}
+    </div>`;
+    if (s) atlasHorizon(sheet.querySelector('#tlHorizon'), { marks: [
+      ...tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
+      ...obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title })),
+      ...out(s.id).map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
+    ], fov: { yaw: Number(s.default_yaw || 0), width: 90 }, northOffset: s.north_offset, big: true, label: `Posisi tag, temuan, dan panah tautan di ${s.scene_id}` });
+    sheet.querySelectorAll('tr[data-sel]').forEach((tr) => {
+      const go = () => { sel = Number(tr.dataset.sel); AtlasShell.refresh(); };
+      tr.addEventListener('click', go);
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+    const linkQ = sheet.querySelector('#linkQ');
+    if (linkQ) {
+      const linkArea = sheet.querySelector('#linkArea');
+      const rows = [...sheet.querySelectorAll('#linkTable tbody tr')];
+      const noMatch = sheet.querySelector('#linkNoMatch');
+      const count = sheet.querySelector('#linkCount');
+      const applyFilter = () => {
+        const needle = q.trim().toLowerCase();
+        let shown = 0;
+        for (const tr of rows) {
+          const hit = (!needle || tr.dataset.q.toLowerCase().includes(needle)) && (!area || tr.dataset.area === area);
+          tr.hidden = !hit;
+          if (hit) shown++;
+        }
+        noMatch.hidden = shown > 0;
+        count.textContent = `${shown} dari ${rows.length} scene`;
+      };
+      linkQ.addEventListener('input', () => { q = linkQ.value; applyFilter(); });
+      linkArea.addEventListener('change', () => { area = linkArea.value; applyFilter(); });
+      applyFilter();
+    }
+    const add = sheet.querySelector('#linkAdd');
+    if (add) add.addEventListener('click', () => { AtlasViewer.queue({ sceneId: sel, mode: 'link' }); location.hash = '#viewer'; });
+    sheet.querySelectorAll('[data-edit-link]').forEach((b) => b.addEventListener('click', () => { AtlasViewer.queue({ sceneId: sel, editLink: Number(b.dataset.editLink) }); location.hash = '#viewer'; }));
+    sheet.querySelectorAll('[data-del-link]').forEach((b) => b.addEventListener('click', async () => {
+      const l = links.find((x) => x.id === Number(b.dataset.delLink));
+      const ok = await atlasConfirm({ title: 'Hapus tautan?', message: `Panah "${l.label || 'tanpa label'}" dari ${l.scene_code} ke ${l.target_scene_name} dihapus.`, confirmText: 'Hapus tautan', danger: true });
+      if (!ok) return;
+      const r = await atlasApi('navLinkController.php', { method: 'DELETE', form: { id: String(l.id) } });
+      if (atlasToast.respond(r)) { await AtlasShell.dataChanged(); AtlasShell.refresh(); }
+    }));
+  }
+  AtlasShell.register('tautan', { render });
+})();
