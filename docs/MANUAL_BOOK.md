@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.4.0 |
+| Versi aplikasi | 15.4.1 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -747,9 +747,9 @@ mengirimnya.
 | Tab | Fungsi |
 | --- | --- |
 | **Susun laporan** | Memilih template dan cakupan, melihat pratinjau, lalu mencetak, mengunduh PDF, mengirim email, atau menyimpan. |
+| **Kelola** | Khusus admin. Mengatur template, bagian laporan, dan grup cakupan. |
 | **Pustaka dokumen** | Menyimpan dan mengelola PDF laporan serta dokumen pendukung. |
 | **Riwayat** | Catatan kegiatan cetak, simpan, dan email, termasuk email yang gagal. |
-| **Kelola** | Khusus admin. Mengatur template, bagian laporan, dan grup cakupan. |
 
 **Menyusun laporan:**
 
@@ -1491,7 +1491,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.4.0 |
+| Versi aplikasi | 15.4.1 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |

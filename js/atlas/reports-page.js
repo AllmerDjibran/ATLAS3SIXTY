@@ -248,8 +248,9 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const sub = lastMail
       ? `Laporan terakhir dikirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))} ${admin && lastMail.recipients ? `ke ${esc(lastMail.recipients)}` : `oleh ${esc(lastMail.user)}`}.`
       : 'Belum ada laporan yang dikirim.';
-    const tabs = [['susun', 'Susun laporan', null], ['pustaka', 'Pustaka dokumen', data.docs.length], ['riwayat', 'Riwayat', data.log.length]];
+    const tabs = [['susun', 'Susun laporan', null]];
     if (admin) tabs.push(['kelola', 'Kelola', null]);
+    tabs.push(['pustaka', 'Pustaka dokumen', data.docs.length], ['riwayat', 'Riwayat', data.log.length]);
     sheet.innerHTML = `<div class="view">
       <section class="page-head rp-head"><div class="title-row"><div><h1>Laporan</h1><p class="sub">${sub}</p></div></div></section>
       <div class="tabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" data-rtab="${id}" aria-selected="${st.tab === id}">${l}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
