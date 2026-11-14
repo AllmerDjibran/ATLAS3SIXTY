@@ -117,8 +117,8 @@ body.app-shell-body {
 
 @media (pointer: coarse) {
     .shell-nav a { min-height: 40px; }
-    .top .icon-btn,
-    .top #btnThemeToggle { width: 40px; height: 40px; }
+    .top .icon-btn { width: 40px; height: 40px; }
+    .top #btnThemeToggle { --ts-w: 56px; --ts-h: 32px; --ts-pad: 4px; --ts-knob: 22px; }
 }
 
 /* ---------- layar masuk & menunggu di layar sempit ---------- */
@@ -137,4 +137,7 @@ body.app-shell-body {
 @media (prefers-reduced-motion: reduce) {
     .side,
     .shell-nav a { transition: none; }
+    #btnThemeToggle,
+    #btnThemeToggle .theme-switch-ico,
+    #btnThemeToggle .theme-switch-knob { transition: none; }
 }

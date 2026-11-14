@@ -150,16 +150,19 @@ const AtlasShell = (() => {
   };
 
   // ---------- perilaku bingkai ----------
+  function syncThemeSwitch() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const btn = document.getElementById('btnThemeToggle');
+    if (!btn) return;
+    btn.setAttribute('aria-checked', dark ? 'true' : 'false');
+    btn.title = dark ? 'Tema gelap aktif — ganti ke tema terang' : 'Tema terang aktif — ganti ke tema gelap';
+  }
+
   function toggleTheme() {
     const root = document.documentElement;
-    const dark = root.dataset.theme === 'dark';
-    root.dataset.theme = dark ? 'light' : 'dark';
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('atlas-theme', root.dataset.theme); } catch (e) { /* tema tidak diingat */ }
-    const btn = document.getElementById('btnThemeToggle');
-    if (btn) {
-      btn.setAttribute('aria-pressed', root.dataset.theme === 'dark' ? 'true' : 'false');
-      btn.title = root.dataset.theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap';
-    }
+    syncThemeSwitch();
   }
 
   function wireDrawer(app) {
@@ -211,11 +214,15 @@ const AtlasShell = (() => {
     const s = session();
     if (!s || s.status !== 'approved') return;
 
-    const themeBtn = document.getElementById('btnThemeToggle');
-    if (themeBtn) {
-      themeBtn.addEventListener('click', toggleTheme);
-      themeBtn.setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark' ? 'true' : 'false');
+    // head.php hanya menyalin tema tersimpan; bila belum ada, pakai preferensi sistem
+    // sekali agar sakelar tema menampilkan keadaan yang sama dengan yang terlihat.
+    const root = document.documentElement;
+    if (root.dataset.theme !== 'dark' && root.dataset.theme !== 'light') {
+      root.dataset.theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
+    const themeBtn = document.getElementById('btnThemeToggle');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+    syncThemeSwitch();
     wireDrawer(app);
     wireSearch();
     renderNavCounts();

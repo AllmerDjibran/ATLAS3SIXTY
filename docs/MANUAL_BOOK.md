@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.7.0 |
+| Versi aplikasi | 15.7.1 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -427,7 +427,7 @@ Setelah masuk:
 | Nama dan peran di kiri bawah | Menunjukkan akun yang sedang dipakai, dengan tombol **Keluar**. |
 | Kotak pencarian di atas | Mencari tag, scene, atau temuan dari halaman mana pun. |
 | Tombol Ctrl + K | Langsung menuju kotak pencarian. |
-| Tombol tema (ikon bulan) | Mengganti tampilan terang atau gelap. Pilihan diingat browser. |
+| Sakelar tema di kanan atas | Sakelar geser dengan ikon matahari untuk tema terang dan bulan untuk tema gelap. Klik atau ketuk untuk berganti; posisi sakelar menunjukkan tema yang aktif dan pilihan diingat browser. |
 | Tombol menu di ponsel | Membuka menu kiri yang tersembunyi. |
 | Tombol **Muat ulang** di halaman | Memuat ulang data halaman yang sedang dibuka. Tombol ini ada di Ringkasan dan beberapa halaman lain, bukan di menu utama. |
 
@@ -1559,7 +1559,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.7.0 |
+| Versi aplikasi | 15.7.1 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |

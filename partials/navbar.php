@@ -90,8 +90,10 @@ if ($isLoggedIn):
         <div class="search search-muted">Akun Anda sedang ditinjau admin.</div>
     <?php endif; ?>
 
-    <button type="button" id="btnThemeToggle" class="icon-btn" title="Ganti tema terang atau gelap" aria-label="Ganti tema">
-        <?php echo pv_icon('moon', 18); ?>
+    <button type="button" id="btnThemeToggle" class="theme-switch" role="switch" aria-checked="false" aria-label="Mode gelap" title="Tema terang aktif — ganti ke tema gelap">
+        <span class="theme-switch-ico theme-switch-ico--sun"><?php echo pv_icon('sun', 14); ?></span>
+        <span class="theme-switch-ico theme-switch-ico--moon"><?php echo pv_icon('moon', 14); ?></span>
+        <span class="theme-switch-knob" aria-hidden="true"></span>
     </button>
 </header>
 

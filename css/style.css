@@ -583,19 +583,58 @@ html[data-theme="dark"] .nav-menu button[aria-selected="true"] { color: #08121e;
 
 .nav-user-info { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 12px; }
 
-/* Tombol tema (🌙 / ☀️) — dipasang utils.js */
+/* Sakelar tema: matahari = tema terang, bulan = tema gelap.
+   Trek outline mengikuti token warna agar kontras tetap baik di kedua tema. */
 #btnThemeToggle {
-    width: 36px; height: 36px;
-    display: grid; place-items: center;
-    font-size: 1rem;
-    color: var(--nav-ink);
-    background: rgba(255, 255, 255, .10);
-    border: 1px solid rgba(255, 255, 255, .16);
-    border-radius: var(--radius);
+    --ts-w: 48px; --ts-h: 26px; --ts-pad: 3px; --ts-knob: 18px; --ts-ico: 14px;
+    position: relative;
+    flex: none;
+    width: var(--ts-w);
+    height: var(--ts-h);
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--control);
+    border-radius: 999px;
     cursor: pointer;
-    transition: background .15s;
+    transition: background-color .15s, border-color .15s;
 }
-#btnThemeToggle:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+#btnThemeToggle:hover { background: var(--active); border-color: var(--muted); }
+#btnThemeToggle:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#btnThemeToggle .theme-switch-ico {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    transform: translateY(-50%);
+    transition: color .15s, opacity .15s;
+}
+#btnThemeToggle .theme-switch-ico--sun {
+    left: calc(var(--ts-pad) + (var(--ts-knob) - var(--ts-ico)) / 2);
+    color: #b07800;
+}
+#btnThemeToggle .theme-switch-ico--moon {
+    right: calc(var(--ts-pad) + (var(--ts-knob) - var(--ts-ico)) / 2);
+    color: var(--faint);
+    opacity: .45;
+}
+#btnThemeToggle .theme-switch-knob {
+    position: absolute;
+    top: var(--ts-pad);
+    left: var(--ts-pad);
+    width: var(--ts-knob);
+    height: var(--ts-knob);
+    border: 1px solid var(--control);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .16);
+    transition: transform .18s var(--ease);
+}
+html[data-theme="dark"] #btnThemeToggle .theme-switch-ico--sun { color: #f2c230; opacity: .4; }
+html[data-theme="dark"] #btnThemeToggle .theme-switch-ico--moon { color: #cfe4f7; opacity: 1; }
+html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
+    transform: translateX(calc(var(--ts-w) - 2px - 2 * var(--ts-pad) - var(--ts-knob)));
+}
 
 #userHeader {
     display: flex;

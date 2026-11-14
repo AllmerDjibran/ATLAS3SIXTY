@@ -20,6 +20,13 @@
 <link rel="stylesheet" href="<?= pv_asset('css/atlas-shell.css') ?>" />
 
 <script>
-    // Tema dipilih sebelum CSS dicat supaya tidak berkedip.
-    try { var atlasTheme = localStorage.getItem('atlas-theme'); if (atlasTheme) document.documentElement.dataset.theme = atlasTheme; } catch (e) {}
+    // Tema dipilih sebelum CSS dicat supaya tidak berkedip: simpanan pengguna,
+    // atau preferensi sistem saat pengguna belum pernah memilih.
+    try {
+        var atlasTheme = localStorage.getItem('atlas-theme');
+        if (atlasTheme !== 'dark' && atlasTheme !== 'light') {
+            atlasTheme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = atlasTheme;
+    } catch (e) {}
 </script>
