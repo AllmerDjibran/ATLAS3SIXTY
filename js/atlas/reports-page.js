@@ -18,44 +18,60 @@ function atlasReportScope(data, groupId) {
   return { grp, inScope, scenes: data.scenes.filter((s) => inScope(s.id)) };
 }
 
+// Statistik temuan selalu tampil di atas daftar temuan, apa pun urutan bagian di template.
+function atlasReportOrderSnippets(snips) {
+  const list = snips.findIndex((s) => s.widgetType === 'obs_list');
+  if (list < 0) return snips;
+  const after = snips.slice(list);
+  const stats = after.filter((s) => s.widgetType === 'obs_stats');
+  if (!stats.length) return snips;
+  return [...snips.slice(0, list), ...stats, ...after.filter((s) => s.widgetType !== 'obs_stats')];
+}
+
 // data = {templates, snippets, groups, scenes, tags, observations}; opts = {templateId, groupId, title, by, now}
 function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
   const esc = escapeHtml;
   const MUTED = '#5d5f60';
-  const th = `text-align:left;font-weight:400;color:${MUTED};padding:4px 8px 4px 0;border-bottom:1px solid #d9dbde;font-size:11px`;
-  const td = 'padding:5px 8px 5px 0;border-bottom:1px solid #eceef0;vertical-align:top;font-size:11px';
+  const LINE = '#d9dbde';
+  const th = `text-align:left;font-weight:600;color:#3f4245;background:#eef1f4;padding:8px 10px;border:1px solid ${LINE};font-size:12px`;
+  const td = `padding:8px 10px;border:1px solid ${LINE};vertical-align:top;font-size:12px`;
+  const zebra = (i) => (i % 2 ? ';background:#fafbfc' : '');
   const tpl = data.templates.find((t) => t.id === templateId) || null;
   const { grp, inScope, scenes } = atlasReportScope(data, groupId);
   const obs = data.observations.filter((o) => inScope(o.scene_id));
   const status = (s) => (window.atlasStatusLabel || {})[s] || s;
   const overdue = (o) => o.status !== 'Closed' && !!atlasFmt.relativeDue(o.due_date)?.overdue;
-  const table = (cols, rows) => `<table style="width:100%;border-collapse:collapse"><thead><tr>${cols.map((c) => `<th style="${th}${c.num ? ';text-align:right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const TONE = { Open: ['#b83a3a', '#fbe9e9'], 'In Progress': ['#b07800', '#fbf0dc'], Closed: ['#1e7b4f', '#e4f3ec'] };
+  const badge = (s) => { const [c, bg] = TONE[s] || [MUTED, '#f2f3f4']; return `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${bg};color:${c};font-size:11px;line-height:16px;font-weight:600;white-space:nowrap">${esc(status(s))}</span>`; };
+  const table = (cols, rows) => `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:2px 0 0"><colgroup>${cols.map((c) => `<col style="width:${c.w || (100 / cols.length).toFixed(2) + '%'}">`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th style="${th}${c.num ? ';text-align:right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const empty = (t) => `<p style="color:${MUTED};margin:0">${esc(t)}</p>`;
 
   function widget(snip) {
     switch (snip.widgetType) {
       case 'obs_stats': {
         const rows = obs.filter((o) => !snip.filterScene || String(o.scene_id) === String(snip.filterScene));
-        const fig = (n, label) => `<td style="vertical-align:top;padding:0 20px 0 0"><div style="font-size:18px;line-height:22px">${n}</div><div style="color:${MUTED}">${esc(label)}</div></td>`;
-        return '<table style="width:100%;border-collapse:collapse"><tbody><tr>' + fig(rows.length, 'total') + fig(rows.filter((o) => o.status === 'Open').length, 'terbuka') + fig(rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan')
-          + fig(rows.filter((o) => o.status === 'Closed').length, 'selesai') + fig(rows.filter(overdue).length, 'lewat tenggat') + '</tr></tbody></table>';
+        const fig = (n, label, color, tint) => `<td style="width:20%;vertical-align:top;padding:0 4px"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:#3f4245;margin-top:4px">${esc(label)}</div></div></td>`;
+        return '<table style="width:100%;border-collapse:collapse"><tbody><tr>' + fig(rows.length, 'total', '#1a5276', '#e9f1f7') + fig(rows.filter((o) => o.status === 'Open').length, 'terbuka', '#b83a3a', '#fbe9e9') + fig(rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan', '#b07800', '#fbf0dc')
+          + fig(rows.filter((o) => o.status === 'Closed').length, 'selesai', '#1e7b4f', '#e4f3ec') + fig(rows.filter(overdue).length, 'lewat tenggat', '#8c1d18', '#f6e0de') + '</tr></tbody></table>';
       }
       case 'obs_list': {
         const rows = obs.filter((o) => (!snip.filterScene || String(o.scene_id) === String(snip.filterScene)) && (!snip.filterStatus || o.status === snip.filterStatus) && (!snip.filterType || o.type === snip.filterType))
           .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
         if (!rows.length) return empty('Tidak ada temuan yang cocok di cakupan ini.');
-        return table([{ label: 'Scene' }, { label: 'Temuan' }, { label: 'Jenis' }, { label: 'Status' }, { label: 'Tenggat' }, { label: 'PIC' }], rows.map((o) => {
-          const due = atlasFmt.relativeDue(o.due_date);
-          return `<tr><td style="${td};white-space:nowrap">${esc(o.scene_code || '')}</td><td style="${td}">${esc(o.title)}</td><td style="${td}">${esc(ATLAS_OBS_TYPE_LABEL[o.type] || o.type || '-')}</td>
-            <td style="${td}">${esc(status(o.status))}</td><td style="${td};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#b3261e">${esc(due.text)}</span>` : '') : '-'}</td><td style="${td}">${esc(o.pic || '-')}</td></tr>`;
-        })) + `<p style="color:${MUTED};margin:4px 0 0">${rows.length} temuan</p>`;
+        return table([{ label: 'Scene', w: '13%' }, { label: 'Temuan', w: '32%' }, { label: 'Jenis', w: '14%' }, { label: 'Status', w: '13%' }, { label: 'Tenggat', w: '15%' }, { label: 'PIC', w: '13%' }], rows.map((o, i) => {
+          const due = atlasFmt.relativeDue(o.due_date), cell = td + zebra(i);
+          return `<tr><td style="${cell};white-space:nowrap">${esc(o.scene_code || '')}</td><td style="${cell}">${esc(o.title)}</td><td style="${cell}">${esc(ATLAS_OBS_TYPE_LABEL[o.type] || o.type || '-')}</td>
+            <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#b83a3a">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
+        })) + `<p style="color:${MUTED};margin:8px 0 0">${rows.length} temuan</p>`;
       }
       case 'tag_summary': {
         const rows = scenes.filter((s) => !snip.filterScene || String(s.id) === String(snip.filterScene));
         if (!rows.length) return empty('Tidak ada scene di cakupan ini.');
-        return table([{ label: 'Scene' }, { label: 'Judul' }, { label: 'Tag', num: true }, { label: 'Temuan belum selesai', num: true }], rows.map((s) =>
-          `<tr><td style="${td};white-space:nowrap">${esc(s.scene_id)}</td><td style="${td}">${esc(s.title || '-')}</td><td style="${td};text-align:right">${data.tags.filter((t) => String(t.scene_id) === String(s.id)).length}</td>
-            <td style="${td};text-align:right">${obs.filter((o) => String(o.scene_id) === String(s.id) && o.status !== 'Closed').length}</td></tr>`));
+        return table([{ label: 'Scene', w: '15%' }, { label: 'Judul', w: '43%' }, { label: 'Tag', w: '20%', num: true }, { label: 'Temuan belum selesai', w: '22%', num: true }], rows.map((s, i) => {
+          const cell = td + zebra(i);
+          return `<tr><td style="${cell};white-space:nowrap">${esc(s.scene_id)}</td><td style="${cell}">${esc(s.title || '-')}</td><td style="${cell};text-align:right">${data.tags.filter((t) => String(t.scene_id) === String(s.id)).length}</td>
+            <td style="${cell};text-align:right">${obs.filter((o) => String(o.scene_id) === String(s.id) && o.status !== 'Closed').length}</td></tr>`;
+        }));
       }
       case 'text_note':
         return `<p style="margin:0">${esc(snip.textBody || '').replace(/\n/g, '<br>')}</p>`;
@@ -64,14 +80,14 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
     }
   }
 
-  const snips = tpl ? (tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean) : [];
-  const head = `<h1 style="font-size:16px;line-height:22px;font-weight:600;margin:0">${esc(title)}</h1>
-    <p style="color:${MUTED};margin:2px 0 0">Cakupan: ${esc(grp ? grp.name : 'Semua scene')} (${scenes.length} scene) · Dibuat oleh ${esc(by)} · ${esc(atlasFmt.dateTime(now))}</p>
-    ${tpl && tpl.description ? `<p style="margin:8px 0 0">${esc(tpl.description)}</p>` : ''}`;
+  const snips = tpl ? atlasReportOrderSnippets((tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean)) : [];
+  const head = `<h1 style="font-size:20px;line-height:26px;font-weight:600;margin:0">${esc(title)}</h1>
+    <p style="color:${MUTED};margin:4px 0 0">Cakupan: ${esc(grp ? grp.name : 'Semua scene')} (${scenes.length} scene) · Dibuat oleh ${esc(by)} · ${esc(atlasFmt.dateTime(now))}</p>
+    ${tpl && tpl.description ? `<p style="margin:10px 0 0">${esc(tpl.description)}</p>` : ''}`;
   const parts = snips.length
-    ? snips.map((s) => `<section style="page-break-inside:avoid"><h2 style="font-size:13px;line-height:18px;font-weight:600;margin:20px 0 6px">${esc(s.title)}</h2>${widget(s)}</section>`).join('')
-    : `<p style="color:${MUTED};margin:20px 0 0">Template ini belum punya bagian.</p>`;
-  return `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:12px;line-height:17px">${head}${parts}</div>`;
+    ? snips.map((s) => `<section style="page-break-inside:avoid"><h2 style="font-size:16px;line-height:22px;font-weight:600;margin:24px 0 8px">${esc(s.title)}</h2>${widget(s)}</section>`).join('')
+    : `<p style="color:${MUTED};margin:24px 0 0">Template ini belum punya bagian.</p>`;
+  return `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:13px;line-height:19px">${head}${parts}</div>`;
 }
 
 // Dokumen lengkap untuk iframe pratinjau dan dialog cetak.
@@ -81,8 +97,8 @@ function atlasBuildReportHtml(data, opts) {
     @font-face{font-family:"IBM Plex Sans";src:url("${font('IBMPlexSans-var.woff2')}") format("woff2");font-weight:400 600}
     @page{size:A4;margin:0}
     html,body{margin:0;background:#fff}
-    .doc{width:794px;margin:0;font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:12px;line-height:17px}
-    .doc > div:not(.report-page){width:718px}
+    .doc{width:794px;margin:0 auto;font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:12px;line-height:17px}
+    .doc > div:not(.report-page){width:718px;margin:0 auto}
     .report-page{position:relative;width:794px;height:1122.94px;box-sizing:border-box;padding:68px 38px 50px;break-after:page}
     .report-page:last-child{break-after:auto}
     .report-content{display:flow-root}
@@ -267,7 +283,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   // ---------- Susun laporan ----------
   function composeHtml(write, admin) {
     const tpl = tplOf();
-    const snips = tpl ? (tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean) : [];
+    const snips = tpl ? atlasReportOrderSnippets((tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean)) : [];
     const left = `
       <div class="rp-sec-head"><h2 class="section-title">Template</h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div>
       ${data.templates.length ? `<div class="tpl-list" id="rpTplList">${data.templates.map((t) => `<button type="button" data-tpl="${esc(t.id)}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}<span>${(t.snippetIds || []).length} bagian</span></button>`).join('')}</div>`
@@ -279,7 +295,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       : '<option value="">Semua scene</option>';
     return `<div class="report-layout">
       <div class="rp-left">${left}</div>
-      <div class="paper-wrap">${tpl ? '<iframe id="rpPreview" class="rp-frame" title="Pratinjau laporan" sandbox="allow-same-origin allow-modals"></iframe>' : `<div class="empty"><span class="grow">Belum ada template laporan.${admin ? ' Buat template untuk mulai menyusun laporan.' : ''}</span></div>`}</div>
+      <div class="paper-wrap">${tpl ? '<iframe id="rpPreview" class="rp-frame" title="Pratinjau laporan" scrolling="no" sandbox="allow-same-origin allow-modals"></iframe>' : `<div class="empty"><span class="grow">Belum ada template laporan.${admin ? ' Buat template untuk mulai menyusun laporan.' : ''}</span></div>`}</div>
       <div class="rp-side">
         <h2 class="section-title">Kirim dan simpan</h2>
         <div class="field"><label for="rpTitle">Judul dokumen</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
@@ -294,24 +310,30 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   }
 
   // Tinggi iframe mengikuti isi dokumen (juga setelah font selesai dimuat), supaya pratinjau tidak bergulir sendiri.
-  let previewObserver = null, previewResolve = null, previewVersion = 0;
+  // Zoom dihitung ulang saat lebar iframe berubah (mis. scrollbar halaman utama muncul), agar tepi kiri-kanan tetap sama.
+  let previewObserver = null, previewFrameObserver = null, previewResolve = null, previewVersion = 0;
   function fitFrame(frame, min) {
     const doc = frame.contentDocument, box = doc && doc.querySelector('.doc, body > div');
     if (!box) return false;
     const fit = () => {
       box.style.zoom = Math.min(1, frame.clientWidth / 794);
-      frame.style.height = Math.max(min, Math.ceil(box.getBoundingClientRect().height) + 2) + 'px';
+      const h = Math.max(min, Math.ceil(box.getBoundingClientRect().height) + 4) + 'px';
+      if (frame.style.height !== h) frame.style.height = h;
     };
     fit();
-    if (previewObserver) previewObserver.disconnect();
+    previewObserver?.disconnect();
+    previewFrameObserver?.disconnect();
     previewObserver = new ResizeObserver(fit);
     previewObserver.observe(box);
+    previewFrameObserver = new ResizeObserver(fit);
+    previewFrameObserver.observe(frame);
     return true;
   }
   function showPreview() {
     clearTimeout(previewTimer);
     previewResolve?.(false);
     previewObserver?.disconnect();
+    previewFrameObserver?.disconnect();
     const version = ++previewVersion, frame = document.getElementById('rpPreview'), o = opts();
     if (!frame) return Promise.resolve(false);
     frame.dataset.ready = '0';

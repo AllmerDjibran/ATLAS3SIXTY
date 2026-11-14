@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.4.1 |
+| Versi aplikasi | 15.4.4 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -751,6 +751,21 @@ mengirimnya.
 | **Pustaka dokumen** | Menyimpan dan mengelola PDF laporan serta dokumen pendukung. |
 | **Riwayat** | Catatan kegiatan cetak, simpan, dan email, termasuk email yang gagal. |
 
+**Tampilan dokumen:**
+
+- Angka ringkasan memakai warna agar cepat dibaca: **total** biru, **terbuka** merah,
+  **dikerjakan** kuning, **selesai** hijau, dan **lewat tenggat** merah tua.
+- **Daftar temuan** dan **Ringkasan tag** tampil sebagai tabel bergaris dengan kepala kolom
+  berwarna abu-abu muda dan baris selang-seling. Status pada tabel ditampilkan sebagai lencana
+  berwarna.
+- **Statistik temuan** selalu muncul di atas **Daftar temuan**, walaupun urutan bagian di
+  template berbeda.
+- Ukuran huruf, tabel, dan kartu statistik dibuat cukup besar sehingga isi halaman terisi
+  penuh dari kiri ke kanan dan mudah dibaca.
+- Halaman dokumen rata tengah dengan batas kiri dan kanan yang sama, baik di pratinjau,
+  hasil cetak, maupun PDF.
+- Tampilan ini sama pada pratinjau, hasil cetak, PDF, dan lampiran email.
+
 **Menyusun laporan:**
 
 1. Buka **Laporan**, lalu tab **Susun laporan**.
@@ -790,6 +805,7 @@ Semua pengaturan ada di tab **Kelola**. Tab ini berisi tiga kartu: **Template la
 - **Template** adalah susunan bagian. Pilih **Template baru** atau **Ubah** pada baris template.
   Beri nama, lalu centang bagian yang dipakai. Urutan isi mengikuti urutan bagian yang
   tersimpan; saat ini belum ada tombol naik/turun untuk menyusun ulang urutan bagian.
+  Apa pun urutannya, **Statistik temuan** tetap tampil di atas **Daftar temuan** di dokumen.
 - **Grup cakupan** membatasi laporan pada scene tertentu dan dapat menyimpan daftar penerima
   tetap. Saat cakupan diperluas menjadi semua scene, aplikasi meminta konfirmasi.
 - Setiap kartu punya kolom cari sendiri: **Cari template**, **Cari bagian**, dan **Cari grup**.
@@ -1491,7 +1507,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.4.1 |
+| Versi aplikasi | 15.4.4 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |
