@@ -1225,5 +1225,33 @@ AUDIT_OUT="$(ATLAS_DB_PATH="$DB" php "$APP/tools/audit_uploads.php" --delete 2>&
 [ -f "$APP/$PANO_REF" ] && ok || bad "Audit full-delete menghapus panorama yang dipakai"
 
 # ==========================================================
+section "Sesi berakhir saat server dinyalakan ulang"
+# ==========================================================
+api_get "/dashboardController.php" "$JAR_ADMIN"
+expect_status 200 "Admin masih masuk sebelum server dimulai ulang"
+
+kill "$SERVER_PID" 2>/dev/null || true
+wait "$SERVER_PID" 2>/dev/null || true
+ATLAS_DB_PATH="$DB" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
+SERVER_PID=$!
+READY=0
+for _ in $(seq 1 50); do
+    if curl -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null; then READY=1; break; fi
+    sleep 0.2
+done
+if [ "$READY" = "1" ]; then ok; else bad "Server uji gagal dinyalakan ulang"; fi
+
+api_get "/dashboardController.php" "$JAR_ADMIN"
+expect_status 401 "Sesi lama ditolak setelah server dinyalakan ulang"
+api_get "/index.php" "$JAR_ADMIN"
+expect_status 200 "Halaman masuk tampil setelah server dinyalakan ulang"
+expect_contains "dinyalakan ulang" "Halaman masuk menjelaskan server dinyalakan ulang"
+
+login "$JAR_ADMIN" "admin" "TestPass#2026"
+expect_status 302 "Login ulang berhasil setelah server dinyalakan ulang"
+api_get "/dashboardController.php" "$JAR_ADMIN"
+expect_status 200 "Sesi baru berlaku setelah login ulang"
+
+# ==========================================================
 printf '\nHasil: %d lulus, %d gagal\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

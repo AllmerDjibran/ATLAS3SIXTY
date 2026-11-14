@@ -373,9 +373,16 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 - **Cookie sesi**: `HttpOnly`, `SameSite=Lax`, `Secure` otomatis saat HTTPS.
 - **Sesi tanpa batas idle, berakhir saat koneksi putus**: sesi tidak berakhir karena
   tidak ada aktivitas; yang mengakhirinya adalah logout, penutupan browser (cookie sesi),
-  penghapusan akun, login di perangkat lain (token sesi tunggal per user), atau koneksi
-  ke server yang terputus. `session.gc_maxlifetime` diperpanjang 30 hari agar PHP tidak
-  membersihkan sesi yang lama tidak disentuh.
+  penghapusan akun, login di perangkat lain (token sesi tunggal per user), server yang
+  dimulai ulang, atau koneksi ke server yang terputus. `session.gc_maxlifetime`
+  diperpanjang 30 hari agar PHP tidak membersihkan sesi yang lama tidak disentuh.
+- **Sesi terikat pada proses server**: sesi login hanya berlaku pada proses `php -S`
+  yang membuatnya (PID proses, atau PID induk saat `PHP_CLI_SERVER_WORKERS` > 1). Saat
+  server dimatikan lalu dinyalakan lagi, penanda berubah sehingga cookie sesi lama
+  ditolak: halaman diarahkan ke layar masuk, endpoint JSON membalas 401, sesi anonim baru
+  dibuat dengan ID baru, dan baris `user_presence` pengguna lama dibersihkan. Layar masuk
+  menampilkan alasan “Sesi Anda diakhiri karena server dinyalakan ulang.” SAPI
+  Apache/FPM tidak diikat karena request dapat dilayani proses berbeda-beda.
 - **Koneksi terputus = sesi berakhir**: `js/frontend/session-idle.js` mendengarkan event
   `offline` dan memberi batas 8 detik pada polling `session_check`. Bila terputus,
   aplikasi menampilkan pemberitahuan **Koneksi terputus**, menyimpan penanda
@@ -867,3 +874,9 @@ version 15.6.0
 - **elipsis selektif**: teks dipotong dengan elipsis di PDF hanya bila benar-benar terpotong di peramban, sehingga judul kepala halaman dan label tabel tampil utuh
 - **buku panduan pengguna**: ditambahkan keterangan bahwa PDF berisi teks asli yang bisa dipilih/dicari, tetap tajam, dan tidak punya pengaturan resolusi/DPI; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
 - verifikasi: `node --check` bersih; e2e `reports-audit` lulus **7/7** (BUG-28: 0 gambar/`DCTDecode`, ≥2 `/FontFile2`, jumlah halaman PDF = halaman pratinjau) dan `ui-audit` lulus **13/13**; PDF contoh 1 halaman 20.238 byte dan laporan 120 temuan 12 halaman 86.887 byte dirender di Chrome headless: header/footer berulang ("Halaman 2 dari 12"), tabel berlanjut tanpa baris terpotong, lencana dan label tampil penuh. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.7.0
+- **sesi berakhir saat server dinyalakan ulang**: sesi login kini terikat pada proses `php -S` yang membuatnya (PID proses, atau PID induk bila `PHP_CLI_SERVER_WORKERS` > 1). Setelah server dimatikan lalu dinyalakan lagi, cookie sesi lama tidak berlaku: request halaman kembali ke layar masuk, endpoint JSON membalas 401, sesi anonim baru dibuat dengan ID baru (anti session fixation), dan baris `user_presence` pengguna lama dibersihkan. Layar masuk menampilkan alasan “Sesi Anda diakhiri karena server dinyalakan ulang.”
+- **tanpa perubahan alur lain**: sesi tetap tanpa idle timeout dan satu sesi aktif per akun tetap berlaku; alasan logout lain (`concurrent`, `offline`) tidak berubah. SAPI Apache/FPM tidak diikat karena request dapat dilayani proses berbeda-beda, sehingga sesi di sana berakhir lewat logout, penutupan browser, login di perangkat lain, atau koneksi putus
+- **panduan pengguna**: tabel pesan login, daftar “Kenapa saya tiba-tiba keluar”, dan tabel pemecahan masalah menambahkan alasan server dinyalakan ulang; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `php -l` dan `bash -n` bersih; `bash tests/api.sh` lulus **377/377**, termasuk tes baru: admin masih masuk sebelum restart, cookie lama setelah `php -S` dinyalakan ulang dibalas **401**, layar masuk memuat alasan server dinyalakan ulang, login ulang 302, dan endpoint kembali 200. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

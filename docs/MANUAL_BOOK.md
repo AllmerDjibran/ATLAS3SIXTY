@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.6.0 |
+| Versi aplikasi | 15.7.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -316,6 +316,7 @@ Pesan yang mungkin muncul:
 | “Sesi formulir kedaluwarsa, silakan coba lagi.” | Halaman terlalu lama dibiarkan terbuka. | Muat ulang halaman, lalu masuk kembali. |
 | “Sesi Anda dihentikan karena akun ini login di tempat lain.” | Akun yang sama dipakai di perangkat lain. | Masuk kembali dan gunakan satu perangkat saja. |
 | “Sesi Anda diakhiri karena koneksi terputus.” | Koneksi antara perangkat Anda dan server ATLAS terputus. | Sambungkan kembali jaringan, lalu masuk lagi. |
+| “Sesi Anda diakhiri karena server dinyalakan ulang.” | Server ATLAS baru dimulai ulang, misalnya setelah pemeliharaan. | Masuk lagi dengan akun Anda. |
 
 ### 5.6 Keluar
 
@@ -340,13 +341,16 @@ Ada beberapa kemungkinan:
   menampilkan pemberitahuan **Koneksi terputus**; setelah jaringan tersambung lagi, Anda
   diarahkan ke halaman masuk dan harus masuk kembali.
 - Akun Anda dipakai masuk di perangkat lain. Satu akun hanya dapat aktif di satu perangkat.
+- Server ATLAS dimulai ulang, misalnya setelah pemeliharaan. Semua sesi berakhir dan Anda
+  perlu masuk lagi.
 - Admin mereset kata sandi akun Anda.
 - Akun Anda dihapus admin.
 - Anda menutup seluruh jendela browser, sehingga sesi berakhir.
 - Anda memilih **Keluar**.
 
 ATLAS tidak mengeluarkan Anda hanya karena lama tidak memakai aplikasi. Sesi dapat bertahan
-hingga 30 hari selama browser tidak ditutup dan akun tidak dipakai di tempat lain.
+hingga 30 hari selama browser tidak ditutup, akun tidak dipakai di tempat lain, dan server
+tidak dimulai ulang.
 
 **Bila pemberitahuan Koneksi terputus muncul:**
 
@@ -1398,6 +1402,7 @@ halaman, memeriksa koneksi, atau memperbaiki isian formulir.
 | Halaman “Permintaan akses sedang ditinjau” | Akun belum disetujui. | Hubungi admin. |
 | Halaman “Permintaan akses ditolak” | Permintaan ditolak. | Hubungi admin untuk peninjauan ulang. |
 | Tiba-tiba keluar | Akun dipakai di perangkat lain atau direset admin. | Masuk kembali dan gunakan satu perangkat. |
+| Tiba-tiba keluar setelah server dimulai ulang | Server ATLAS baru dinyalakan lagi. | Masuk lagi dengan akun Anda. |
 | Pemberitahuan “Koneksi terputus” muncul | Jaringan ke server ATLAS terputus. | Sambungkan kembali jaringan, lalu masuk lagi. |
 | “Sesi formulir kedaluwarsa” | Halaman terbuka terlalu lama. | Muat ulang halaman, lalu ulangi. |
 | Menu tidak sesuai peran | Peran baru diubah admin. | Muat ulang halaman. |
@@ -1554,7 +1559,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.6.0 |
+| Versi aplikasi | 15.7.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |

@@ -10,10 +10,20 @@ if (!$isLoggedIn):
     unset($_SESSION['login_error']);
     $pvRegMessage = (string) ($_SESSION['reg_message'] ?? '');
     unset($_SESSION['reg_message']);
-    $pvLogoutReason = (string) ($_COOKIE['pv_logout_reason'] ?? '');
+    // Alasan sesi berakhir dari server dinyalakan ulang disimpan singkat di sesi
+    // (cookie tidak terbaca pada request yang sama saat sesi dibuang).
+    $pvLogoutReason = '';
+    if (((int) ($_SESSION['logout_reason_at'] ?? 0)) >= time() - 120) {
+        $pvLogoutReason = (string) ($_SESSION['logout_reason'] ?? '');
+    }
+    unset($_SESSION['logout_reason'], $_SESSION['logout_reason_at']);
+    if ($pvLogoutReason === '') {
+        $pvLogoutReason = (string) ($_COOKIE['pv_logout_reason'] ?? '');
+    }
     $pvLogoutMessages = [
         'concurrent' => 'Sesi Anda dihentikan karena akun ini login di tempat lain.',
         'offline'    => 'Sesi Anda diakhiri karena koneksi terputus.',
+        'restart'    => 'Sesi Anda diakhiri karena server dinyalakan ulang.',
     ];
     $pvLogoutNotice = $pvLogoutMessages[$pvLogoutReason] ?? '';
 ?>

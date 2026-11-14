@@ -36,6 +36,47 @@ if (!headers_sent()) {
     header("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
 }
 
+// ---------- Sesi terikat pada proses server ----------
+// php -S memakai satu proses untuk seluruh request (atau beberapa worker dengan
+// induk yang sama bila PHP_CLI_SERVER_WORKERS > 1). PID proses itu dipakai sebagai
+// penanda "server ini". Saat server dimatikan lalu dinyalakan lagi, penandanya
+// berubah sehingga sesi login dari proses sebelumnya tidak berlaku dan pengguna
+// wajib masuk ulang. SAPI lain (Apache/FPM) tidak diikat karena request bisa
+// dilayani proses berbeda-beda.
+function pv_serverInstance(): ?string {
+    if (PHP_SAPI !== 'cli-server') return null;
+    if ((int) getenv('PHP_CLI_SERVER_WORKERS') > 1 && function_exists('posix_getppid')) {
+        return 'cli-parent-' . posix_getppid();
+    }
+    return 'cli-' . getmypid();
+}
+
+$pvServerInstance = pv_serverInstance();
+if ($pvServerInstance !== null) {
+    $pvStaleUser = (string) ($_SESSION['user'] ?? '');
+    if ($pvStaleUser !== '' && ($_SESSION['server_instance'] ?? null) !== $pvServerInstance) {
+        // Buang sesi dari proses server sebelumnya dan mulai sesi anonim yang baru.
+        // Token di database tidak dicabut: token baru dibuat saat pengguna masuk lagi.
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $_SESSION['server_instance'] = $pvServerInstance;
+        $_SESSION['logout_reason'] = 'restart';
+        $_SESSION['logout_reason_at'] = time();
+        try {
+            getDBConnection()->prepare('DELETE FROM user_presence WHERE username = ?')->execute([$pvStaleUser]);
+        } catch (Exception $e) {
+            // presence best-effort, sama seperti alur logout biasa
+        }
+        if (!defined('PV_CSRF_MANUAL')
+            && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
+            jsonError('Server dinyalakan ulang. Silakan masuk kembali.', 401);
+        }
+    }
+    if (($_SESSION['server_instance'] ?? null) !== $pvServerInstance) {
+        $_SESSION['server_instance'] = $pvServerInstance;
+    }
+}
+
 // ---------- CSRF ----------
 
 function pv_csrfToken(): string {
