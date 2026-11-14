@@ -47,6 +47,18 @@ $pvSessionJson = json_encode([
 <html lang="id">
     <head>
         <?php include('partials/head.php'); ?>
+        <?php if ($isLoggedIn): ?>
+        <script>
+            // Tab yang ditutup saat koneksi terputus: sesi diakhiri dari server
+            // sebelum aplikasi tampil lagi, jadi pengguna harus masuk ulang.
+            try {
+                if (localStorage.getItem('atlas.relogin')) {
+                    var m = document.querySelector('meta[name="csrf-token"]');
+                    location.replace('auth.php?logout=true&reason=offline&csrf=' + encodeURIComponent(m ? m.content : ''));
+                }
+            } catch (e) {}
+        </script>
+        <?php endif; ?>
     </head>
 
     <body class="<?php echo $isApproved ? 'app-shell-body' : ''; ?>">

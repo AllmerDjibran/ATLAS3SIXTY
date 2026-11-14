@@ -1,21 +1,78 @@
 // ==========================================
-// SESSION PRESENCE & CONCURRENCY GUARD
-// Tidak ada lagi idle timeout: user tidak pernah ditendang karena diam.
+// SESSION PRESENCE, CONCURRENCY GUARD & KONEKSI
+// Tidak ada idle timeout: user tidak pernah ditendang karena diam.
 // - Aktivitas user (throttle 30 dtk) -> perbarui last_seen untuk Dashboard
-// - Polling tiap 10 dtk -> sesi berakhir hanya bila akun login di tempat lain
+// - Polling tiap 10 dtk -> sesi berakhir bila akun login di tempat lain
 //   atau dihapus admin, lalu redirect ke login dengan pesan
+// - Koneksi terputus (perangkat offline atau server tak terjangkau) -> sesi
+//   diakhiri dan pengguna harus masuk lagi. Logout server dijalankan begitu
+//   koneksi kembali; penanda di localStorage memaksa logout pada kunjungan
+//   berikutnya bila tab ditutup saat masih offline.
 // Depends on: index.php (window.ATLAS_SESSION.id > 0 untuk sesi login)
 // ==========================================
 
 const PV_SESSION_ACTIVITY_THROTTLE = 30_000;
 const PV_SESSION_POLL_MS = 10_000;
+const PV_SESSION_POLL_TIMEOUT_MS = 8_000;
+const PV_SESSION_RETRY_MS = 5_000;
+const PV_RELOGIN_KEY = 'atlas.relogin';
 
 document.addEventListener('DOMContentLoaded', () => {
     if (!(Number(window.ATLAS_SESSION?.id) > 0)) return;
 
     let lastActivityPing = Date.now();
+    let ended = false;
+    let leaving = false;
+    let retryTimer = 0;
+
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    const logoutUrl = () => 'auth.php?logout=true&reason=offline&csrf=' + encodeURIComponent(csrf());
+
+    const showGate = () => {
+        if (document.getElementById('pvOfflineGate')) return;
+        const gate = document.createElement('div');
+        gate.id = 'pvOfflineGate';
+        gate.setAttribute('role', 'alertdialog');
+        gate.setAttribute('aria-modal', 'true');
+        gate.style.cssText = 'position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(12,13,14,.74);padding:24px';
+        gate.innerHTML = `<div style="max-width:420px;background:#fff;color:#131416;border-radius:12px;padding:28px 28px 24px;box-shadow:0 24px 64px rgba(0,0,0,.35)">
+            <p style="margin:0;font-size:18px;line-height:24px;font-weight:600">Koneksi terputus</p>
+            <p style="margin:10px 0 0;font-size:13px;line-height:19px">Sesi Anda telah berakhir karena koneksi terputus. Sambungkan kembali perangkat ke jaringan, lalu masuk lagi.</p>
+            <p id="pvOfflineHint" style="margin:12px 0 0;font-size:12px;line-height:17px;color:#5d5f60">Menunggu koneksi…</p>
+        </div>`;
+        document.body.appendChild(gate);
+        document.body.style.overflow = 'hidden';
+    };
+
+    // Menuju logout server; bila server belum terjangkau, coba lagi berkala.
+    const goLogin = async () => {
+        if (leaving) return;
+        clearTimeout(retryTimer);
+        const hint = document.getElementById('pvOfflineHint');
+        if (hint) hint.textContent = navigator.onLine ? 'Koneksi kembali. Mengalihkan ke halaman masuk…' : 'Menunggu koneksi…';
+        if (!navigator.onLine) return; // lanjut saat event online
+        try {
+            await fetch('auth.php?action=session_check', { cache: 'no-store' });
+            leaving = true;
+            window.location.replace(logoutUrl());
+        } catch (e) {
+            retryTimer = setTimeout(goLogin, PV_SESSION_RETRY_MS);
+        }
+    };
+
+    const endForConnection = () => {
+        if (ended) return;
+        ended = true;
+        try { localStorage.setItem(PV_RELOGIN_KEY, 'offline'); } catch (e) {}
+        showGate();
+        goLogin();
+    };
+
+    window.addEventListener('offline', endForConnection);
+    window.addEventListener('online', () => { if (ended) goLogin(); });
 
     const pingActivity = () => {
+        if (ended) return;
         const now = Date.now();
         if (now - lastActivityPing < PV_SESSION_ACTIVITY_THROTTLE) return;
         lastActivityPing = now;
@@ -31,22 +88,28 @@ document.addEventListener('DOMContentLoaded', () => {
     let pollInFlight = false;
     const poll = async () => {
         // Tab tersembunyi tidak perlu menanyakan sesi; request juga tidak ditumpuk.
-        if (document.hidden || pollInFlight) return;
+        if (ended || document.hidden || pollInFlight) return;
         pollInFlight = true;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), PV_SESSION_POLL_TIMEOUT_MS) : 0;
         try {
             let res;
             try {
-                res = await fetch('auth.php?action=session_check', { cache: 'no-store' });
+                res = await fetch('auth.php?action=session_check', { cache: 'no-store', signal: controller ? controller.signal : undefined });
             } catch (e) {
-                return; // server tak terjangkau; coba lagi pada tick berikutnya
+                endForConnection(); // offline, server mati, atau melewati batas waktu
+                return;
             }
-            if (!res.ok) return;
+            if (!res.ok) return; // server menjawab tetapi bermasalah: bukan bukti sesi berakhir
 
-            const data = await res.json();
+            const data = await res.json().catch(() => null);
+            if (!data) return;
             if (!data.valid) {
+                ended = true;
                 window.location.href = 'index.php';
             }
         } finally {
+            clearTimeout(timer);
             pollInFlight = false;
         }
     };

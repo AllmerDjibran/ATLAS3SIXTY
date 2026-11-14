@@ -73,7 +73,7 @@ didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 ```
 ATLAS 3SIXTY/
 ├── index.php                 front controller + shell (memilih halaman lewat hash)
-├── auth.php                  login, register, logout, session_check
+├── auth.php                  login, register, logout (termasuk reason=offline), session_check
 ├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
 ├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
 ├── databaseConnection.php    koneksi SQLite + pembuatan skema + index + migrasi
@@ -90,7 +90,7 @@ ATLAS 3SIXTY/
 ├── tests/                    unit JS + integrasi API + e2e browser terisolasi
 ├── partials/                 head, navbar/shell, login, akun pending, ikon
 ├── js/atlas/                 UI baru: router, bridge, halaman per rute, Viewer, editor
-├── js/frontend/              ikon SVG + heartbeat sesi (session-idle.js)
+├── js/frontend/              ikon SVG + penjaga sesi/koneksi (session-idle.js)
 ├── css/                      style.css (token) + atlas-pages.css + atlas-shell.css
 ├── lib/                      Pannellum, Leaflet, PHPMailer, html2canvas, jsPDF
 ├── data/reports/             dokumen laporan (jangan diakses lewat HTTP)
@@ -368,10 +368,21 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   (konflik), 422 (validasi), 405 (aksi/metode), 413 (kuota upload), 502 (SMTP/PI),
   dan 500 (database) — bukan lagi 200 berisi `status:error`.
 - **Cookie sesi**: `HttpOnly`, `SameSite=Lax`, `Secure` otomatis saat HTTPS.
-- **Sesi tanpa batas idle**: sesi tidak berakhir karena tidak ada aktivitas; yang
-  mengakhirinya hanya logout, penutupan browser (cookie sesi), penghapusan akun, atau
-  login di perangkat lain (token sesi tunggal per user). `session.gc_maxlifetime`
-  diperpanjang 30 hari agar PHP tidak membersihkan sesi yang lama tidak disentuh.
+- **Sesi tanpa batas idle, berakhir saat koneksi putus**: sesi tidak berakhir karena
+  tidak ada aktivitas; yang mengakhirinya adalah logout, penutupan browser (cookie sesi),
+  penghapusan akun, login di perangkat lain (token sesi tunggal per user), atau koneksi
+  ke server yang terputus. `session.gc_maxlifetime` diperpanjang 30 hari agar PHP tidak
+  membersihkan sesi yang lama tidak disentuh.
+- **Koneksi terputus = sesi berakhir**: `js/frontend/session-idle.js` mendengarkan event
+  `offline` dan memberi batas 8 detik pada polling `session_check`. Bila terputus,
+  aplikasi menampilkan pemberitahuan **Koneksi terputus**, menyimpan penanda
+  `atlas.relogin` di `localStorage`, lalu memanggil logout server setelah jaringan
+  kembali (CSRF wajib, `reason=offline`) sehingga `session_token` dan baris
+  `user_presence` dicabut. Halaman masuk menampilkan alasan “Sesi Anda diakhiri karena
+  koneksi terputus.”; penanda sekali pakai itu juga memaksa logout pada kunjungan
+  berikutnya bila tab ditutup saat masih offline, dan dibersihkan setelah halaman masuk
+  tampil agar tidak terbawa ke sesi baru. Respons server yang error tanpa memutus
+  jaringan tidak mengakhiri sesi.
 - **Security header**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`; header
   `X-Powered-By` dihapus agar versi PHP tidak terbaca dari respons.
@@ -797,3 +808,10 @@ version 15.4.4
 - **isi dokumen laporan diperbesar**: huruf judul (20 px), judul bagian (16 px), isi dan tabel (13 px / 12 px), kartu statistik (angka 26 px), serta lencana status dinaikkan ukurannya dan jarak sel tabel ditambah, sehingga isi halaman A4 terasa lebih penuh dan mudah dibaca. Tabel tetap memakai lebar penuh halaman, dan pemaginasi A4 menyesuaikan jumlah baris per halaman secara otomatis
 - **buku panduan pengguna**: bagian Laporan menambahkan keterangan bahwa ukuran huruf, tabel, dan kartu statistik dibuat lebih besar agar isi halaman terisi penuh; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
 - verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6** (termasuk BUG-28 halaman pratinjau/PDF identik dan BUG-30 urutan bagian); uji terisolasi Chrome headless mengukur judul 20 px, judul bagian 16 px, isi/tabel 12 px, tabel selebar isi halaman, margin kiri-kanan pratinjau tetap sama, tanpa luapan horizontal dan tanpa error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.0
+- **sesi berakhir saat koneksi terputus**: `js/frontend/session-idle.js` kini memantau koneksi, bukan hanya status sesi. Bila perangkat kehilangan jaringan (`offline`), atau pemeriksaan sesi tidak terjawab dalam 8 detik, aplikasi menampilkan pemberitahuan **Koneksi terputus** yang menutup layar dan menandai sesi berakhir. Setelah koneksi kembali, aplikasi memanggil logout server (token sesi dan baris kehadiran dicabut) lalu mengarahkan ke halaman masuk dengan pesan “Sesi Anda diakhiri karena koneksi terputus.” Pengguna harus masuk lagi; tidak ada lagi jendela waktu di mana tab lama tetap tampak aktif
+- **login lagi tetap wajib walau tab ditutup**: penanda sekali pakai di `localStorage` (`atlas.relogin`) membuat kunjungan berikutnya memaksa logout lebih dulu di `index.php` bila tab ditutup saat masih offline. Penanda dibersihkan di halaman masuk agar tidak terbawa ke sesi berikutnya. Tidak ada idle timeout baru; sesi hanya berakhir karena koneksi, login di perangkat lain, atau akun dihapus
+- **tanpa perubahan UX lain**: pesan kegagalan jaringan sesaat (server menjawab tetapi error) tidak mengakhiri sesi, dan pengguna akun menunggu/ditolak mendapat perilaku yang sama. Alasan logout `offline` dikirim lewat parameter `reason=offline` yang hanya diterima untuk logout ber-CSRF, lalu diteruskan sebagai cookie sekali pakai seperti alasan `concurrent`
+- **buku panduan pengguna**: bagian Akun dan koneksi, pesan saat Masuk, “Kenapa saya tiba-tiba keluar”, dan tabel masalah Masuk menjelaskan pemberitahuan **Koneksi terputus** serta langkah masuk kembali; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` dan `php -l` bersih; e2e `auth` + `smoke` lulus **10/10**; uji terisolasi Chrome headless dengan `Network.emulateNetworkConditions` lulus **19/19** — overlay muncul saat offline, penanda terpasang, logout server mencabut `session_token` dan `user_presence`, redirect ke halaman masuk dengan pesan koneksi terputus, masuk ulang berhasil, penjaga awal saat tab ditutup offline mencabut sesi, dan jalur polling gagal (URL `auth.php` diblokir) juga mengakhiri sesi tanpa error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

@@ -83,7 +83,7 @@ function pv_cookiePath(): string {
  * supaya alamat halaman selalu bersih (index.php tanpa ?...).
  */
 function pv_flashLogoutReason(string $reason): void {
-    $value = $reason === 'concurrent' ? $reason : '';
+    $value = in_array($reason, ['concurrent', 'offline'], true) ? $reason : '';
     setcookie('pv_logout_reason', $value, [
         'expires'  => $value === '' ? time() - 3600 : time() + 30,
         'path'     => pv_cookiePath(),
@@ -271,7 +271,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Proses Logout (wajib membawa token CSRF agar tidak bisa dipicu dari situs lain)
 if (isset($_GET['logout'])) {
     if (pv_csrfValid($_GET['csrf'] ?? null)) {
-        pv_endSession('manual');
+        // reason=offline dipakai JS saat koneksi terputus, agar halaman masuk
+        // bisa memberi tahu pengguna mengapa sesinya berakhir.
+        pv_endSession(($_GET['reason'] ?? '') === 'offline' ? 'offline' : 'manual');
     }
     header("Location: index.php");
     exit();

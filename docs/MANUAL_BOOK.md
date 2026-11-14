@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.4.4 |
+| Versi aplikasi | 15.5.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -206,6 +206,9 @@ tidak rapi atau gagal memutar panorama.
 - Koneksi ke jaringan kantor atau server ATLAS harus tersedia.
 - Koneksi internet hanya diperlukan untuk menampilkan **peta** di layar Scene. Panorama dan
   fitur lain tetap berjalan tanpa internet selama server ATLAS dapat dijangkau.
+- Bila koneksi ke server ATLAS terputus, sesi Anda ikut berakhir. Sambungkan kembali jaringan,
+  lalu masuk lagi. Halaman aplikasi akan menampilkan pemberitahuan **Koneksi terputus** dan
+  mengarahkan Anda ke halaman masuk.
 
 ### 4.3 Batas ukuran file
 
@@ -308,6 +311,7 @@ Pesan yang mungkin muncul:
 | “Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.” | Anda salah memasukkan kata sandi beberapa kali. | Tunggu 15 menit, lalu coba lagi dengan hati-hati. |
 | “Sesi formulir kedaluwarsa, silakan coba lagi.” | Halaman terlalu lama dibiarkan terbuka. | Muat ulang halaman, lalu masuk kembali. |
 | “Sesi Anda dihentikan karena akun ini login di tempat lain.” | Akun yang sama dipakai di perangkat lain. | Masuk kembali dan gunakan satu perangkat saja. |
+| “Sesi Anda diakhiri karena koneksi terputus.” | Koneksi antara perangkat Anda dan server ATLAS terputus. | Sambungkan kembali jaringan, lalu masuk lagi. |
 
 ### 5.6 Keluar
 
@@ -328,6 +332,9 @@ sandi baru dari admin.
 
 Ada beberapa kemungkinan:
 
+- Koneksi ke server ATLAS terputus, walaupun Anda tidak memilih **Keluar**. Aplikasi
+  menampilkan pemberitahuan **Koneksi terputus**; setelah jaringan tersambung lagi, Anda
+  diarahkan ke halaman masuk dan harus masuk kembali.
 - Akun Anda dipakai masuk di perangkat lain. Satu akun hanya dapat aktif di satu perangkat.
 - Admin mereset kata sandi akun Anda.
 - Akun Anda dihapus admin.
@@ -1352,6 +1359,7 @@ halaman, memeriksa koneksi, atau memperbaiki isian formulir.
 | Halaman “Permintaan akses sedang ditinjau” | Akun belum disetujui. | Hubungi admin. |
 | Halaman “Permintaan akses ditolak” | Permintaan ditolak. | Hubungi admin untuk peninjauan ulang. |
 | Tiba-tiba keluar | Akun dipakai di perangkat lain atau direset admin. | Masuk kembali dan gunakan satu perangkat. |
+| Pemberitahuan “Koneksi terputus” muncul | Jaringan ke server ATLAS terputus. | Sambungkan kembali jaringan, lalu masuk lagi. |
 | “Sesi formulir kedaluwarsa” | Halaman terbuka terlalu lama. | Muat ulang halaman, lalu ulangi. |
 | Menu tidak sesuai peran | Peran baru diubah admin. | Muat ulang halaman. |
 | Tidak bisa menghapus admin terakhir | Sistem melindungi admin aktif terakhir. | Tambahkan admin lain terlebih dahulu. |
@@ -1507,7 +1515,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.4.4 |
+| Versi aplikasi | 15.5.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |

@@ -13,6 +13,7 @@ if (!$isLoggedIn):
     $pvLogoutReason = (string) ($_COOKIE['pv_logout_reason'] ?? '');
     $pvLogoutMessages = [
         'concurrent' => 'Sesi Anda dihentikan karena akun ini login di tempat lain.',
+        'offline'    => 'Sesi Anda diakhiri karena koneksi terputus.',
     ];
     $pvLogoutNotice = $pvLogoutMessages[$pvLogoutReason] ?? '';
 ?>
@@ -99,4 +100,8 @@ if (!$isLoggedIn):
         </div>
     </div>
 </div>
+<script>
+    // Penanda sesi berakhir karena koneksi terputus hanya berlaku sekali pakai.
+    try { localStorage.removeItem('atlas.relogin'); } catch (e) {}
+</script>
 <?php endif; ?>
