@@ -40,7 +40,7 @@ terakhir: 18 unit JS, 370 pemeriksaan API, dan 51 uji browser — semuanya lulus
 | Panorama | Pannellum (lokal di `lib/`) |
 | Peta | Leaflet (lokal di `lib/`) + tile OpenStreetMap |
 | Email laporan | PHPMailer v7.1.1 (lokal di `lib/phpmailer/`, tanpa Composer) |
-| PDF laporan | html2canvas + jsPDF (lokal di `lib/`) dengan paginasi A4 di browser |
+| PDF laporan | jsPDF (lokal di `lib/`) + font IBM Plex Sans tertanam di `assets/fonts/` untuk teks vektor per halaman A4, tanpa gambar raster dan tanpa pengaturan DPI |
 | Data industri | PI Web API lewat curl (`piController.php`) |
 
 Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
@@ -229,9 +229,12 @@ Konsekuensinya yang terlihat pengguna:
   berulang, tabel panjang dipecah per baris dengan `<thead>` berulang, dan baris tidak
   terpotong di tengah. Tombol **Cetak** menunggu pratinjau terbaru selesai dirender, lalu
   mencetak bingkai yang sama.
-- **Unduh PDF** dan **Simpan ke pustaka** memakai dokumen tersebut lewat
-  `html2canvas` + `jsPDF` per halaman, sehingga hasilnya identik dengan pratinjau. PDF
-  yang sama dipakai sebagai lampiran email.
+- **Unduh PDF** dan **Simpan ke pustaka** memakai dokumen tersebut lewat `jsPDF` dengan
+  font IBM Plex Sans tertanam (`assets/fonts/IBMPlexSans-400.ttf` dan `-600.ttf`). Setiap
+  halaman A4 yang sudah dipaginasi digambar ulang sebagai vektor: latar, garis, dan lencana
+  sebagai bentuk, lalu teks per baris mengikuti pembungkusan peramban. Hasilnya identik
+  dengan pratinjau, teksnya dapat dipilih/dicari dan tajam di zoom berapa pun, dan berkasnya
+  lebih ringan karena tanpa gambar raster. PDF yang sama dipakai sebagai lampiran email.
 - **Kirim email** memakai body dokumen yang sama (semua style inline, tanpa `<style>`
   dan tanpa flex agar aman di klien email), dengan catatan nama file bila PDF dilampirkan.
 
@@ -324,7 +327,7 @@ sekarang memuat data per halaman dan tetap memakai optimasi server yang sama.
   memakai `Cache-Control` 30 hari dengan query `?v=filemtime`, dan `router.php` mengirim
   CSS/JS dengan **gzip** (226,6 KB → 54,5 KB untuk aset shell, −76%) sehingga kontroler
   PHP tetap `no-store` tanpa mengorbankan ukuran transfer. Library berat (Pannellum,
-  Leaflet, html2canvas, jsPDF ≈907 KB) dan modul per rute dimuat **on-demand**
+  Leaflet, jsPDF ≈708 KB) dan modul per rute dimuat **on-demand**
   (`atlasEnsureLib`/`atlasEnsurePage`), jadi startup hanya memuat inti halaman.
 - **Lencana sidebar** — `observationController?summary=1` menghitung total/belum selesai
   di SQL (6,5 ms pada 100k baris) alih-alih mengunduh seluruh daftar observation setiap
@@ -815,3 +818,52 @@ version 15.5.0
 - **tanpa perubahan UX lain**: pesan kegagalan jaringan sesaat (server menjawab tetapi error) tidak mengakhiri sesi, dan pengguna akun menunggu/ditolak mendapat perilaku yang sama. Alasan logout `offline` dikirim lewat parameter `reason=offline` yang hanya diterima untuk logout ber-CSRF, lalu diteruskan sebagai cookie sekali pakai seperti alasan `concurrent`
 - **buku panduan pengguna**: bagian Akun dan koneksi, pesan saat Masuk, “Kenapa saya tiba-tiba keluar”, dan tabel masalah Masuk menjelaskan pemberitahuan **Koneksi terputus** serta langkah masuk kembali; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
 - verifikasi: `node --check` dan `php -l` bersih; e2e `auth` + `smoke` lulus **10/10**; uji terisolasi Chrome headless dengan `Network.emulateNetworkConditions` lulus **19/19** — overlay muncul saat offline, penanda terpasang, logout server mencabut `session_token` dan `user_presence`, redirect ke halaman masuk dengan pesan koneksi terputus, masuk ulang berhasil, penjaga awal saat tab ditutup offline mencabut sesi, dan jalur polling gagal (URL `auth.php` diblokir) juga mengakhiri sesi tanpa error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.1
+- **margin samping halaman laporan dipersempit**: padding kiri-kanan halaman A4 diturunkan dari 38 px (±10 mm) menjadi 24 px (±6 mm), sehingga lebar isi dokumen bertambah dari 718 px menjadi 746 px. Garis kepala dan kaki halaman ikut mengikuti batas baru, sedangkan pengukuran lebar kolom tabel saat pemaginasi A4 tetap memakai lebar isi yang sama agar tabel tidak terpotong. Perubahan hanya di CSS `atlasBuildReportHtml()`, jadi pratinjau, cetak, PDF Library, dan email tetap identik; margin kiri dan kanan tetap sama besar
+- **buku panduan pengguna**: keterangan tampilan dokumen pada bagian Laporan diperbarui (batas halaman tipis ±6 mm, isi lebih lebar, halaman tetap rata tengah); `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6** (termasuk BUG-28 halaman pratinjau/PDF identik, header berulang, dan tanpa baris terpotong); uji ukur Chrome headless pada pratinjau nyata menunjukkan lebar isi 433,2 px (sebelumnya 416,9 px) dengan jarak kiri dan kanan sama 13,9 px (sebelumnya 22,1 px) pada zoom 0,5806, tabel mengikuti lebar isi, tanpa luapan horizontal dan tanpa error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.2
+- **isi laporan hampir selebar kertas**: padding kiri-kanan halaman A4 diturunkan lagi dari 24 px menjadi 4 px (±1 mm), sehingga lebar isi naik dari 746 px menjadi 786 px. Garis kepala dan kaki halaman, serta pengukuran kolom tabel pada pemaginasi, ikut memakai lebar baru. Margin kiri dan kanan tetap sama, dan pratinjau, cetak, PDF, serta email tetap identik. Sisa ±1 mm dipertahankan agar garis tepi tabel tidak terpotong saat dicetak
+- **buku panduan pengguna**: keterangan tampilan dokumen diperbarui (batas halaman ±1 mm, isi hampir selebar A4); `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6** (termasuk BUG-28 pemaginasi A4, header berulang, tanpa baris terpotong); uji ukur Chrome headless pada pratinjau nyata menunjukkan lebar isi 456,4 px dari halaman 461 px dengan jarak kiri dan kanan sama 2,3 px pada zoom 0,5806, tabel mengikuti lebar isi, dua halaman A4 terbentuk tanpa luapan horizontal dan tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.3
+- **statistik temuan rata dengan tabel**: kartu angka pada bagian Statistik temuan sebelumnya menjorok 4 px ke dalam karena padding luar tiap sel. Padding kini hanya berada di antara kartu, sehingga tepi kiri kartu pertama dan tepi kanan kartu terakhir sejajar dengan tepi tabel di bawahnya pada pratinjau, cetak, PDF, dan email
+- **warna kartu statistik**: total memakai abu-abu kebiruan `#52606b`, terbuka memakai biru `#1a5276` (warna total sebelumnya), dikerjakan tetap kuning `#b07800`, selesai tetap hijau `#1e7b4f`, dan lewat tenggat memakai merah `#b83a3a` (warna terbuka sebelumnya). Lencana status dan teks tenggat pada tabel tidak berubah
+- **buku panduan pengguna**: keterangan warna kartu statistik diperbarui, ditambah catatan bahwa kartu rata dengan tabel; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6**; uji ukur Chrome headless pada pratinjau nyata menunjukkan tepi kartu 2,39–473,61 px sama dengan tepi tabel 2,39–473,95 px (selisih sub-piksel) dan warna kartu sesuai; tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.4
+- **jarak dalam sel tabel laporan diperkecil**: padding sel kepala dan isi tabel laporan (Daftar temuan dan Ringkasan tag) turun dari 8×10 px menjadi 6×8 px, sehingga kolom lebih lega, baris lebih padat, dan lebih banyak temuan muat dalam satu halaman A4. Lebar kolom, warna, baris selang-seling, dan pemaginasi A4 tidak berubah; pratinjau, cetak, PDF, dan email tetap identik
+- **buku panduan pengguna**: keterangan tampilan dokumen menambahkan catatan jarak dalam sel tabel yang ringkas; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6** (termasuk BUG-28 pemaginasi A4); tangkapan Chrome headless pada lebar A4 penuh menunjukkan tinggi baris turun dari 64 px menjadi 47 px dan tidak ada teks terpotong; tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.5
+- **tombol pilih berkas tidak lagi terpotong**: input berkas pada formulir Temuan (Lampiran foto atau video) dan Datasheet memakai `.input.sm`/`.input` yang memaksa tinggi 32–38 px, sedangkan tombol bawaan browser butuh ±40 px sehingga bagian bawahnya terpotong. Aturan `input[type="file"].input { height: auto }` membuat tinggi mengikuti isi; pada pengukuran tinggi naik dari 32 px menjadi 50 px tanpa sisa terpotong. Input berkas tersembunyi (`class="sr"`) tidak terpengaruh
+- **kolom Scene laporan cukup lebar**: kolom Scene pada Daftar temuan dinaikkan dari 13% menjadi 15% (Temuan 32% menjadi 30%) agar kode panjang seperti `scene_hsc_1306` tidak menempel pada garis kolom. Ruang teks kolom naik dari 86 px menjadi 101,75 px, sementara teks terpanjang 92,15 px; Ringkasan tag sudah 15% dan tidak berubah
+- **buku panduan pengguna**: keterangan tampilan dokumen menambahkan catatan kode scene panjang tampil utuh; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: e2e `reports-audit` + `ui-audit` lulus **19/19**; tangkapan Chrome headless menunjukkan input berkas utuh (isi 48 px dalam kotak 50 px) dan kolom Scene lapang; tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.6
+- **margin samping halaman laporan 16 px**: padding kiri-kanan halaman A4 naik dari 4 px menjadi 16 px (±4 mm) sehingga isi dokumen tidak menempel pada tepi kertas. Lebar isi, garis kepala dan kaki halaman, serta pengukuran kolom tabel pada pemaginasi mengikuti batas baru secara otomatis (762 px), jadi judul, tabel, dan kartu statistik tetap rata kiri-kanan dari halaman pertama sampai terakhir
+- **tata letak dokumen menyesuaikan lebar isi**: seluruh bagian laporan memakai lebar persentase terhadap isi halaman, sehingga perubahan margin langsung diikuti oleh tabel, kartu statistik, dan teks tanpa posisi tetap. Pratinjau tetap menyesuaikan lebar panel, sedangkan cetak, PDF, dan lampiran email memakai dokumen yang sama; PDF tetap berformat A4
+- **buku panduan pengguna**: keterangan batas kiri-kanan halaman diperbarui menjadi 16 px (sekitar 4 mm) dan catatan bahwa lebar isi menyesuaikan; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **6/6**; pengukuran Chrome headless pada lebar A4 penuh menunjukkan isi di 16–778 px (lebar 762 px), kartu statistik dan tabel rata pada tepi yang sama, garis kepala ikut 16 px, dua halaman A4 tanpa luapan; tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.5.7
+- **lencana status mengikuti warna statistik**: lencana **Terbuka** pada Daftar temuan kini biru `#1a5276` dengan latar `#e9f1f7`, sama seperti kartu statistik. Dikerjakan tetap kuning `#b07800` dan Selesai tetap hijau `#1e7b4f`, sedangkan teks tenggat lewat tetap merah `#b83a3a`
+- **margin file cetak 64 px**: padding kiri-kanan halaman A4 dinaikkan dari 16 px menjadi 64 px (sekitar 17 mm) supaya jarak isi ke tepi kertas sama seperti tampilan pratinjau 100% yang dijadikan acuan. Lebar isi otomatis menjadi 666 px, termasuk garis kepala dan kaki halaman; kolom tabel disesuaikan (Scene 17%, Temuan 26%, Jenis 15%, Status 14%, Tenggat 15%, PIC 13%, dan Ringkasan tag 17/41/20/22) agar `scene_hsc_1306`, lencana **Dikerjakan**, serta teks tenggat tetap utuh tanpa meluber
+- **pratinjau laporan responsif**: dokumen pratinjau selalu diskalakan memenuhi lebar panelnya, tidak lagi berhenti pada 100%, sehingga proporsi halaman dan marginnya sama saat tampilan browser 100% maupun 90%. Cetak dan PDF tetap memaksa skala 1 pada halaman A4, jadi hasil cetak tidak ikut membesar
+- **buku panduan pengguna**: keterangan warna lencana status dan batas kiri-kanan halaman 64 px (sekitar 17 mm) diperbarui, ditambah catatan pratinjau mengikuti lebar panel pada zoom browser berapa pun; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **7/7** (termasuk REP-09 pratinjau mengisi panel, margin 64 px, warna lencana = statistik, tanpa teks sel meluber) dan `ui-audit` lulus **13/13**; pada Chrome headless 1920 px panel 941 px menampilkan dokumen 941 px (isi 789 px dari 64 px margin) dan warna lencana Terbuka `rgb(26, 82, 118)` sama dengan kartu; tanpa error konsol aplikasi. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.6.0
+- **PDF laporan berisi teks asli (vektor)**: unduhan, pustaka, dan lampiran email tidak lagi berupa tangkapan layar (`html2canvas` + JPEG) tetapi digambar langsung dari DOM yang sudah dipaginasi memakai `jsPDF`. Latar, garis tabel, dan lencana status digambar sebagai bentuk, sedangkan teks digambar per baris mengikuti pembungkusan peramban, sehingga tata letaknya sama dengan pratinjau. Teks dapat dipilih, disalin, dan dicari, tetap tajam saat diperbesar, dan berkasnya lebih ringan
+- **font tertanam**: `assets/fonts/IBMPlexSans-400.ttf` dan `-600.ttf` (subset, lisensi OFL) didaftarkan ke jsPDF sebagai subset, jadi PDF tetap memakai rupa huruf aplikasi tanpa bergantung pada font perangkat pembaca
+- **html2canvas tidak lagi dimuat**: pustaka 194 KB dilepas dari grup `pdf` (`lib/html2canvas.min.js` tetap ada di `lib/` tetapi tidak diunduh); pembuatan PDF laporan dan hasil prosedur hanya memakai jsPDF
+- **tanpa resolusi/DPI**: karena tidak ada gambar halaman, tidak ada resolusi yang bisa dinaikkan; ketajaman tidak bergantung pada zoom dan berkas tetap ringan (laporan contoh 1 halaman 20 KB, 120 temuan 12 halaman 87 KB)
+- **elipsis selektif**: teks dipotong dengan elipsis di PDF hanya bila benar-benar terpotong di peramban, sehingga judul kepala halaman dan label tabel tampil utuh
+- **buku panduan pengguna**: ditambahkan keterangan bahwa PDF berisi teks asli yang bisa dipilih/dicari, tetap tajam, dan tidak punya pengaturan resolusi/DPI; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; e2e `reports-audit` lulus **7/7** (BUG-28: 0 gambar/`DCTDecode`, ≥2 `/FontFile2`, jumlah halaman PDF = halaman pratinjau) dan `ui-audit` lulus **13/13**; PDF contoh 1 halaman 20.238 byte dan laporan 120 temuan 12 halaman 86.887 byte dirender di Chrome headless: header/footer berulang ("Halaman 2 dari 12"), tabel berlanjut tanpa baris terpotong, lencana dan label tampil penuh. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

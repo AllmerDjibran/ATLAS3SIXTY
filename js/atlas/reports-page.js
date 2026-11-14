@@ -1,7 +1,7 @@
 // ==========================================
 // LAPORAN (setara modul Reports aplikasi, reporting.js). Satu sumber isi dokumen (atlasBuildReportBody,
 // padanan rpReportDocBody) dipakai pratinjau, cetak, PDF, dan badan email. Isi memakai inline style supaya
-// tampil sama di iframe pratinjau, di html2canvas, dan di klien email.
+// tampil sama di iframe pratinjau, PDF vektor, dan klien email.
 // Cakupan grup membatasi baris data ke scene di grup itu (lihat ledger Task 14).
 // ==========================================
 const ATLAS_RP_WIDGET_LABEL = { obs_stats: 'Statistik temuan', obs_list: 'Daftar temuan', tag_summary: 'Ringkasan tag', text_note: 'Catatan' };
@@ -33,15 +33,15 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
   const esc = escapeHtml;
   const MUTED = '#5d5f60';
   const LINE = '#d9dbde';
-  const th = `text-align:left;font-weight:600;color:#3f4245;background:#eef1f4;padding:8px 10px;border:1px solid ${LINE};font-size:12px`;
-  const td = `padding:8px 10px;border:1px solid ${LINE};vertical-align:top;font-size:12px`;
+  const th = `text-align:left;font-weight:600;color:#3f4245;background:#eef1f4;padding:6px 8px;border:1px solid ${LINE};font-size:12px`;
+  const td = `padding:6px 8px;border:1px solid ${LINE};vertical-align:top;font-size:12px`;
   const zebra = (i) => (i % 2 ? ';background:#fafbfc' : '');
   const tpl = data.templates.find((t) => t.id === templateId) || null;
   const { grp, inScope, scenes } = atlasReportScope(data, groupId);
   const obs = data.observations.filter((o) => inScope(o.scene_id));
   const status = (s) => (window.atlasStatusLabel || {})[s] || s;
   const overdue = (o) => o.status !== 'Closed' && !!atlasFmt.relativeDue(o.due_date)?.overdue;
-  const TONE = { Open: ['#b83a3a', '#fbe9e9'], 'In Progress': ['#b07800', '#fbf0dc'], Closed: ['#1e7b4f', '#e4f3ec'] };
+  const TONE = { Open: ['#1a5276', '#e9f1f7'], 'In Progress': ['#b07800', '#fbf0dc'], Closed: ['#1e7b4f', '#e4f3ec'] };
   const badge = (s) => { const [c, bg] = TONE[s] || [MUTED, '#f2f3f4']; return `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${bg};color:${c};font-size:11px;line-height:16px;font-weight:600;white-space:nowrap">${esc(status(s))}</span>`; };
   const table = (cols, rows) => `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:2px 0 0"><colgroup>${cols.map((c) => `<col style="width:${c.w || (100 / cols.length).toFixed(2) + '%'}">`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th style="${th}${c.num ? ';text-align:right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const empty = (t) => `<p style="color:${MUTED};margin:0">${esc(t)}</p>`;
@@ -50,15 +50,18 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
     switch (snip.widgetType) {
       case 'obs_stats': {
         const rows = obs.filter((o) => !snip.filterScene || String(o.scene_id) === String(snip.filterScene));
-        const fig = (n, label, color, tint) => `<td style="width:20%;vertical-align:top;padding:0 4px"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:#3f4245;margin-top:4px">${esc(label)}</div></div></td>`;
-        return '<table style="width:100%;border-collapse:collapse"><tbody><tr>' + fig(rows.length, 'total', '#1a5276', '#e9f1f7') + fig(rows.filter((o) => o.status === 'Open').length, 'terbuka', '#b83a3a', '#fbe9e9') + fig(rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan', '#b07800', '#fbf0dc')
-          + fig(rows.filter((o) => o.status === 'Closed').length, 'selesai', '#1e7b4f', '#e4f3ec') + fig(rows.filter(overdue).length, 'lewat tenggat', '#8c1d18', '#f6e0de') + '</tr></tbody></table>';
+        const figs = [[rows.length, 'total', '#52606b', '#eef1f4'], [rows.filter((o) => o.status === 'Open').length, 'terbuka', '#1a5276', '#e9f1f7'], [rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan', '#b07800', '#fbf0dc'], [rows.filter((o) => o.status === 'Closed').length, 'selesai', '#1e7b4f', '#e4f3ec'], [rows.filter(overdue).length, 'lewat tenggat', '#b83a3a', '#fbe9e9']];
+        const fig = ([n, label, color, tint], i) => {
+          const pad = i === 0 ? '0 4px 0 0' : i === figs.length - 1 ? '0 0 0 4px' : '0 4px';
+          return `<td style="width:20%;vertical-align:top;padding:${pad}"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:#3f4245;margin-top:4px">${esc(label)}</div></div></td>`;
+        };
+        return '<table style="width:100%;border-collapse:collapse"><tbody><tr>' + figs.map(fig).join('') + '</tr></tbody></table>';
       }
       case 'obs_list': {
         const rows = obs.filter((o) => (!snip.filterScene || String(o.scene_id) === String(snip.filterScene)) && (!snip.filterStatus || o.status === snip.filterStatus) && (!snip.filterType || o.type === snip.filterType))
           .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
         if (!rows.length) return empty('Tidak ada temuan yang cocok di cakupan ini.');
-        return table([{ label: 'Scene', w: '13%' }, { label: 'Temuan', w: '32%' }, { label: 'Jenis', w: '14%' }, { label: 'Status', w: '13%' }, { label: 'Tenggat', w: '15%' }, { label: 'PIC', w: '13%' }], rows.map((o, i) => {
+        return table([{ label: 'Scene', w: '17%' }, { label: 'Temuan', w: '26%' }, { label: 'Jenis', w: '15%' }, { label: 'Status', w: '14%' }, { label: 'Tenggat', w: '15%' }, { label: 'PIC', w: '13%' }], rows.map((o, i) => {
           const due = atlasFmt.relativeDue(o.due_date), cell = td + zebra(i);
           return `<tr><td style="${cell};white-space:nowrap">${esc(o.scene_code || '')}</td><td style="${cell}">${esc(o.title)}</td><td style="${cell}">${esc(ATLAS_OBS_TYPE_LABEL[o.type] || o.type || '-')}</td>
             <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#b83a3a">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
@@ -67,7 +70,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
       case 'tag_summary': {
         const rows = scenes.filter((s) => !snip.filterScene || String(s.id) === String(snip.filterScene));
         if (!rows.length) return empty('Tidak ada scene di cakupan ini.');
-        return table([{ label: 'Scene', w: '15%' }, { label: 'Judul', w: '43%' }, { label: 'Tag', w: '20%', num: true }, { label: 'Temuan belum selesai', w: '22%', num: true }], rows.map((s, i) => {
+        return table([{ label: 'Scene', w: '17%' }, { label: 'Judul', w: '41%' }, { label: 'Tag', w: '20%', num: true }, { label: 'Temuan belum selesai', w: '22%', num: true }], rows.map((s, i) => {
           const cell = td + zebra(i);
           return `<tr><td style="${cell};white-space:nowrap">${esc(s.scene_id)}</td><td style="${cell}">${esc(s.title || '-')}</td><td style="${cell};text-align:right">${data.tags.filter((t) => String(t.scene_id) === String(s.id)).length}</td>
             <td style="${cell};text-align:right">${obs.filter((o) => String(o.scene_id) === String(s.id) && o.status !== 'Closed').length}</td></tr>`;
@@ -98,14 +101,14 @@ function atlasBuildReportHtml(data, opts) {
     @page{size:A4;margin:0}
     html,body{margin:0;background:#fff}
     .doc{width:794px;margin:0 auto;font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:12px;line-height:17px}
-    .doc > div:not(.report-page){width:718px;margin:0 auto}
-    .report-page{position:relative;width:794px;height:1122.94px;box-sizing:border-box;padding:68px 38px 50px;break-after:page}
+    .doc > div:not(.report-page){width:666px;margin:0 auto}
+    .report-page{position:relative;width:794px;height:1122.94px;box-sizing:border-box;padding:68px 64px 50px;break-after:page}
     .report-page:last-child{break-after:auto}
     .report-content{display:flow-root}
-    .report-head{position:absolute;left:38px;right:38px;top:25px;height:26px;border-bottom:1px solid #d9dbde;display:flex;gap:20px;justify-content:space-between;font-size:11px}
+    .report-head{position:absolute;left:64px;right:64px;top:25px;height:26px;border-bottom:1px solid #d9dbde;display:flex;gap:20px;justify-content:space-between;font-size:11px}
     .report-head strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .report-head span{white-space:nowrap}
-    .report-foot{position:absolute;left:38px;right:38px;bottom:25px;text-align:center;font-size:10px;color:#5d5f60}
+    .report-foot{position:absolute;left:64px;right:64px;bottom:25px;text-align:center;font-size:10px;color:#5d5f60}
     table{table-layout:fixed;overflow-wrap:anywhere}
     @media print{.doc{zoom:1!important}}
   </style></head><body><div class="doc">${atlasBuildReportBody(data, opts)}</div></body></html>`;
@@ -200,6 +203,146 @@ function atlasPaginateReport(doc, opts) {
   return pages;
 }
 
+// PDF laporan berisi teks asli (bisa dipilih dan dicari), bukan tangkapan layar. Setiap halaman A4
+// yang sudah dipaginasi digambar ulang sebagai kotak warna, garis, dan teks vektor pada posisi yang sama.
+const ATLAS_RP_PDF_FONTS = [['IBMPlexSans-400.ttf', 'normal'], ['IBMPlexSans-600.ttf', 'bold']];
+const ATLAS_RP_PDF_FAMILY = 'PlexSans';
+const ATLAS_RP_MM_PER_PX = 210 / 794;
+let atlasRpPdfFontBytes = null;
+
+function atlasRpPdfBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+// Font IBM Plex Sans diambil sekali, lalu didaftarkan ke setiap dokumen jsPDF yang dibuat.
+async function atlasRpPdfFonts(pdf) {
+  try {
+    if (!atlasRpPdfFontBytes) {
+      atlasRpPdfFontBytes = Promise.all(ATLAS_RP_PDF_FONTS.map(([file]) => fetch(new URL('assets/fonts/' + file, location.href)).then((res) => {
+        if (!res.ok) throw new Error('Font PDF ' + file + ' tidak dapat dimuat.');
+        return res.arrayBuffer();
+      })));
+    }
+    const data = await atlasRpPdfFontBytes;
+    ATLAS_RP_PDF_FONTS.forEach(([file, style], i) => { pdf.addFileToVFS(file, atlasRpPdfBase64(data[i])); pdf.addFont(file, ATLAS_RP_PDF_FAMILY, style); });
+    return true;
+  } catch (error) {
+    console.error(error);
+    atlasRpPdfFontBytes = null;
+    return false;
+  }
+}
+
+function atlasRpPdfColor(pdf, css, setter) {
+  const match = /^rgba?\(([^)]+)\)$/.exec(String(css || ''));
+  if (!match) return false;
+  const parts = match[1].split(',').map((v) => parseFloat(v));
+  if (parts.length > 3 && !(parts[3] > 0)) return false;
+  pdf[setter](parts[0], parts[1], parts[2]);
+  return true;
+}
+
+function atlasRpPdfBoxes(pdf, root, origin, k) {
+  const visit = (el) => {
+    if (el.nodeType !== 1) return;
+    if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'COLGROUP' || el.tagName === 'COL') return;
+    const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const x = (rect.left - origin.left) * k, y = (rect.top - origin.top) * k, w = rect.width * k, h = rect.height * k;
+      if (atlasRpPdfColor(pdf, cs.backgroundColor, 'setFillColor')) {
+        const radius = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, Math.min(rect.width, rect.height) / 2) * k;
+        if (radius > 0) pdf.roundedRect(x, y, w, h, radius, radius, 'F');
+        else pdf.rect(x, y, w, h, 'F');
+      }
+      const edge = (style, width, color, draw) => {
+        const thick = parseFloat(width) || 0;
+        if (!thick || style === 'none' || style === 'hidden' || !atlasRpPdfColor(pdf, color, 'setFillColor')) return;
+        draw(Math.max(thick * k, 0.12));
+      };
+      edge(cs.borderTopStyle, cs.borderTopWidth, cs.borderTopColor, (t) => pdf.rect(x, y, w, t, 'F'));
+      edge(cs.borderBottomStyle, cs.borderBottomWidth, cs.borderBottomColor, (t) => pdf.rect(x, y + h - t, w, t, 'F'));
+      edge(cs.borderLeftStyle, cs.borderLeftWidth, cs.borderLeftColor, (t) => pdf.rect(x, y, t, h, 'F'));
+      edge(cs.borderRightStyle, cs.borderRightWidth, cs.borderRightColor, (t) => pdf.rect(x + w - t, y, t, h, 'F'));
+    }
+    for (const child of el.children) visit(child);
+  };
+  visit(root);
+}
+
+function atlasRpPdfTrim(pdf, text, maxWidth) {
+  if (pdf.getTextWidth(text) <= maxWidth) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pdf.getTextWidth(text.slice(0, mid) + '…') <= maxWidth) lo = mid; else hi = mid - 1;
+  }
+  return text.slice(0, lo) + '…';
+}
+
+// Potong satu simpul teks menjadi baris-baris sesuai kotak baris peramban. Cara ini memakai hasil
+// pembungkusan peramban apa adanya, sehingga batas baris PDF sama persis dengan pratinjau.
+function atlasRpPdfNodeLines(doc, node) {
+  const text = node.nodeValue, range = doc.createRange(), lines = [];
+  let current = null;
+  for (let i = 0; i < text.length; i++) {
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const rect = range.getClientRects()[0];
+    if (!rect || (!rect.width && !rect.height)) {
+      if (current) current.text += text[i];
+      continue;
+    }
+    if (!current || Math.abs(rect.top - current.top) > 2) {
+      current = { text: text[i], left: rect.left, top: rect.top, height: rect.height };
+      lines.push(current);
+    } else {
+      current.text += text[i];
+    }
+  }
+  return lines;
+}
+
+// Setiap baris digambar pada kotak barisnya sendiri; teks yang dipotong elipsis di pratinjau juga
+// dipotong di PDF.
+function atlasRpPdfText(pdf, root, origin, k, family) {
+  const doc = root.ownerDocument, view = doc.defaultView;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    if (!node.nodeValue || !node.nodeValue.trim()) continue;
+    const cs = view.getComputedStyle(node.parentElement);
+    if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+    const size = parseFloat(cs.fontSize) * 0.75;
+    if (!(size > 0)) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
+    if (!rects.length) continue;
+    pdf.setFont(family, parseInt(cs.fontWeight, 10) >= 600 ? 'bold' : 'normal');
+    pdf.setFontSize(size);
+    atlasRpPdfColor(pdf, cs.color, 'setTextColor');
+    const lines = rects.length === 1
+      ? [{ text: node.nodeValue.replace(/\s+/g, ' ').trim(), left: rects[0].left, top: rects[0].top, height: rects[0].height }]
+      : atlasRpPdfNodeLines(doc, node);
+    // Hanya teks yang benar-benar terpotong di peramban yang diberi elipsis di PDF; lebar huruf
+    // jsPDF sedikit berbeda sehingga teks yang pas tidak boleh ikut dipotong.
+    const holder = node.parentElement;
+    const clipped = cs.textOverflow === 'ellipsis' && cs.overflow !== 'visible' && holder.scrollWidth > holder.clientWidth + 1;
+    lines.forEach((line) => {
+      let text = line.text.trim();
+      if (!text) return;
+      if (clipped) text = atlasRpPdfTrim(pdf, text, holder.clientWidth * k);
+      pdf.text(text, (line.left - origin.left) * k, (line.top - origin.top + line.height / 2) * k, { baseline: 'middle' });
+    });
+  }
+}
+
 async function atlasReportPdf(data, opts) {
   await atlasEnsureLib('pdf');
   const frame = document.createElement('iframe');
@@ -213,12 +356,14 @@ async function atlasReportPdf(data, opts) {
     });
     await frame.contentDocument.fonts.ready;
     const pages = atlasPaginateReport(frame.contentDocument, opts);
-    const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    for (let i = 0; i < pages.length; i++) {
-      const canvas = await html2canvas(pages[i], { scale: 1.5, backgroundColor: '#ffffff', logging: false, windowWidth: 794, windowHeight: 1123 });
+    const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    const family = (await atlasRpPdfFonts(pdf)) ? ATLAS_RP_PDF_FAMILY : 'helvetica';
+    pages.forEach((page, i) => {
       if (i) pdf.addPage();
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
-    }
+      const origin = page.getBoundingClientRect();
+      atlasRpPdfBoxes(pdf, page, origin, ATLAS_RP_MM_PER_PX);
+      atlasRpPdfText(pdf, page, origin, ATLAS_RP_MM_PER_PX, family);
+    });
     return { blob: pdf.output('blob'), ...atlasReportFileNames(data, opts) };
   } finally {
     frame.remove();
@@ -316,7 +461,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const doc = frame.contentDocument, box = doc && doc.querySelector('.doc, body > div');
     if (!box) return false;
     const fit = () => {
-      box.style.zoom = Math.min(1, frame.clientWidth / 794);
+      // Pratinjau selalu mengisi lebar panel, juga saat zoom browser bukan 100%, supaya
+      // proporsi margin file sama dengan hasil cetak.
+      const zoom = frame.clientWidth / 794;
+      box.style.zoom = zoom > 0 ? zoom : 1;
       const h = Math.max(min, Math.ceil(box.getBoundingClientRect().height) + 4) + 'px';
       if (frame.style.height !== h) frame.style.height = h;
     };

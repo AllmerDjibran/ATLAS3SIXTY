@@ -260,6 +260,8 @@ textarea.input { height: auto; padding: 9px 12px; line-height: 20px; resize: ver
 .input::placeholder { color: var(--faint); }
 .input:focus { outline: 2px solid var(--text); outline-offset: 0; border-color: var(--text); }
 .input.sm { height: 32px; }
+/* Tombol pilih berkas bawaan browser lebih tinggi dari 32/38 px; tinggi tetap memotongnya. */
+input[type="file"].input { height: auto; }
 .input.changed { border-color: var(--chart-1); background: var(--plate-pale); }
 .toggle { position: relative; width: 32px; height: 18px; flex: none; }
 .toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }

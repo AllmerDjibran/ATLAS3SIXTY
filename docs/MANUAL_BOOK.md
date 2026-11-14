@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.5.0 |
+| Versi aplikasi | 15.6.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -206,9 +206,13 @@ tidak rapi atau gagal memutar panorama.
 - Koneksi ke jaringan kantor atau server ATLAS harus tersedia.
 - Koneksi internet hanya diperlukan untuk menampilkan **peta** di layar Scene. Panorama dan
   fitur lain tetap berjalan tanpa internet selama server ATLAS dapat dijangkau.
-- Bila koneksi ke server ATLAS terputus, sesi Anda ikut berakhir. Sambungkan kembali jaringan,
-  lalu masuk lagi. Halaman aplikasi akan menampilkan pemberitahuan **Koneksi terputus** dan
-  mengarahkan Anda ke halaman masuk.
+- Bila koneksi ke server ATLAS terputus, sesi Anda ikut berakhir. Aplikasi menampilkan
+  pemberitahuan **Koneksi terputus** yang menutup layar kerja dan menampilkan tulisan
+  “Menunggu koneksi…”. Sambungkan kembali perangkat ke jaringan kantor; setelah koneksi
+  pulih, aplikasi mengarahkan Anda ke halaman masuk dan Anda harus masuk lagi.
+- Pemberitahuan yang sama muncul bila server ATLAS tidak menjawab dalam beberapa detik,
+  walaupun jaringan internet lain di komputer Anda masih berjalan. Hubungi admin bila
+  server ATLAS memang sedang bermasalah.
 
 ### 4.3 Batas ukuran file
 
@@ -343,6 +347,20 @@ Ada beberapa kemungkinan:
 
 ATLAS tidak mengeluarkan Anda hanya karena lama tidak memakai aplikasi. Sesi dapat bertahan
 hingga 30 hari selama browser tidak ditutup dan akun tidak dipakai di tempat lain.
+
+**Bila pemberitahuan Koneksi terputus muncul:**
+
+1. Jangan panik dan jangan mengulang klik tombol simpan berkali-kali; layar sedang menunggu
+   jaringan.
+2. Sambungkan kembali perangkat ke jaringan kantor atau jaringan yang dipakai untuk membuka
+   ATLAS.
+3. Tunggu tulisan berubah menjadi “Koneksi kembali. Mengalihkan ke halaman masuk…”.
+4. Masuk lagi dengan nama pengguna dan kata sandi Anda.
+5. Periksa pekerjaan yang tadi sedang berjalan. Isian yang belum terkirim ke server akan
+   hilang ketika sesi berakhir, jadi perlu diisi ulang.
+
+Menutup jendela browser tidak menghindari langkah ini. Bila tab ditutup saat hubungan masih
+terputus, aplikasi tetap meminta Anda masuk lagi ketika dibuka pada kunjungan berikutnya.
 
 ### 5.9 Tidak bisa masuk
 
@@ -760,18 +778,33 @@ mengirimnya.
 
 **Tampilan dokumen:**
 
-- Angka ringkasan memakai warna agar cepat dibaca: **total** biru, **terbuka** merah,
-  **dikerjakan** kuning, **selesai** hijau, dan **lewat tenggat** merah tua.
+- Angka ringkasan memakai warna agar cepat dibaca: **total** abu-abu kebiruan, **terbuka** biru,
+  **dikerjakan** kuning, **selesai** hijau, dan **lewat tenggat** merah.
+- Kartu angka ringkasan rata kiri dan kanan dengan tabel di bawahnya, sehingga tepi dokumen
+  terlihat lurus.
 - **Daftar temuan** dan **Ringkasan tag** tampil sebagai tabel bergaris dengan kepala kolom
   berwarna abu-abu muda dan baris selang-seling. Status pada tabel ditampilkan sebagai lencana
-  berwarna.
+  berwarna dengan warna yang sama seperti kartu ringkasan: **terbuka** biru, **dikerjakan**
+  kuning, dan **selesai** hijau. Kolom **Scene** cukup lebar sehingga kode scene yang panjang
+  seperti `scene_hsc_1306` tetap tampil utuh dan tidak menempel pada garis kolom.
 - **Statistik temuan** selalu muncul di atas **Daftar temuan**, walaupun urutan bagian di
   template berbeda.
 - Ukuran huruf, tabel, dan kartu statistik dibuat cukup besar sehingga isi halaman terisi
-  penuh dari kiri ke kanan dan mudah dibaca.
-- Halaman dokumen rata tengah dengan batas kiri dan kanan yang sama, baik di pratinjau,
-  hasil cetak, maupun PDF.
+  penuh dari kiri ke kanan dan mudah dibaca. Jarak di dalam sel tabel dibuat ringkas, sehingga
+  kolom lebih lega, baris lebih padat, dan lebih banyak temuan terlihat dalam satu halaman.
+- Batas kiri dan kanan halaman dibuat sama besar 64 px (sekitar 17 mm), sehingga isi dokumen
+  tidak menempel pada tepi kertas dan tidak terpotong. Lebar isi menyesuaikan sendiri dengan
+  batas tersebut, jadi tabel, kartu, dan judul tetap sejajar dari halaman pertama sampai
+  terakhir. Halaman tetap rata tengah di pratinjau, hasil cetak, maupun PDF.
+- Pratinjau selalu memenuhi lebar panelnya, juga saat ukuran tampilan browser bukan 100%
+  (misalnya 90%), sehingga proporsi halaman dan marginnya selalu sama dengan hasil cetak.
 - Tampilan ini sama pada pratinjau, hasil cetak, PDF, dan lampiran email.
+- PDF laporan berisi teks asli, bukan gambar halaman. Teksnya bisa dipilih, disalin, dan
+  dicari di pembaca PDF, hurufnya tetap tajam saat diperbesar, dan ukuran berkasnya lebih
+  ringan. Hasilnya tetap sama dengan pratinjau, termasuk tabel, warna, dan lencana status.
+- Tidak ada pengaturan resolusi atau DPI untuk PDF. Karena halaman tidak disimpan sebagai
+  gambar, huruf tetap utuh pada zoom berapa pun dan berkasnya tetap kecil; laporan beberapa
+  halaman umumnya hanya puluhan KB.
 
 **Menyusun laporan:**
 
@@ -1297,7 +1330,13 @@ Pengaturan email mungkin belum lengkap atau akun email bermasalah. Periksa tab *
 lalu hubungi admin.
 
 **Apakah hasil PDF sama dengan yang terlihat di pratinjau?**
-Ya. Pratinjau, hasil cetak, PDF, pustaka, dan lampiran email memakai dokumen yang sama.
+Ya. Pratinjau, hasil cetak, PDF, pustaka, dan lampiran email memakai dokumen yang sama. PDF
+dibuat dari teks asli, bukan tangkapan layar, sehingga isinya bisa dipilih dan dicari serta
+tetap tajam saat diperbesar.
+
+**Apakah resolusi PDF perlu dinaikkan?**
+Tidak perlu. PDF tidak menyimpan gambar halaman, jadi tidak ada resolusi atau DPI yang bisa
+diatur. Memperbesar tampilan tidak membuat huruf pecah, dan ukuran berkas tetap kecil.
 
 **Mengapa tombol Simpan tidak menyimpan?**
 Periksa pesan yang muncul di formulir. Penyebab umum adalah isian wajib yang kosong, angka di
@@ -1515,7 +1554,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.5.0 |
+| Versi aplikasi | 15.6.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |

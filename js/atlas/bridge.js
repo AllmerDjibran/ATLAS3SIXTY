@@ -186,7 +186,7 @@ const AtlasAssets = (() => {
   const defs = {
     pannellum: ['lib/pannellum.js'],
     leaflet: ['lib/leaflet.js'],
-    pdf: ['lib/html2canvas.min.js', 'lib/jspdf.umd.min.js'],
+    pdf: ['lib/jspdf.umd.min.js'],
   };
   // Modul per rute dimuat berurutan agar dependensi (mis. viewer sebelum editor)
   // dieksekusi dengan urutan yang sama seperti tag <script> sebelumnya.

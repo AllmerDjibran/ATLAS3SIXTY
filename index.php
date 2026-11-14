@@ -22,7 +22,7 @@ function pv_asset(string $path): string
 // dibawa agar cache 30 hari tidak menyajikan file lama setelah file diperbarui.
 $pvLibAssetVersions = [];
 $pvLazyAssets = array_merge(
-    ['lib/pannellum.js', 'lib/leaflet.js', 'lib/html2canvas.min.js', 'lib/jspdf.umd.min.js'],
+    ['lib/pannellum.js', 'lib/leaflet.js', 'lib/jspdf.umd.min.js'],
     array_map(fn ($file) => 'js/atlas/' . basename($file), glob(__DIR__ . '/js/atlas/*.js') ?: [])
 );
 foreach ($pvLazyAssets as $pvLibAsset) {
@@ -99,7 +99,7 @@ $pvSessionJson = json_encode([
         <script src="<?= pv_asset('js/atlas/dashboard-page.js') ?>"></script>
         <script src="<?= pv_asset('js/atlas/observations-page.js') ?>"></script>
 
-        <!-- Pannellum, Leaflet, html2canvas, jsPDF, dan modul per rute dimuat saat
+        <!-- Pannellum, Leaflet, jsPDF, dan modul per rute dimuat saat
              halaman yang membutuhkannya dibuka (atlasEnsureLib/atlasEnsurePage di
              bridge.js), bukan saat startup. -->
 

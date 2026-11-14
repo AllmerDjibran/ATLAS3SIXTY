@@ -142,18 +142,84 @@ test('BUG-28: preview dan PDF tabel panjang memakai halaman identik, header beru
     const statRow = preview[0].querySelector('table:not(:has(thead)) tr');
     const statTops = [...statRow.cells].map((td) => td.getBoundingClientRect().top);
     await window.atlasEnsureLib('pdf');
-    const captured = [], original = window.html2canvas;
-    window.html2canvas = async (el, options) => { captured.push(el.textContent); return original(el, options); };
+    const original = window.html2canvas;
+    window.html2canvas = () => { throw new Error('PDF laporan tidak boleh memakai tangkapan layar'); };
     let pdf;
     try { pdf = await atlasReportPdf(data, opts); } finally { window.html2canvas = original; }
-    const raw = await pdf.blob.text();
-    return { valid, heads, statOneRow: new Set(statTops).size === 1, rows, preview: texts, pdf: captured, pdfPages: (raw.match(/\/Type \/Page\b/g) || []).length, size: pdf.blob.size };
+    const raw = new TextDecoder('latin1').decode(new Uint8Array(await pdf.blob.arrayBuffer()));
+    return {
+      valid, heads, statOneRow: new Set(statTops).size === 1, rows, preview: texts.length,
+      pdfPages: (raw.match(/\/Type \/Page\b/g) || []).length,
+      fonts: (raw.match(/\/FontFile2\b/g) || []).length,
+      images: (raw.match(/\/Subtype \/Image\b/g) || []).length,
+      jpeg: (raw.match(/\/DCTDecode\b/g) || []).length,
+      size: pdf.blob.size,
+    };
   });
   assert.ok(result.valid); assert.ok(result.heads); assert.ok(result.statOneRow);
   assert.equal(result.rows.length, 100); assert.equal(new Set(result.rows).size, 100);
-  assert.ok(result.preview.length > 1); assert.deepEqual(result.pdf, result.preview);
-  assert.equal(result.pdfPages, result.preview.length); assert.ok(result.size > 10000);
+  assert.ok(result.preview > 1);
+  assert.equal(result.pdfPages, result.preview, 'jumlah halaman PDF = halaman pratinjau');
+  assert.equal(result.images, 0, 'tidak ada gambar raster');
+  assert.equal(result.jpeg, 0, 'tidak ada JPEG');
+  assert.ok(result.fonts >= 2, 'font teks tertanam');
+  assert.ok(result.size > 10000);
   assert.deepEqual(errors(), []);
+});
+
+test('REP-09: pratinjau mengisi panel, margin file 64 px, dan warna lencana mengikuti statistik', async () => {
+  await page.waitFor(() => {
+    const frame = document.querySelector('#rpPreview'), box = frame?.contentDocument?.querySelector('.doc');
+    if (!box) return false;
+    const zoom = parseFloat(box.style.zoom) || 0;
+    return Math.abs(zoom * 794 - frame.clientWidth) <= 2;
+  });
+  const shape = await page.eval(() => {
+    const frame = document.querySelector('#rpPreview'), doc = frame.contentDocument;
+    const box = doc.querySelector('.doc'), page1 = doc.querySelector('.report-page');
+    const zoom = parseFloat(box.style.zoom) || 1;
+    const content = page1.querySelector('.report-content').getBoundingClientRect().width / zoom;
+    const cs = getComputedStyle(page1);
+    return { frameW: frame.clientWidth, boxW: box.getBoundingClientRect().width, zoom, content, padL: cs.paddingLeft, padR: cs.paddingRight };
+  });
+  assert.ok(Math.abs(shape.zoom - shape.frameW / 794) < 0.01, `zoom ${shape.zoom} vs panel ${shape.frameW}`);
+  assert.ok(Math.abs(shape.boxW - shape.frameW) <= 2, `dokumen ${shape.boxW} vs panel ${shape.frameW}`);
+  assert.ok(Math.abs(shape.content - 666) <= 1, `lebar isi ${shape.content}`);
+  assert.equal(shape.padL, '64px'); assert.equal(shape.padR, '64px');
+
+  const tone = await page.eval(async () => {
+    const data = {
+      templates: [{ id: 'tone', name: 'Warna', snippetIds: ['stats', 'list'] }],
+      snippets: [{ id: 'stats', title: 'Statistik', widgetType: 'obs_stats' }, { id: 'list', title: 'Temuan', widgetType: 'obs_list' }],
+      groups: [], tags: [], scenes: [{ id: 1, scene_id: 'scene_hsc_1306', title: 'Scene' }],
+      observations: [
+        { scene_id: 1, scene_code: 'scene_hsc_1306', title: 'Indikasi ampere tidak akurat pada panel utama', status: 'In Progress', type: 'unsafe_condition', pic: 'Mendor Wakif', due_date: '2026-04-30' },
+        { scene_id: 1, scene_code: 'scene_hsc_1306', title: 'Seal flush terindikasi buntu', status: 'Open', type: 'housekeeping', pic: 'MA2-STA', due_date: '2026-04-30' },
+        { scene_id: 1, scene_code: 'scene_hsc_001', title: 'Baut pengikat longgar', status: 'Closed', type: 'integrity', pic: 'HSC', due_date: '2026-06-19' },
+      ],
+    };
+    const opts = { templateId: 'tone', groupId: '', title: 'Uji warna', by: 'admin', now: '2026-11-14T10:00:00' };
+    const frame = document.querySelector('#rpPreview');
+    await new Promise((resolve) => { frame.onload = resolve; frame.srcdoc = atlasBuildReportHtml(data, opts); });
+    await frame.contentDocument.fonts.ready;
+    const doc = frame.contentDocument;
+    const page = atlasPaginateReport(doc, opts)[0];
+    const cards = Object.fromEntries([...page.querySelectorAll('table:not(:has(thead)) tr td')].map((td) => {
+      const box = td.firstElementChild;
+      return [box.lastElementChild.textContent.trim(), getComputedStyle(box).borderTopColor];
+    }));
+    const badges = [...page.querySelectorAll('table:has(thead) tbody td span')]
+      .filter((s) => getComputedStyle(s).backgroundColor !== 'rgba(0, 0, 0, 0)')
+      .map((s) => [s.textContent, getComputedStyle(s).color]);
+    const overflow = [...page.querySelectorAll('table:has(thead) th, table:has(thead) td')].filter((c) => c.scrollWidth > c.clientWidth).length;
+    return { cards, badges, overflow };
+  });
+  const want = { terbuka: 'rgb(26, 82, 118)', dikerjakan: 'rgb(176, 120, 0)', selesai: 'rgb(30, 123, 79)' };
+  assert.equal(tone.cards.terbuka, want.terbuka);
+  assert.equal(tone.cards.dikerjakan, want.dikerjakan);
+  assert.equal(tone.cards.selesai, want.selesai);
+  assert.deepEqual(tone.badges, [['Dikerjakan', want.dikerjakan], ['Terbuka', want.terbuka], ['Selesai', want.selesai]]);
+  assert.equal(tone.overflow, 0, 'tidak ada teks sel yang meluber');
 });
 
 test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak menulis log email kedua', async () => {
