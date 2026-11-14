@@ -6,14 +6,19 @@
   let area = '', q = '';
   let edits = {};                      // { tagId: { kolom: nilai } } perubahan yang belum disimpan
   const EDITABLE = ['description', 'manufacturer', 'model'];
-  let piCache = {};
+  let piCache = {}, piCfg = null;
 
   const count = () => Object.values(edits).reduce((a, e) => a + Object.keys(e).length, 0);
 
   async function render(sheet) {
-    const [tg, sc] = await Promise.all([atlasApi('tagController.php?all=1'), atlasApi('getScenes.php')]);
+    const [tg, sc, cfg] = await Promise.all([
+      atlasApi('tagController.php?all=1'),
+      atlasApi('getScenes.php'),
+      atlasApi('piController.php?action=settings'),
+    ]);
     if (!sheet.isConnected) return;
     const tags = atlasRequire(tg), scenes = atlasRequire(sc);
+    piCfg = cfg && cfg.status === 'success' ? cfg.data : null;
     piCache = {};
     const piTags = tags.filter((t) => t.pi_tag).map((t) => t.pi_tag);
     let piError = '';
@@ -33,7 +38,34 @@
     const noDs = tags.filter((t) => !t.datasheet_url).length;
     const val = (t, k) => (edits[t.id] && k in edits[t.id] ? edits[t.id][k] : t[k] || '');
     const chg = (t, k) => (edits[t.id] && k in edits[t.id] ? ' changed' : '');
-    const fmtPi = (t) => { const d = piCache[t.pi_tag]; if (!d) return '<span class="dash">-</span>'; const dec = String(d.value).includes('.') ? String(d.value).split('.')[1].length : 0; return `${escapeHtml(atlasFmt.number(d.value, dec))} <span class="muted">${escapeHtml(t.pi_unit || d.uom || '')}</span>`; };
+    const piStaleMinutes = (t) => {
+      const own = parseInt(t && t.pi_stale_minutes, 10);
+      if (Number.isFinite(own) && own >= 1 && own <= 10080) return own;
+      const d = parseInt(piCfg && piCfg.staleMinutes, 10);
+      return Number.isFinite(d) && d > 0 ? d : 5;
+    };
+    const piIsStale = (c, t) => !!(c && c.timestamp && c.status !== 'Not Configured' && !c.error && c.status !== 'Error'
+      && AtlasClock.now().getTime() - Date.parse(c.timestamp) > piStaleMinutes(t) * 60000);
+    const piAgo = (ts) => {
+      const diff = AtlasClock.now().getTime() - Date.parse(ts);
+      if (!(diff >= 0)) return 'baru saja';
+      if (diff < 60000) return `${Math.floor(diff / 1000)} detik lalu`;
+      if (diff < 3600000) return `${Math.floor(diff / 60000)} menit lalu`;
+      if (diff < 86400000) return `${Math.floor(diff / 3600000)} jam lalu`;
+      return `${Math.floor(diff / 86400000)} hari lalu`;
+    };
+    const fmtPi = (t) => {
+      const d = piCache[t.pi_tag];
+      if (!d) return '<span class="dash">-</span>';
+      if (d.status === 'Not Configured') return '<span class="muted small">PI belum diatur</span>';
+      if (d.error || d.status === 'Error') return '<span class="neg">Galat PI</span>';
+      if (d.value === null || d.value === undefined) return '<span class="dash">-</span>';
+      const dec = String(d.value).includes('.') ? String(d.value).split('.')[1].length : 0;
+      const stale = piIsStale(d, t);
+      const text = d.value && typeof d.value === 'object' && d.value.Name ? String(d.value.Name) : atlasFmt.number(d.value, dec);
+      const when = d.timestamp ? `${stale ? 'Tidak update sejak' : 'Diperbarui'} ${piAgo(d.timestamp)}` : '';
+      return `<span class="${stale ? 'neg' : ''}">${escapeHtml(text)} <span class="muted">${escapeHtml(t.pi_unit || d.uom || '')}</span></span>${when ? `<span class="line2">${escapeHtml(when)}</span>` : ''}`;
+    };
     const dsName = (p) => (String(p).startsWith('idb:') ? 'Datasheet (diunggah)' : String(p).split('/').pop());
     const target = partial ? document.createElement('div') : sheet;
     target.innerHTML = `<div class="view page-view">

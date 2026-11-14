@@ -65,7 +65,7 @@
   async function placed(pitch, yaw) {
     const m = mode;
     if (!m || !V.loaded || m.sceneId !== V.state.scene?.id) return;
-    if (m.kind === 'pick') { const p = pick; pick = null; mode = null; if (p) { location.hash = '#' + p.back; p.resolve({ pitch, yaw }); } return; }
+    if (m.kind === 'pick') { const p = pick; pick = null; mode = null; if (p) { location.hash = '#' + p.back; p.resolve({ pitch, yaw, sceneId: V.state.scene.id }); } return; }
     cancel();
     if (m.item) return move(m.kind, m.item, pitch, yaw);
     if (m.kind === 'tag') return tagForm(null, { pitch, yaw });
@@ -113,7 +113,7 @@
       default_yaw: String(s.default_yaw ?? ''), default_pitch: String(s.default_pitch ?? ''),
     };
     if (what === 'view') { form.default_yaw = String(r1(v.yaw)); form.default_pitch = String(r1(v.pitch)); }
-    else form.cfgNorthOffset = String(Math.round(n360(-v.yaw)));
+    else form.cfgNorthOffset = String(Math.round(n360(-v.yaw)) % 360);
     const r = await atlasApi('configFormController.php', { method: 'POST', form });
     await after(r, null, s.id);
   }
@@ -244,8 +244,9 @@
   V.onHotspotClick = () => (mode || arrival ? false : undefined);
   let pendingMode = null; // mode titipan dari layar lain (mis. "Catat temuan" di Ringkasan)
   let pendingEdit = null; // titipan "Ubah" dari layar Temuan atau Tautan: { kind, id }
+  let resumeMode = null; // penempatan baru yang dilanjutkan setelah pengguna membuka scene lain
   V.on('mounted', ({ intent }) => {
-    mode = null; arrival = null;
+    mode = null; arrival = null; resumeMode = null;
     const w = AtlasShell.canWrite();
     pendingMode = intent && intent.mode && w ? intent.mode : null;
     pendingEdit = !w || !intent ? null : intent.edit && intent.select ? intent.select : intent.editLink ? { kind: 'link', id: intent.editLink } : null;
@@ -259,17 +260,23 @@
       const list = e.kind === 'tag' ? V.state.tags : e.kind === 'obs' ? V.state.obs : V.state.links;
       const item = list.find((x) => x.id === Number(e.id));
       if (item) (e.kind === 'tag' ? tagForm : e.kind === 'obs' ? obsForm : linkForm)(item);
+      return;
+    }
+    if (resumeMode) {
+      const m = resumeMode; resumeMode = null;
+      if (m.kind !== 'pick' || pick) start(m.kind, m.item);
     }
   });
   V.on('scene-opening', ({ opts }) => {
-    if (mode?.kind === 'pick' && pick) { const p = pick; pick = null; p.resolve(null); }
+    // Pindah scene saat menaruh item baru tidak membatalkan niat; mode dilanjutkan di scene baru.
+    resumeMode = mode && !arrival && !mode.item ? mode : null;
     mode = null; down = null;
     if (!opts.arrival) arrival = null;
     if (!V.simulation) V.setInspector(null);
     document.getElementById('pano')?.classList.remove('placing');
   });
   V.on('unmounted', () => {
-    mode = null; arrival = null; pendingMode = null; pendingEdit = null;
+    mode = null; arrival = null; pendingMode = null; pendingEdit = null; resumeMode = null;
     if (pick) { const p = pick; pick = null; p.resolve(null); }
   });
   document.addEventListener('keydown', (e) => {
@@ -277,7 +284,7 @@
     if (e.key === 'Escape' && mode && !e.target.closest('.atlas-dialog, .atlas-lightbox')) { e.preventDefault(); cancel(); }
     if (e.key === 'Enter' && mode && !e.target.closest('input, textarea, select, button')) { e.preventDefault(); const v = V.current(); placed(r1(v.pitch), r1(v.yaw)); }
   });
-  // Meminta pengguna memilih satu titik di panorama scene tertentu; kembali ke rute `back` dengan {pitch, yaw} atau null.
+  // Meminta pengguna memilih satu titik di panorama; kembali ke rute `back` dengan {pitch, yaw, sceneId} atau null.
   function requestPick(sceneId, text, back) {
     if (pick) { pick.resolve(null); pick = null; mode = null; }
     return new Promise((resolve) => {

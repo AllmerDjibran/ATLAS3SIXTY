@@ -39,6 +39,7 @@
     const evalUsers = [...new Set(pRuns.map((r) => r.username))].sort();
     if (!evalUsers.includes(evalUser)) evalUser = '';
     const sceneOf = (sc2) => scenes.find((s) => String(s.id) === String(sc2.steps[0]?.sceneId)) || null;
+    const stepSceneIds = (sc2) => [...new Set(sc2.steps.map((st) => String(st.sceneId ?? sc2.steps[0]?.sceneId ?? '')))];
     sheet.innerHTML = `<div class="view">
       <div class="title-row">
         <div><h1>Prosedur</h1><p class="sub">${recent.length} run dalam 30 hari, ${recent.filter((r) => r.passed).length} lulus.${worst ? ` <strong>Langkah ${worst.i + 1} di ${escapeHtml(worst.p.title)} paling sering salah (${worst.n} kali).</strong>` : ''}</p></div>
@@ -48,33 +49,51 @@
         <div><div class="toolbar"><div class="filter">${atlasIcon('cari')}<label class="sr" for="psQ">Cari skenario</label><input id="psQ" placeholder="Cari judul skenario" value="${escapeHtml(psq)}" autocomplete="off"></div></div>
         <p class="muted" id="psEmpty" ${shown.length ? 'hidden' : ''}>Tidak ada skenario yang cocok dengan "${escapeHtml(psq.trim())}".</p>
         <table class="data" id="psTable" ${shown.length ? '' : 'hidden'}><thead><tr><th>Skenario</th><th class="num">Lulus</th></tr></thead><tbody>
-          ${shown.map((x) => { const rs = runs.filter((r) => r.scenarioId === x.id); const s = sceneOf(x); return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(x.id)}" aria-selected="${x.id === sel}"><td>${escapeHtml(x.title)}<span class="line2">${x.steps.length} langkah${s ? ` · <span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`; }).join('')}
+          ${shown.map((x) => { const rs = runs.filter((r) => r.scenarioId === x.id); const s = sceneOf(x); const ids = stepSceneIds(x); return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(x.id)}" aria-selected="${x.id === sel}"><td>${escapeHtml(x.title)}<span class="line2">${x.steps.length} langkah${ids.length > 1 ? ` · ${ids.length} scene` : s ? ` · <span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`; }).join('')}
         </tbody></table></div>
-        ${p ? detailHtml(p, evalUser ? pRuns.filter((r) => r.username === evalUser) : pRuns, sceneOf(p), admin, evalUsers) : ''}
+        ${p ? detailHtml(p, evalUser ? pRuns.filter((r) => r.username === evalUser) : pRuns, sceneOf(p), admin, evalUsers, scenes) : ''}
       </div>` : `<div class="empty"><span class="grow">Belum ada skenario simulasi.${admin ? ' Buat skenario pertama, lalu taruh langkah-langkahnya di panorama.' : ''}</span>${admin ? '<button type="button" class="btn sm primary" id="psFirst" data-requires="admin">Skenario baru</button>' : ''}</div>`}
     </div>`;
     wire(sheet, scenarios, runs, scenes);
     if (p) {
-      const s = sceneOf(p);
-      atlasHorizon(sheet.querySelector('#psHorizon'), { marks: p.steps.map((st, i) => ({ kind: 'step', yaw: Number(st.hotspot?.yaw || 0), label: String(i + 1) })), fov: s ? { yaw: Number(s.default_yaw || 0), width: 90 } : null, northOffset: s ? s.north_offset : null, big: true, label: `Posisi hotspot tiap langkah ${p.title}` });
+      const used = stepSceneIds(p);
+      sheet.querySelectorAll('#psHorizons [data-hz]').forEach((block) => {
+        const scn = scenes.find((x) => String(x.id) === block.dataset.hz) || null;
+        atlasHorizon(block.querySelector('[data-horizon]'), {
+          marks: p.steps.map((st, i) => ({ scene: String(st.sceneId ?? p.steps[0]?.sceneId ?? ''), kind: 'step', yaw: Number(st.hotspot?.yaw || 0), label: String(i + 1) })).filter((m) => m.scene === block.dataset.hz),
+          fov: scn ? { yaw: Number(scn.default_yaw || 0), width: 90 } : null,
+          northOffset: scn ? scn.north_offset : null,
+          big: true,
+          label: `Posisi hotspot langkah ${p.title}${used.length > 1 && scn ? ` di scene ${scn.scene_id}` : ''}`,
+        });
+      });
     }
   }
 
-  function detailHtml(p, rs, s, admin, evalUsers) {
+  function detailHtml(p, rs, s, admin, evalUsers, scenes) {
     const versionRuns = rs.filter((r) => p.version && r.scenarioSnapshot?.version === p.version);
     const fails = p.steps.map((_, i) => versionRuns.filter((r) => psFirstProblem(r.stepResults, p.steps) === i).length);
     const top = Math.max(0, ...fails);
     const g = p.grading || {}, lim = p.timing?.limitMinutes;
+    const sceneOfId = (id) => scenes.find((x) => String(x.id) === String(id)) || null;
+    const stepSceneId = (st) => String(st.sceneId ?? p.steps[0]?.sceneId ?? '');
+    const used = [...new Set(p.steps.map(stepSceneId))];
+    const multi = used.length > 1;
+    const sceneText = multi ? `${used.length} scene: ${used.map((id) => sceneOfId(id)?.scene_id || id).join(', ')}` : (s ? `${s.scene_id} · ${s.title}` : 'Scene tidak ditemukan');
+    const ready = p.steps.length > 0 && used.every((id) => sceneOfId(id));
     return `<div class="detail-col">
       <section class="panel">
-        <div class="panel-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${s ? `${escapeHtml(s.scene_id)} · ${escapeHtml(s.title)}` : 'Scene tidak ditemukan'}</span>
-          <span class="right">${admin ? `<button type="button" class="btn text danger" id="psDelete" data-requires="admin">Hapus</button><button type="button" class="btn" id="psEdit" data-requires="admin">Ubah</button>` : ''}<button type="button" class="btn primary" id="psStart" data-id="${escapeHtml(p.id)}" ${s && p.steps.length ? '' : 'disabled'}>Mulai simulasi</button></span></div>
+        <div class="panel-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${escapeHtml(sceneText)}</span>
+          <span class="right">${admin ? `<button type="button" class="btn text danger" id="psDelete" data-requires="admin">Hapus</button><button type="button" class="btn" id="psEdit" data-requires="admin">Ubah</button>` : ''}<button type="button" class="btn primary" id="psStart" data-id="${escapeHtml(p.id)}" ${ready ? '' : 'disabled'}>Mulai simulasi</button></span></div>
         <div class="panel-body">
           ${p.description ? `<p style="margin-bottom:8px">${escapeHtml(p.description)}</p>` : ''}
           <p class="muted" style="margin-bottom:12px">Lulus bila skor ${g.passingScore ?? 80}% atau lebih${lim ? ` dalam ${lim} menit` : ''}. Salah pilih tindakan −${g.wrongPenalty ?? 0}%, langkah tidak berurutan −${g.sequencePenalty ?? 0}%${lim ? `, waktu habis −${g.timePenalty ?? 0}%` : ''}.</p>
-          <div id="psHorizon"></div>
+          <div id="psHorizons" class="ps-horizons">${used.map((id) => {
+            const scn = sceneOfId(id);
+            return `<div class="ps-hz-block" data-hz="${escapeHtml(id)}">${multi ? `<p class="small muted">${escapeHtml(scn ? `${scn.scene_id} · ${scn.title}` : 'Scene tidak ditemukan')}</p>` : ''}<div data-horizon></div></div>`;
+          }).join('')}</div>
           <div class="steps-head"><span>Langkah</span><span class="num">Yaw</span><span class="num">Peserta pertama salah di sini</span></div>
-          <ol class="steps" id="psSteps">${p.steps.map((st, i) => { const n = fails[i]; return `<li><span>${escapeHtml(st.instructions || st.title || '')}${st.required === false ? ' <span class="pill">opsional</span>' : ''}</span><span class="num muted">${Math.round(Number(st.hotspot?.yaw || 0))}°</span>
+          <ol class="steps" id="psSteps">${p.steps.map((st, i) => { const n = fails[i]; const scn = sceneOfId(stepSceneId(st)); return `<li><span>${multi && scn ? `<span class="plate">${escapeHtml(scn.scene_id)}</span> ` : ''}${escapeHtml(st.instructions || st.title || '')}${st.required === false ? ' <span class="pill">opsional</span>' : ''}</span><span class="num muted">${Math.round(Number(st.hotspot?.yaw || 0))}°</span>
             <span class="bar-cell">${n ? `<span class="num${n === top ? '' : ' muted'}">${n} dari ${versionRuns.length}</span>` : '<span class="dash">0</span>'}<span class="track" aria-hidden="true"><i style="width:${versionRuns.length ? n / versionRuns.length * 100 : 0}%;${n === top && n ? 'background:var(--chart-1)' : ''}"></i></span></span></li>`; }).join('')}</ol>
         </div>
       </section>
@@ -165,15 +184,13 @@
   // ---------- editor ----------
   function renderEditor(sheet, scenes, users) {
     const d = draft;
-    const opt = (v, cur, label) => `<option value="${escapeHtml(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     sheet.innerHTML = `<div class="view" style="max-width:1100px">
       <form id="psForm" novalidate>
         <div class="title-row"><div><div class="crumb"><span>Prosedur</span><span>/</span><span>${d.id ? 'Ubah' : 'Baru'}</span></div><h1>${d.id ? `Ubah ${escapeHtml(d.title)}` : 'Skenario baru'}</h1>
-          <p class="sub">Setiap langkah punya instruksi, pilihan tindakan (satu yang benar), dan titik di panorama yang diklik peserta.</p></div></div>
+          <p class="sub">Setiap langkah punya instruksi, pilihan tindakan (satu yang benar), scene, dan titik di panorama yang diklik peserta.</p></div></div>
         <div class="form-grid">
           <div class="field full"><label for="ps-title">Judul skenario</label><input class="input" id="ps-title" value="${escapeHtml(d.title)}" autocomplete="off"></div>
           <div class="field full"><label for="ps-desc">Deskripsi</label><textarea class="input" id="ps-desc" rows="2">${escapeHtml(d.description || '')}</textarea></div>
-          <div class="field"><label for="ps-scene">Scene</label><select class="input" id="ps-scene">${scenes.map((s) => opt(s.id, d.sceneId, `${s.scene_id}  ${s.title}`)).join('')}</select></div>
           <div class="field"><label for="ps-limit">Batas waktu (menit)</label><input class="input" id="ps-limit" inputmode="numeric" value="${escapeHtml(d.timing?.limitMinutes ?? '')}" placeholder="Tanpa batas" aria-describedby="ps-limit-h"><span class="hint" id="ps-limit-h">Kosongkan bila tanpa batas waktu.</span></div>
           <div class="field"><label for="ps-check">Peringatan checkpoint (menit)</label><input class="input" id="ps-check" inputmode="numeric" value="${escapeHtml(d.timing?.checkpointMinutes ?? '')}" placeholder="Tanpa checkpoint" aria-describedby="ps-check-h"><span class="hint" id="ps-check-h">Peserta diberi peringatan sisa waktu pada menit ini. Harus lebih kecil dari batas waktu.</span></div>
           <div class="field"><label for="ps-pass">Nilai lulus (%)</label><input class="input" id="ps-pass" inputmode="numeric" value="${escapeHtml(d.grading?.passingScore ?? 80)}"></div>
@@ -184,22 +201,28 @@
         ${users.length ? `<fieldset class="rp-checks ps-enroll" id="ps-enroll" aria-describedby="ps-enroll-h"><legend class="label">Pengguna terdaftar</legend><span class="hint" id="ps-enroll-h">Kosongkan agar semua pengguna bisa menjalankan skenario ini.${d.enrollmentNeedsReview ? ` Daftar lama memakai username sehingga tidak lagi berlaku; tentukan ulang peserta di sini.` : ''}</span>
           ${users.map((u) => `<label class="check"><input type="checkbox" value="${escapeHtml(u.id)}" ${(d.enrolledIds || []).includes(Number(u.id)) ? 'checked' : ''}> ${escapeHtml(u.username)}</label>`).join('')}</fieldset>` : ''}
         <h2 class="section-title" style="margin-top:28px">Langkah</h2>
-        <div id="psStepsEd">${d.steps.map((st, i) => stepHtml(st, i, d.steps.length)).join('') || '<p class="muted">Belum ada langkah.</p>'}</div>
+        <p class="hint" style="margin:-6px 0 12px">Setiap langkah boleh berada di scene berbeda. Langkah baru langsung ditambahkan di bawah tanpa memuat ulang halaman.</p>
+        <div id="psStepsEd">${d.steps.map((st, i) => stepHtml(st, i, d.steps.length, scenes)).join('') || '<p class="muted">Belum ada langkah.</p>'}</div>
         <button type="button" class="btn" id="psAddStep" style="margin-top:12px">${atlasIcon('plus', 14)}Tambah langkah</button>
         <span class="err" id="psForm-err" role="alert" hidden></span>
         <div class="form-foot"><span class="grow"></span><button type="button" class="btn" id="psCancel">Batal</button><button type="submit" class="btn primary">Simpan skenario</button></div>
       </form></div>`;
     wireEditor(sheet, scenes);
   }
-  function stepHtml(st, i, n) {
+  function stepHtml(st, i, n, scenes) {
     const name = `ps-correct-${i}`;
+    const curScene = String(st.sceneId ?? draft.sceneId ?? scenes[0]?.id ?? '');
+    const sceneOpts = scenes.map((s) => `<option value="${escapeHtml(s.id)}" ${String(s.id) === curScene ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('');
     return `<fieldset class="step-ed" data-step="${i}"><legend>Langkah ${i + 1}</legend>
       <div class="field"><label for="ps-title-${i}">Judul langkah</label><input class="input" id="ps-title-${i}" data-f="title" value="${escapeHtml(st.title || '')}" placeholder="Langkah ${i + 1}" autocomplete="off"></div>
       <div class="field"><label for="ps-ins-${i}">Instruksi</label><textarea class="input" id="ps-ins-${i}" rows="2" data-f="instructions">${escapeHtml(st.instructions || '')}</textarea></div>
+      <div class="form-grid">
+        <div class="field"><label for="ps-scene-${i}">Scene titik langkah</label><select class="input" id="ps-scene-${i}" data-f="scene">${sceneOpts}</select></div>
+        <div class="field"><label for="ps-exec-${i}">Urutan</label><select class="input" id="ps-exec-${i}" data-f="execution"><option value="sequential" ${st.execution !== 'parallel' ? 'selected' : ''}>Harus berurutan</option><option value="parallel" ${st.execution === 'parallel' ? 'selected' : ''}>Boleh kapan saja</option></select></div>
+      </div>
       <div class="step-row">
         <label class="check"><input type="checkbox" data-f="required" ${st.required !== false ? 'checked' : ''}> Wajib</label>
-        <label class="sr" for="ps-exec-${i}">Urutan</label><select class="select" id="ps-exec-${i}" data-f="execution"><option value="sequential" ${st.execution !== 'parallel' ? 'selected' : ''}>Harus berurutan</option><option value="parallel" ${st.execution === 'parallel' ? 'selected' : ''}>Boleh kapan saja</option></select>
-        <span class="step-pos small muted">${st.hotspot ? `Pitch ${Math.round(st.hotspot.pitch)}°, yaw ${Math.round(st.hotspot.yaw)}°` : 'Belum ditaruh di panorama'}</span>
+        <span class="step-pos small muted" data-pos>${st.hotspot ? `Pitch ${Math.round(st.hotspot.pitch)}°, yaw ${Math.round(st.hotspot.yaw)}°` : 'Belum ditaruh di panorama'}</span>
         <button type="button" class="btn sm" data-place>${st.hotspot ? 'Pindahkan di panorama' : 'Tempatkan di panorama'}</button>
       </div>
       <div class="form-grid"><div class="field"><label for="ps-wait-${i}">Jeda setelah langkah (detik)</label><input class="input" id="ps-wait-${i}" data-f="waitDelay" inputmode="numeric" value="${escapeHtml(st.waitDelay ?? '')}" placeholder="Tanpa jeda"></div>
@@ -216,16 +239,17 @@
   // Membaca isi formulir ke draft supaya aksi struktural (tambah, hapus, pindah) tidak menghapus ketikan.
   function sync(sheet) {
     const f = (id) => sheet.querySelector(id).value;
-    draft.title = f('#ps-title'); draft.description = f('#ps-desc'); draft.sceneId = f('#ps-scene');
+    draft.title = f('#ps-title'); draft.description = f('#ps-desc');
     const num = (v, def) => (String(v).trim() === '' ? def : Number(v));
     draft.timing = { limitMinutes: String(f('#ps-limit')).trim() === '' ? null : Number(f('#ps-limit')), checkpointMinutes: String(f('#ps-check')).trim() === '' ? null : Number(f('#ps-check')) };
     const en = sheet.querySelector('#ps-enroll');
     if (en) draft.enrolledIds = [...en.querySelectorAll('input:checked')].map((i) => Number(i.value));
     draft.grading = { passingScore: num(f('#ps-pass'), 80), wrongPenalty: num(f('#ps-wrong'), 0), sequencePenalty: num(f('#ps-seq'), 0), timePenalty: num(f('#ps-time'), 0) };
-    sheet.querySelectorAll('[data-step]').forEach((el) => {
+    sheet.querySelectorAll('#psStepsEd [data-step]').forEach((el) => {
       const st = draft.steps[Number(el.dataset.step)];
       st.instructions = el.querySelector('[data-f="instructions"]').value;
       st.title = el.querySelector('[data-f="title"]').value.trim();
+      st.sceneId = el.querySelector('[data-f="scene"]').value;
       const w = el.querySelector('[data-f="waitDelay"]').value.trim();
       st.waitDelay = w === '' ? null : Number(w);
       st.waitMessage = el.querySelector('[data-f="waitMessage"]').value.trim() || null;
@@ -237,26 +261,79 @@
       });
     });
   }
+  // Menggambar ulang hanya daftar langkah; aksi struktural tidak memuat ulang halaman dan tidak melompat ke atas.
+  function renderSteps(sheet, scenes, focus) {
+    const box = sheet.querySelector('#psStepsEd');
+    if (!box || !draft) return;
+    const top = sheet.scrollTop;
+    box.innerHTML = draft.steps.map((st, i) => stepHtml(st, i, draft.steps.length, scenes)).join('') || '<p class="muted">Belum ada langkah.</p>';
+    wireSteps(sheet, scenes);
+    sheet.scrollTop = top;
+    if (!focus || !draft.steps.length) return;
+    const el = box.querySelector(`[data-step="${focus.index}"]`);
+    if (!el) return;
+    const target = focus.field === 'task' ? el.querySelector(`[data-task="${focus.task}"] [data-f="label"]`)
+      : focus.field === 'addTask' ? el.querySelector('[data-add-task]') : el.querySelector('[data-f="title"]');
+    if (target) target.focus({ preventScroll: true });
+    (target || el).scrollIntoView({ block: 'nearest' });
+  }
+  function wireSteps(sheet, scenes) {
+    sheet.querySelectorAll('#psStepsEd [data-step]').forEach((el) => {
+      const i = Number(el.dataset.step), st = () => draft.steps[i];
+      // Mengganti scene membuat titik panorama lama tidak berlaku lagi.
+      el.querySelector('[data-f="scene"]').addEventListener('change', () => {
+        sync(sheet);
+        st().hotspot = null;
+        const pos = el.querySelector('[data-pos]');
+        if (pos) pos.textContent = 'Belum ditaruh di panorama';
+        const place = el.querySelector('[data-place]');
+        if (place) place.textContent = 'Tempatkan di panorama';
+      });
+      el.querySelector('[data-add-task]').addEventListener('click', () => {
+        sync(sheet); st().tasks.push({ id: psId(), label: '', correct: false, feedback: '' });
+        renderSteps(sheet, scenes, { index: i, field: 'task', task: st().tasks.length - 1 });
+      });
+      el.querySelectorAll('[data-rm-task]').forEach((b) => b.addEventListener('click', () => {
+        sync(sheet); const tasks = st().tasks; tasks.splice(Number(b.dataset.rmTask), 1); if (!tasks.some((t) => t.correct) && tasks[0]) tasks[0].correct = true;
+        renderSteps(sheet, scenes, { index: i, field: 'addTask' });
+      }));
+      el.querySelector('[data-rm-step]').addEventListener('click', () => {
+        sync(sheet); draft.steps.splice(i, 1);
+        renderSteps(sheet, scenes, draft.steps.length ? { index: Math.min(i, draft.steps.length - 1) } : null);
+      });
+      el.querySelector('[data-up]').addEventListener('click', () => { sync(sheet); const s = draft.steps; [s[i - 1], s[i]] = [s[i], s[i - 1]]; renderSteps(sheet, scenes, { index: i - 1 }); });
+      el.querySelector('[data-down]').addEventListener('click', () => { sync(sheet); const s = draft.steps; [s[i + 1], s[i]] = [s[i], s[i + 1]]; renderSteps(sheet, scenes, { index: i + 1 }); });
+      el.querySelector('[data-place]').addEventListener('click', async () => {
+        sync(sheet);
+        const target = st();
+        const pos = await AtlasViewerEdit.requestPick(Number(target.sceneId || draft.sceneId), `titik langkah ${i + 1}`, 'prosedur');
+        if (pos && draft && draft.steps[i]) {
+          const step = draft.steps[i];
+          // Titik bisa dipilih di scene lain bila scene tujuan belum punya foto; langkah mengikuti scene titik itu.
+          const picked = pos.sceneId != null ? String(pos.sceneId) : String(step.sceneId || '');
+          const moved = picked && picked !== String(step.sceneId || '');
+          if (picked) step.sceneId = picked;
+          step.hotspot = { pitch: Math.round(pos.pitch * 100) / 100, yaw: Math.round(pos.yaw * 100) / 100 };
+          if (moved) {
+            const scn = scenes.find((s) => String(s.id) === picked);
+            if (scn) atlasToast.info(`Titik langkah ${i + 1} disimpan di scene ${scn.scene_id}, sesuai panorama tempat titik dipilih.`);
+          }
+        }
+        if (AtlasShell.current() === 'prosedur') renderSteps(sheet, scenes, { index: i });
+      });
+    });
+  }
   function wireEditor(sheet, scenes) {
     const err = sheet.querySelector('#psForm-err');
     const again = () => AtlasShell.refresh();
-    sheet.querySelector('#psAddStep').addEventListener('click', () => { sync(sheet); draft.steps.push({ id: psId(), title: '', instructions: '', waitDelay: null, waitMessage: null, required: true, execution: 'sequential', hotspot: null, tasks: [{ id: psId(), label: '', correct: true, feedback: '' }, { id: psId(), label: '', correct: false, feedback: '' }] }); again(); });
-    sheet.querySelector('#psCancel').addEventListener('click', () => { draft = null; again(); });
-    sheet.querySelector('#ps-scene').addEventListener('change', () => { sync(sheet); draft.steps.forEach((st) => { st.hotspot = null; }); again(); });
-    sheet.querySelectorAll('[data-step]').forEach((el) => {
-      const i = Number(el.dataset.step), st = () => draft.steps[i];
-      el.querySelector('[data-add-task]').addEventListener('click', () => { sync(sheet); st().tasks.push({ id: psId(), label: '', correct: false, feedback: '' }); again(); });
-      el.querySelectorAll('[data-rm-task]').forEach((b) => b.addEventListener('click', () => { sync(sheet); const tasks = st().tasks; tasks.splice(Number(b.dataset.rmTask), 1); if (!tasks.some((t) => t.correct) && tasks[0]) tasks[0].correct = true; again(); }));
-      el.querySelector('[data-rm-step]').addEventListener('click', () => { sync(sheet); draft.steps.splice(i, 1); again(); });
-      el.querySelector('[data-up]').addEventListener('click', () => { sync(sheet); const s = draft.steps; [s[i - 1], s[i]] = [s[i], s[i - 1]]; again(); });
-      el.querySelector('[data-down]').addEventListener('click', () => { sync(sheet); const s = draft.steps; [s[i + 1], s[i]] = [s[i], s[i + 1]]; again(); });
-      el.querySelector('[data-place]').addEventListener('click', async () => {
-        sync(sheet);
-        const pos = await AtlasViewerEdit.requestPick(Number(draft.sceneId), `titik langkah ${i + 1}`, 'prosedur');
-        if (pos && draft && draft.steps[i]) draft.steps[i].hotspot = { pitch: Math.round(pos.pitch * 100) / 100, yaw: Math.round(pos.yaw * 100) / 100 };
-        if (AtlasShell.current() === 'prosedur') again();
-      });
+    sheet.querySelector('#psAddStep').addEventListener('click', () => {
+      sync(sheet);
+      const prev = draft.steps[draft.steps.length - 1];
+      draft.steps.push({ id: psId(), title: '', instructions: '', sceneId: prev?.sceneId || draft.sceneId || (scenes[0] ? String(scenes[0].id) : ''), waitDelay: null, waitMessage: null, required: true, execution: 'sequential', hotspot: null, tasks: [{ id: psId(), label: '', correct: true, feedback: '' }, { id: psId(), label: '', correct: false, feedback: '' }] });
+      renderSteps(sheet, scenes, { index: draft.steps.length - 1 });
     });
+    sheet.querySelector('#psCancel').addEventListener('click', () => { draft = null; again(); });
+    wireSteps(sheet, scenes);
     sheet.querySelector('#psForm').addEventListener('submit', async (e) => {
       e.preventDefault(); sync(sheet); err.hidden = true;
       const fail = (m) => { err.textContent = m; err.hidden = false; };
@@ -283,7 +360,7 @@
         id: draft.id || psId(), title: draft.title.trim(), description: draft.description, grading: draft.grading,
         timing: draft.timing.limitMinutes ? { limitMinutes: draft.timing.limitMinutes, ...(draft.timing.checkpointMinutes ? { checkpointMinutes: draft.timing.checkpointMinutes } : {}) } : null,
         enrolledIds, enrollmentScope: scope, confirmEnrollmentAll,
-        steps: draft.steps.map((st, i) => ({ ...st, title: st.title || `Langkah ${i + 1}`, order: i + 1, sceneId: String(draft.sceneId), tasks: st.tasks.filter((t) => t.label.trim()), waitDelay: st.waitDelay || null, waitMessage: st.waitMessage || null })),
+        steps: draft.steps.map((st, i) => ({ ...st, title: st.title || `Langkah ${i + 1}`, order: i + 1, sceneId: String(st.sceneId || draft.sceneId), tasks: st.tasks.filter((t) => t.label.trim()), waitDelay: st.waitDelay || null, waitMessage: st.waitMessage || null })),
       };
       const r = await atlasApi('proceduresController.php', { method: 'POST', json: { action: 'save_scenario', scenario } });
       if (!atlasToast.respond(r)) return fail(r.message);

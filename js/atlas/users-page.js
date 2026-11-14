@@ -56,7 +56,7 @@
     const right = st.adding ? `<div class="panel-head"><h2 id="h-uf">Tambah akun</h2></div>
         <form class="panel-body uf" id="userForm" novalidate>
           <div class="field"><label for="uf-name">Nama pengguna</label><input class="input" id="uf-name" autocomplete="off"></div>
-          <div class="field"><label for="uf-pass">Kata sandi awal</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">Minimal 10 karakter, tidak sama dengan nama pengguna. Sampaikan ke pemilik akun.</span></div>
+          <div class="field"><label for="uf-pass">Kata sandi awal</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">Minimal 8 karakter dan minimal 4 karakter berbeda, tidak sama dengan nama pengguna. Sampaikan ke pemilik akun.</span></div>
           <div class="field"><label for="uf-role">Peran</label><select class="select" id="uf-role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'visitor' ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="hint">Akun yang ditambahkan admin langsung aktif.</span></div>
           <span class="err" id="ufErr" role="alert" hidden></span>
           <div class="sel-actions"><button type="submit" class="btn primary">Tambah akun</button><button type="button" class="btn" id="ufCancel">Batal</button></div>

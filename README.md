@@ -146,7 +146,11 @@ Ketujuh berkas e2e saat ini berisi **51 uji** (login/pending/menu per peran, lay
 Scene, alur UI dan backend audit, laporan, prosedur, serta smoke test). Ringkasan
 temuan dan status perbaikannya ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md); checklist manual
-tambahan ada di `TESTING_REPORT.md`.
+tambahan ada di `TESTING_REPORT.md`. Buku panduan pengguna (untuk Admin,
+Kontributor, dan Pengunjung, ditulis tanpa istilah teknis) ada di
+[`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md); versi Word untuk dibaca di laptop
+atau ponsel ada di
+[`docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx).
 
 ### Akses dari perangkat lain di jaringan lokal
 
@@ -759,3 +763,11 @@ version 15.2.0
 - **manajemen pengguna diperkuat**: admin aktif terakhir tidak dapat diturunkan atau dihapus (409), dan username dari tambah/ubah akun mengikuti aturan pendaftaran (maksimal 50 karakter, tanpa karakter kontrol atau `& < > " '`)
 - **header lebih aman**: `X-Powered-By` dihapus dari respons PHP, aset statis `router.php`, dan Apache (`.htaccess`). CSP `script-src` sengaja belum ditambahkan karena halaman masih memakai inline script; nonce/hash menjadi langkah berikutnya
 - verifikasi: `bash tests/run.sh` lulus **18/18 unit JS + 370/370 pemeriksaan API**; e2e browser lulus **51/51** pada auth (8), backend (16), procedures (2), reports (6), scene (4), smoke (2), dan ui (13). Uji HTTP terisolasi memastikan skrip `tools/`/`tests/` dibalas 403, `tile.png` tetap 200, dan `X-Powered-By` tidak ada; uji manajemen pengguna memastikan username `bad<script>` ditolak 422, admin kedua bisa diturunkan/dipulihkan, dan penurunan akun sendiri tetap 409. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tidak ada koneksi PI/SMTP nyata maupun commit/push
+
+version 15.3.0
+- **langkah prosedur lintas scene**: setiap langkah kini memiliki **Scene titik langkah** sendiri, sehingga satu skenario dapat memandu peserta berpindah panorama. Detail skenario menampilkan pratinjau hotspot per scene, daftar langkah pada simulasi menampilkan nama scene dan bisa diklik untuk pindah, hotspot hanya muncul di scene langkahnya, dan scene langkah wajib berikutnya terbuka otomatis setelah langkah selesai (termasuk setelah jeda)
+- **tambah langkah di tempat**: tombol **Tambah langkah** langsung menyisipkan langkah baru di bawah tanpa memuat ulang halaman dan tanpa mengembalikan posisi gulir ke atas; fokus berpindah ke judul langkah baru. Hapus/urutkan langkah serta tambah/hapus tindakan juga mempertahankan posisi gulir
+- **titik langkah mengikuti scene yang dipilih**: bila scene langkah belum punya foto panorama dan titik dipilih di scene lain, langkah otomatis memakai scene tempat titik diklik beserta pitch/yaw-nya (sebelumnya titik tercatat pada scene lama)
+- **mode penempatan bertahan saat pindah scene**: saat menaruh tag, temuan, tautan baru, atau titik langkah, membuka scene lain di Viewer tidak lagi menghilangkan prompt klik; mode penempatan dilanjutkan di scene baru dan item tersimpan di scene tersebut. Mode pindah penanda lama tetap ditutup saat scene berganti
+- **buku panduan pengguna**: `docs/MANUAL_BOOK.md` diselaraskan dengan alur di atas dan diekspor ke `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx`
+- verifikasi: `node --check` bersih; e2e browser lulus **21/21** pada procedures (2), scene (4), smoke (2), dan ui (13); uji terisolasi Chrome headless memverifikasi pratinjau dua scene, tambah langkah tanpa reload dan tanpa lompat gulir, simulasi lintas scene sampai hasil tersimpan (100%), titik langkah dari scene tanpa foto, serta tag yang tersimpan di scene baru setelah pindah scene. Seluruh uji memakai salinan aplikasi + database + uploads terisolasi; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa koneksi PI/SMTP nyata maupun commit/push

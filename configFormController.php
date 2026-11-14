@@ -78,6 +78,13 @@ try {
         throw new Exception("Scene ID wajib diisi.");
     }
 
+    // ID scene harus unik tanpa membedakan huruf besar/kecil.
+    $dupe = $pdo->prepare('SELECT id FROM scenes WHERE scene_id COLLATE NOCASE = ? AND id <> ? LIMIT 1');
+    $dupe->execute([$sceneId, $editId]);
+    if ($dupe->fetch()) {
+        throw new Exception("ID scene \"$sceneId\" sudah dipakai scene lain.", 422);
+    }
+
     // Koordinat boleh kosong (scene tanpa GPS); hanya nilai yang diisi yang divalidasi.
     if ($latitude !== null && ($latitude < -90 || $latitude > 90)) {
         throw new Exception("Latitude harus berada di antara -90 dan 90.", 422);
@@ -90,6 +97,9 @@ try {
     }
     if ($hfov !== null && ($hfov <= 0 || $hfov > 360)) {
         throw new Exception("HFOV harus berada di antara 1 dan 360 derajat.", 422);
+    }
+    if ($northOffset !== null && ($northOffset < 0 || $northOffset >= 360)) {
+        throw new Exception("Offset utara harus berada di antara 0 dan 359 derajat.", 422);
     }
 
         // --- Mode Edit: Pastikan scene ada dan simpan path panorama lama ---

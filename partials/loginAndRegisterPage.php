@@ -77,7 +77,7 @@ if (!$isLoggedIn):
                         <input class="input" id="regPass" name="regPass" type="password" autocomplete="new-password" aria-describedby="regPassHint" required>
                         <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button>
                     </div>
-                    <span class="hint" id="regPassHint">Minimal 8 karakter dan tidak sama dengan nama pengguna.</span>
+                    <span class="hint" id="regPassHint">Minimal 8 karakter, minimal 4 karakter berbeda, dan tidak sama dengan nama pengguna.</span>
                 </div>
 
                 <div class="field">

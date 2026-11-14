@@ -32,14 +32,31 @@ const AtlasProcedureRun = (() => {
   }
   const limitMs = () => (active.scenario.timing?.limitMinutes ? active.scenario.timing.limitMinutes * 60000 : null);
   const remainingMs = () => { const l = limitMs(); return l === null ? null : new Date(active.run.startTime).getTime() + l - serverNow(); };
+  // Langkah bisa berada di scene berbeda; hotspot hanya tampil di scene langkahnya.
+  const sceneIdOf = (st) => String(st?.sceneId ?? active?.scenario?.steps?.[0]?.sceneId ?? '');
+  const inScene = (st) => !!active && sceneIdOf(st) === String(V.state.scene?.id ?? '');
+  const sceneLabel = (st) => { const sc = V.state.scenes.find((x) => String(x.id) === sceneIdOf(st)); return sc ? `${sc.scene_id} · ${sc.title}` : (sceneIdOf(st) || 'Scene'); };
+  const multiScene = () => new Set(active.scenario.steps.map(sceneIdOf)).size > 1;
+  // Setelah langkah di scene ini selesai, buka scene langkah wajib berikutnya yang belum dikerjakan.
+  function maybeAdvanceScene() {
+    if (!active || active.finished || active.wait) return;
+    const sc = active.scenario, res = active.run.stepResults;
+    if (sc.steps.some((st, k) => st.required !== false && !res[k].completed && inScene(st))) return;
+    const next = sc.steps.findIndex((st, k) => st.required !== false && !res[k].completed && !inScene(st));
+    if (next === -1) return;
+    const st = sc.steps[next];
+    V.open(Number(sceneIdOf(st)), { yaw: Number(st.hotspot?.yaw || 0), pitch: Number(st.hotspot?.pitch || 0) });
+  }
 
   // ---------- integrasi Viewer ----------
   V.on('mounted', () => {
     if (!active) return;
     active.launching = false;
     V.simulation = true;
-    V.extraHotspots = (make) => active.scenario.steps.map((st, i) => make('step', { id: i, pitch: st.hotspot?.pitch, yaw: st.hotspot?.yaw }, String(i + 1), 'step' + (active.run.stepResults[i].completed ? ' done' : '')));
-    V.extraMarks = () => active.scenario.steps.map((st, i) => ({ kind: 'step', yaw: Number(st.hotspot?.yaw || 0), label: String(i + 1) }));
+    V.extraHotspots = (make) => active.scenario.steps.flatMap((st, i) => inScene(st)
+      ? [make('step', { id: i, pitch: st.hotspot?.pitch, yaw: st.hotspot?.yaw }, String(i + 1), 'step' + (active.run.stepResults[i].completed ? ' done' : ''))]
+      : []);
+    V.extraMarks = () => active.scenario.steps.map((st, i) => ({ st, i })).filter(({ st }) => inScene(st)).map(({ st, i }) => ({ kind: 'step', yaw: Number(st.hotspot?.yaw || 0), label: String(i + 1) }));
     V.setInspector(panel);
     AtlasShell.setLeaveGuard(() => (active && !active.saved ? (active.finished ? 'Hasil simulasi belum tersimpan. Keluar akan membuang kesempatan mencoba simpan kembali.' : 'Simulasi yang sedang berjalan tidak disimpan bila Anda keluar.') : null));
     clearInterval(timer);
@@ -81,7 +98,7 @@ const AtlasProcedureRun = (() => {
     }
     if (active.wait) {
       const left = Math.ceil((active.wait.until - now) / 1000);
-      if (left <= 0) { active.wait = null; V.renderInspector(); return; }
+      if (left <= 0) { active.wait = null; V.renderInspector(); maybeAdvanceScene(); return; }
       const c = document.getElementById('runWaitCount'); if (c) c.textContent = `${left} detik`;
     }
     const rem = remainingMs();
@@ -120,6 +137,7 @@ const AtlasProcedureRun = (() => {
         if (current.run.waitUntil > serverNow()) current.wait = { until: current.run.waitUntil, msg: st.waitMessage || '' };
       }
       V.refreshHotspots();
+      if (current.run.stepResults[i].completed && !current.wait) maybeAdvanceScene();
     } finally {
       current.busy = false;
       if (active === current) V.renderInspector();
@@ -182,14 +200,16 @@ const AtlasProcedureRun = (() => {
     }
     const i = active.awaiting, st = i === null ? null : sc.steps[i];
     const rem = remainingMs();
+    const multi = multiScene();
     el.innerHTML = `<section id="runPanel">
       <div class="run-head"><span class="pill">Simulasi</span><span id="runTimer" class="num muted">${rem === null ? 'Tanpa batas waktu' : ''}</span></div>
       <h2 class="sel-title">${escapeHtml(sc.title)}</h2>
-      <p class="small muted">Klik nomor langkah di panorama, lalu pilih tindakan yang benar.</p>
+      <p class="small muted">Klik nomor langkah di panorama, lalu pilih tindakan yang benar.${multi ? ' Skenario ini memakai beberapa scene; klik langkah untuk pindah ke scene-nya.' : ''}</p>
       ${active.checkpointMsg ? `<p class="run-checkpoint" id="runCheckpoint" role="status">${escapeHtml(active.checkpointMsg)}</p>` : ''}
       ${active.wait ? `<div class="run-wait" id="runWait" role="status"><b>Mohon tunggu</b>${active.wait.msg ? `<p>${escapeHtml(active.wait.msg)}</p>` : ''}<span class="num" id="runWaitCount">${Math.max(1, Math.ceil((active.wait.until - serverNow()) / 1000))} detik</span></div>` : ''}
-      <ol class="run-steps">${sc.steps.map((s, k) => `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${res[k].completed ? 'Selesai' : s.required === false ? 'Opsional' : ''}</span></li>`).join('')}</ol>
-      ${st ? `<div class="run-task"><h3 class="section-title">Langkah ${i + 1}: pilih tindakan</h3><div id="runTasks" class="run-tasks">${st.tasks.map((t, j) => `<button type="button" class="btn" data-task="${j}" ${active.busy || active.pendingChoice ? 'disabled' : ''}>${escapeHtml(t.label)}</button>`).join('')}</div></div>` : ''}
+      <ol class="run-steps">${sc.steps.map((s, k) => { const status = res[k].completed ? 'Selesai' : s.required === false ? 'Opsional' : ''; return `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${multi ? `${escapeHtml(sceneLabel(s))}${status ? ' · ' : ''}` : ''}${status}</span></li>`; }).join('')}</ol>
+      ${st && inScene(st) ? `<div class="run-task"><h3 class="section-title">Langkah ${i + 1}: pilih tindakan</h3><div id="runTasks" class="run-tasks">${st.tasks.map((t, j) => `<button type="button" class="btn" data-task="${j}" ${active.busy || active.pendingChoice ? 'disabled' : ''}>${escapeHtml(t.label)}</button>`).join('')}</div></div>`
+        : st ? `<p class="small muted">Buka kembali scene ${escapeHtml(sceneLabel(st))} untuk melanjutkan langkah ${i + 1}.</p>` : ''}
       ${active.feedback ? `<p id="runFeedback" class="${active.feedback.ok ? 'pos' : 'neg'}" role="status">${escapeHtml(active.feedback.text)}</p>` : ''}
       ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
       ${active.pendingChoice ? `<button type="button" class="btn" id="runActionRetry" ${active.busy ? 'disabled' : ''}>${active.busy ? 'Mencatat tindakan...' : 'Coba kirim tindakan lagi'}</button>` : ''}
@@ -197,7 +217,11 @@ const AtlasProcedureRun = (() => {
     </section>`;
     el.querySelector('#runActionRetry')?.addEventListener('click', () => choose(active.pendingChoice.taskIndex));
     el.querySelectorAll('[data-task]').forEach((b) => b.addEventListener('click', () => choose(Number(b.dataset.task))));
-    el.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => { const s = sc.steps[Number(b.dataset.look)]; V.lookAt(Number(s.hotspot.yaw), Number(s.hotspot.pitch)); }));
+    el.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => {
+      const s = sc.steps[Number(b.dataset.look)], yaw = Number(s.hotspot?.yaw || 0), pitch = Number(s.hotspot?.pitch || 0);
+      if (inScene(s)) V.lookAt(yaw, pitch);
+      else V.open(Number(sceneIdOf(s)), { yaw, pitch });
+    }));
     el.querySelector('#runFinish').addEventListener('click', async () => {
       const left = sc.steps.filter((s, k) => s.required !== false && !res[k].completed).length;
       if (left && !(await atlasConfirm({ title: 'Selesaikan sekarang?', message: `${left} langkah wajib belum selesai dan akan mengurangi skor.`, confirmText: 'Selesaikan' }))) return;

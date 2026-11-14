@@ -96,11 +96,14 @@ function atlasBuildReportHtml(data, opts) {
 }
 
 // Badan email: isi dokumen yang sama dengan bingkai pengirim di atas dan catatan lampiran.
-function atlasBuildReportEmail(data, opts, pdfName) {
+function atlasBuildReportEmail(data, opts, pdfName, shareUrl) {
+  const attachNote = pdfName
+    ? `<div style="padding:10px 20px;background:#f6f7f8;font-size:12px;color:#131416">PDF laporan terlampir: ${escapeHtml(pdfName)}${shareUrl ? `<br><a href="${escapeHtml(shareUrl)}" style="color:#0b5cad">Unduh PDF laporan</a> · tautan berlaku 30 hari` : ''}</div>`
+    : '';
   return `<div style="background:#f2f3f4;padding:16px;font-family:'IBM Plex Sans',Arial,sans-serif">
     <div style="max-width:760px;margin:0 auto;background:#fff;border:1px solid #e3e5e7;border-radius:6px;overflow:hidden">
       <div style="padding:12px 20px;border-bottom:1px solid #e3e5e7;font-size:12px;color:#5d5f60">ATLAS 3SIXTY · Laporan</div>
-      ${pdfName ? `<div style="padding:10px 20px;background:#f6f7f8;font-size:12px;color:#131416">PDF laporan terlampir: ${escapeHtml(pdfName)}</div>` : ''}
+      ${attachNote}
       <div style="padding:20px">${atlasBuildReportBody(data, opts)}</div>
     </div></div>`;
 }
@@ -240,20 +243,22 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const write = AtlasShell.canWrite(), admin = AtlasShell.isAdmin();
     if (!data.templates.some((t) => t.id === st.tpl)) { st.tpl = data.templates[0]?.id ?? null; st.title = null; }
     if (st.grp !== '' && !data.groups.some((g) => g.id === st.grp)) { st.grp = data.groups[0]?.id ?? ''; st.to = null; }
-    if (!write && (st.tab === 'kotak')) st.tab = 'susun';
+    if (!admin && st.tab === 'kelola') { st.tab = 'susun'; st.edit = null; }
     const lastMail = data.log.find((l) => l.action === 'email');
     const sub = lastMail
       ? `Laporan terakhir dikirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))} ${admin && lastMail.recipients ? `ke ${esc(lastMail.recipients)}` : `oleh ${esc(lastMail.user)}`}.`
       : 'Belum ada laporan yang dikirim.';
     const tabs = [['susun', 'Susun laporan', null], ['pustaka', 'Pustaka dokumen', data.docs.length], ['riwayat', 'Riwayat', data.log.length]];
+    if (admin) tabs.push(['kelola', 'Kelola', null]);
     sheet.innerHTML = `<div class="view">
       <section class="page-head rp-head"><div class="title-row"><div><h1>Laporan</h1><p class="sub">${sub}</p></div></div></section>
       <div class="tabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" data-rtab="${id}" aria-selected="${st.tab === id}">${l}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
-      <div id="rpBody">${st.tab === 'susun' ? composeHtml(write, admin) : st.tab === 'pustaka' ? docsHtml(write, admin) : logHtml(admin)}</div>
+      <div id="rpBody">${st.tab === 'susun' ? composeHtml(write, admin) : st.tab === 'kelola' ? kelolaHtml() : st.tab === 'pustaka' ? docsHtml(write, admin) : logHtml(admin)}</div>
     </div>`;
     sheet.querySelectorAll('[data-rtab]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.rtab; st.edit = null; AtlasShell.refresh(); }));
-    sheet.querySelectorAll('[data-rtab-go]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.rtabGo; AtlasShell.refresh(); }));
-    if (st.tab === 'susun') wireCompose(sheet, write, admin);
+    sheet.querySelectorAll('[data-rtab-go]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.rtabGo; st.edit = null; AtlasShell.refresh(); }));
+    if (st.tab === 'susun') wireCompose(sheet, write);
+    else if (st.tab === 'kelola') wireEditors(sheet);
     else if (st.tab === 'pustaka') wireDocs(sheet);
     else wireLog(sheet);
   }
@@ -262,25 +267,12 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function composeHtml(write, admin) {
     const tpl = tplOf();
     const snips = tpl ? (tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean) : [];
-    let left;
-    if (st.edit && st.edit.kind === 'tpl') left = tplFormHtml();
-    else if (st.edit && st.edit.kind === 'grp') left = grpFormHtml();
-    else if (st.edit && st.edit.kind === 'snip') left = snipFormHtml();
-    else left = `
-      <h2 class="section-title">Template</h2>
+    const left = `
+      <div class="rp-sec-head"><h2 class="section-title">Template</h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div>
       ${data.templates.length ? `<div class="tpl-list" id="rpTplList">${data.templates.map((t) => `<button type="button" data-tpl="${esc(t.id)}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}<span>${(t.snippetIds || []).length} bagian</span></button>`).join('')}</div>`
-        : `<p class="muted small" id="rpTplList">Belum ada template.</p>`}
-      ${admin ? `<div class="rp-acts">${tpl ? '<button type="button" class="btn sm text" id="rpTplEdit">Ubah template</button><button type="button" class="btn sm text danger" id="rpTplDelete">Hapus</button>' : ''}</div><button type="button" class="btn sm" id="rpTplNew">Template baru</button>` : ''}
-      <h2 class="section-title rp-gap">Bagian di template ini</h2>
-      ${snips.length ? `<ol class="rp-parts">${snips.map((s) => `<li>${esc(s.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[s.widgetType] || s.widgetType)}</span></li>`).join('')}</ol>` : '<p class="muted small">Belum ada bagian.</p>'}
-      ${admin ? `<h2 class="section-title rp-gap">Bagian laporan</h2>
-        <ul class="rp-groups" id="rpSnipList">${data.snippets.map((sn) => `<li><span>${esc(sn.title)}</span><span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)} · dipakai ${data.templates.filter((t) => (t.snippetIds || []).includes(sn.id)).length} template</span>
-          <span class="rp-acts"><button type="button" class="btn sm text" data-snip-edit="${esc(sn.id)}">Ubah</button><button type="button" class="btn sm text danger" data-snip-del="${esc(sn.id)}">Hapus</button></span></li>`).join('')}</ul>
-        <button type="button" class="btn sm" id="rpSnipNew">Bagian baru</button>` : ''}
-      ${admin ? `<h2 class="section-title rp-gap">Grup cakupan</h2>
-        <ul class="rp-groups" id="rpGrpList">${data.groups.map((g) => `<li><span>${esc(g.name)}</span><span class="small muted">${sceneCount(g)} · ${(g.emails || []).length} penerima</span>
-          <span class="rp-acts"><button type="button" class="btn sm text" data-grp-edit="${esc(g.id)}">Ubah</button><button type="button" class="btn sm text danger" data-grp-del="${esc(g.id)}">Hapus</button></span></li>`).join('')}</ul>
-        <button type="button" class="btn sm" id="rpGrpNew">Grup baru</button>` : ''}`;
+        : `<p class="muted small">Belum ada template.</p>`}
+      ${tpl ? `<h2 class="section-title rp-gap">Isi template</h2>
+        ${snips.length ? `<ol class="rp-parts">${snips.map((s) => `<li>${esc(s.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[s.widgetType] || s.widgetType)}</span></li>`).join('')}</ol>` : '<p class="muted small">Template ini belum punya bagian.</p>'}` : ''}`;
     const grpOptions = data.groups.length
       ? data.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === st.grp ? 'selected' : ''}>${esc(g.name)} (${sceneCount(g)})</option>`).join('')
       : '<option value="">Semua scene</option>';
@@ -290,7 +282,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       <div class="rp-side">
         <h2 class="section-title">Kirim dan simpan</h2>
         <div class="field"><label for="rpTitle">Judul dokumen</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
-        <div class="field"><label for="rpGroup">Cakupan scene</label><select class="input" id="rpGroup">${grpOptions}</select></div>
+        <div class="field"><div class="rp-sec-head"><label for="rpGroup">Grup cakupan</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
         ${write ? `<div class="field"><label for="rpTo">Penerima</label><textarea class="input" id="rpTo" rows="3">${esc(toNow())}</textarea><span class="hint">Pisahkan alamat dengan koma.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
           <label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Lampirkan PDF</b><p class="small">PDF laporan ikut terlampir dan tersimpan di Pustaka dokumen.</p></span></label>
           <button type="button" class="btn primary block" id="rpSend" ${tpl ? '' : 'disabled'}>Kirim email</button>` : ''}
@@ -357,7 +349,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     return bad.length ? 'Alamat tidak valid: ' + bad.join(', ') : '';
   }
 
-  function wireCompose(sheet, write, admin) {
+  function wireCompose(sheet, write) {
     showPreview();
     sheet.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => { st.tpl = b.dataset.tpl; st.title = null; AtlasShell.refresh(); }));
     sheet.querySelector('#rpTitle').addEventListener('input', (e) => { st.title = e.target.value; clearTimeout(previewTimer); previewTimer = setTimeout(showPreview, 300); });
@@ -378,7 +370,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       if (msg) { toErr.textContent = msg; toErr.hidden = false; toEl.focus(); return; }
       toErr.hidden = true;
       const o = opts(), reportData = data;
-      let attachment = null, pdfName = '';
+      let attachment = null, pdfName = '', shareUrl = '';
       try {
         if (st.attach) {
           setBusy(sheet, 'Membuat PDF...');
@@ -388,9 +380,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
           if (up.status !== 'success') { atlasToast.respond(up); return; }
           attachment = { name: up.data.name, folder: up.data.folder, display_name: up.data.display_name };
           pdfName = up.data.display_name;
+          shareUrl = up.data.download_url || '';
         }
         setBusy(sheet, 'Mengirim email...');
-        const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName), attachment });
+        const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl), attachment });
         if (atlasToast.respond(r) && sheet.isConnected) AtlasShell.refresh();
       } catch (e) {
         console.error(e); atlasToast.error('PDF gagal dibuat. Coba lagi.');
@@ -431,8 +424,69 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         await logAction('print', '');
       } finally { setBusy(sheet, ''); }
     });
+  }
 
-    if (admin) wireEditors(sheet);
+  // ---------- Kelola pustaka laporan (admin) ----------
+  function rowHtml(title, meta, editAttr, delAttr, id) {
+    return `<li><span class="rp-row-main"><span>${title}</span><span class="small muted">${meta}</span></span>
+      <span class="rp-acts"><button type="button" class="btn sm text" ${editAttr}="${esc(id)}">Ubah</button><button type="button" class="btn sm text danger" ${delAttr}="${esc(id)}">Hapus</button></span></li>`;
+  }
+
+  function searchHtml(id, label, placeholder) {
+    return `<div class="filter">${atlasIcon('cari')}<label class="sr" for="${id}">${label}</label><input id="${id}" placeholder="${placeholder}" autocomplete="off"></div>`;
+  }
+
+  function tplListHtml() {
+    return `${data.templates.length
+      ? `${searchHtml('rpTplQ', 'Cari template laporan', 'Cari template')}
+        <ul class="rp-rows rp-scroll" id="rpTplRows">${data.templates.map((t) => rowHtml(esc(t.name), `${(t.snippetIds || []).length} bagian`, 'data-tpl-edit', 'data-tpl-del', t.id)).join('')}</ul>
+        <p class="muted small" id="rpTplNores" hidden>Tidak ada template yang cocok.</p>`
+      : '<p class="muted small">Belum ada template.</p>'}
+      <button type="button" class="btn sm" id="rpTplNew">Template baru</button>`;
+  }
+
+  function snipListHtml() {
+    return `${data.snippets.length
+      ? `${searchHtml('rpSnipQ', 'Cari bagian laporan', 'Cari bagian')}
+        <ul class="rp-rows rp-scroll" id="rpSnipRows">${data.snippets.map((sn) => rowHtml(esc(sn.title), `${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)} · dipakai ${data.templates.filter((t) => (t.snippetIds || []).includes(sn.id)).length} template`, 'data-snip-edit', 'data-snip-del', sn.id)).join('')}</ul>
+        <p class="muted small" id="rpSnipNores" hidden>Tidak ada bagian yang cocok.</p>`
+      : '<p class="muted small">Belum ada bagian laporan.</p>'}
+      <button type="button" class="btn sm" id="rpSnipNew">Bagian baru</button>`;
+  }
+
+  function grpListHtml() {
+    return `${data.groups.length
+      ? `${searchHtml('rpGrpQ', 'Cari grup cakupan', 'Cari grup')}
+        <ul class="rp-rows rp-scroll" id="rpGrpRows">${data.groups.map((g) => rowHtml(esc(g.name), `${sceneCount(g)} · ${(g.emails || []).length} penerima`, 'data-grp-edit', 'data-grp-del', g.id)).join('')}</ul>
+        <p class="muted small" id="rpGrpNores" hidden>Tidak ada grup yang cocok.</p>`
+      : '<p class="muted small">Belum ada grup cakupan.</p>'}
+      <button type="button" class="btn sm" id="rpGrpNew">Grup baru</button>`;
+  }
+
+  function wireSearch(sheet, qSel, rowsSel, noresSel) {
+    const q = sheet.querySelector(qSel), nores = sheet.querySelector(noresSel);
+    if (!q || !nores) return;
+    const rows = [...sheet.querySelectorAll(`${rowsSel} > li`)];
+    q.addEventListener('input', () => {
+      const needle = q.value.trim().toLowerCase();
+      let shown = 0;
+      rows.forEach((li) => {
+        const ok = !needle || (li.querySelector('.rp-row-main')?.textContent || '').toLowerCase().includes(needle);
+        li.hidden = !ok;
+        if (ok) shown++;
+      });
+      nores.hidden = shown > 0 || !needle;
+    });
+  }
+
+  function kelolaHtml() {
+    const editing = (kind) => st.edit?.kind === kind;
+    const card = (title, body) => `<section class="rp-card"><h2 class="section-title">${title}</h2>${body}</section>`;
+    return `<div class="rp-kelola">
+      ${card(editing('tpl') ? (st.edit.item ? 'Ubah template' : 'Template baru') : 'Template laporan', editing('tpl') ? tplFormHtml() : tplListHtml())}
+      ${card(editing('snip') ? (st.edit.item ? 'Ubah bagian' : 'Bagian baru') : 'Bagian laporan', editing('snip') ? snipFormHtml() : snipListHtml())}
+      ${card(editing('grp') ? (st.edit.item ? 'Ubah grup' : 'Grup baru') : 'Grup cakupan', editing('grp') ? grpFormHtml() : grpListHtml())}
+    </div>`;
   }
 
   // ---------- Template dan grup (admin) ----------
@@ -441,7 +495,6 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const ordered = [...(t?.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean),
       ...data.snippets.filter((s) => !(t?.snippetIds || []).includes(s.id))];
     return `<form id="tplForm" class="rp-form" novalidate>
-      <h2 class="section-title">${t ? 'Ubah template' : 'Template baru'}</h2>
       <div class="field"><label for="tf-name">Nama template</label><input class="input" id="tf-name" value="${esc(t?.name || '')}"><span class="err" id="tfErr" role="alert" hidden></span></div>
       <div class="field"><label for="tf-desc">Keterangan</label><input class="input" id="tf-desc" value="${esc(t?.description || '')}"><span class="hint">Tampil di bawah judul laporan.</span></div>
       <fieldset class="rp-checks"><legend class="label">Bagian laporan</legend>
@@ -455,7 +508,6 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const g = st.edit.item;
     const missing = (g?.sceneIds || []).filter((id) => !data.scenes.some((s) => String(s.id) === String(id)));
     return `<form id="grpForm" class="rp-form" novalidate>
-      <h2 class="section-title">${g ? 'Ubah grup' : 'Grup baru'}</h2>
       <div class="field"><label for="gf-name">Nama grup</label><input class="input" id="gf-name" value="${esc(g?.name || '')}"></div>
       <label class="check"><input type="checkbox" id="gf-all" ${g && atlasReportAllScenes(g) ? 'checked' : ''}><span>Semua scene, termasuk scene yang ditambahkan nanti</span></label>
       <fieldset class="rp-checks" id="gf-scenes" aria-describedby="gf-scene-h"><legend class="label">Scene dalam grup</legend><span class="hint" id="gf-scene-h">Pilih minimal satu scene untuk membatasi cakupan.</span>
@@ -472,7 +524,6 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const sn = st.edit.item, type = sn?.widgetType || 'obs_stats';
     const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(label)}</option>`;
     return `<form id="snipForm" class="rp-form" novalidate>
-      <h2 class="section-title">${sn ? 'Ubah bagian' : 'Bagian baru'}</h2>
       <div class="field"><label for="sn-title">Judul bagian</label><input class="input" id="sn-title" value="${esc(sn?.title || '')}" autocomplete="off"><span class="err" id="snErr" role="alert" hidden></span></div>
       <div class="field"><label for="sn-type">Jenis</label><select class="input" id="sn-type">${Object.entries(ATLAS_RP_WIDGET_LABEL).map(([v, l]) => opt(v, type, l)).join('')}</select></div>
       <div class="field" data-for="obs_stats obs_list tag_summary"><label for="sn-scene">Scene</label><select class="input" id="sn-scene">${opt('', sn?.filterScene, 'Semua scene')}${data.scenes.map((x) => opt(x.id, sn?.filterScene, `${x.scene_id} ${x.title || ''}`)).join('')}</select></div>
@@ -509,9 +560,12 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       AtlasShell.refresh();
     };
     sheet.querySelector('#rpTplNew')?.addEventListener('click', () => open('tpl'));
-    sheet.querySelector('#rpTplEdit')?.addEventListener('click', () => open('tpl', tplOf()));
     sheet.querySelector('#rpGrpNew')?.addEventListener('click', () => open('grp'));
     sheet.querySelector('#rpSnipNew')?.addEventListener('click', () => open('snip'));
+    wireSearch(sheet, '#rpTplQ', '#rpTplRows', '#rpTplNores');
+    wireSearch(sheet, '#rpSnipQ', '#rpSnipRows', '#rpSnipNores');
+    wireSearch(sheet, '#rpGrpQ', '#rpGrpRows', '#rpGrpNores');
+    sheet.querySelectorAll('[data-tpl-edit]').forEach((b) => b.addEventListener('click', () => open('tpl', data.templates.find((x) => x.id === b.dataset.tplEdit))));
     sheet.querySelectorAll('[data-snip-edit]').forEach((b) => b.addEventListener('click', () => open('snip', data.snippets.find((x) => x.id === b.dataset.snipEdit))));
     sheet.querySelectorAll('[data-snip-del]').forEach((b) => b.addEventListener('click', async () => {
       const sn = data.snippets.find((x) => x.id === b.dataset.snipDel);
@@ -522,11 +576,11 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     }));
     sheet.querySelectorAll('[data-grp-edit]').forEach((b) => b.addEventListener('click', () => open('grp', data.groups.find((g) => g.id === b.dataset.grpEdit))));
 
-    sheet.querySelector('#rpTplDelete')?.addEventListener('click', async () => {
-      const t = tplOf();
+    sheet.querySelectorAll('[data-tpl-del]').forEach((b) => b.addEventListener('click', async () => {
+      const t = data.templates.find((x) => x.id === b.dataset.tplDel);
       if (!(await atlasConfirm({ title: 'Hapus template?', message: `Template "${t.name}" dihapus. Dokumen yang sudah tersimpan di pustaka tidak ikut terhapus.`, confirmText: 'Hapus template', danger: true }))) return;
-      if (atlasToast.respond(await post({ action: 'delete_template', payload: { id: t.id } }))) { st.tpl = null; AtlasShell.refresh(); }
-    });
+      if (atlasToast.respond(await post({ action: 'delete_template', payload: { id: t.id } }))) { if (st.tpl === t.id) { st.tpl = null; st.title = null; } AtlasShell.refresh(); }
+    }));
     sheet.querySelectorAll('[data-grp-del]').forEach((b) => b.addEventListener('click', async () => {
       const g = data.groups.find((x) => x.id === b.dataset.grpDel);
       if (!(await atlasConfirm({ title: 'Hapus grup?', message: `Grup "${g.name}" dihapus. Scene di dalamnya tidak ikut terhapus.`, confirmText: 'Hapus grup', danger: true }))) return;

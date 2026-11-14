@@ -20,7 +20,10 @@ test('BUG-30: mengubah nama template tidak mengurutkan ulang bagian', async () =
     atlasRequire(await atlasApi('reportController.php', { method: 'POST', json: { action: 'upsert_template', payload: { ...tpl, snippetIds: ids } } }));
     return ids;
   });
-  await refresh(); await page.click('#rpTplEdit');
+  await refresh();
+  await page.click('[data-rtab="kelola"]');
+  await page.waitFor(() => !!document.querySelector('[data-tpl-edit]'));
+  await page.click('[data-tpl-edit]');
   await page.waitFor(() => !!document.querySelector('#tplForm'));
   assert.deepEqual(await page.eval(() => [...document.querySelectorAll('#tplForm [name=snip]:checked')].map((i) => i.value)), ids);
   await page.type('#tf-desc', 'Keterangan diperbarui');
@@ -31,6 +34,8 @@ test('BUG-30: mengubah nama template tidak mengurutkan ulang bagian', async () =
 });
 
 test('BUG-32: submit ganda dan retry respons hilang memakai satu ID untuk setiap jenis entitas', async () => {
+  await page.click('[data-rtab="kelola"]');
+  await page.waitFor(() => !!document.querySelector('#rpTplNew'));
   for (const [kind, button, form, name, what] of [
     ['template', '#rpTplNew', '#tplForm', '#tf-name', 'templates'],
     ['snippet', '#rpSnipNew', '#snipForm', '#sn-title', 'snippets'],
@@ -75,7 +80,10 @@ test('BUG-32: submit ganda dan retry respons hilang memakai satu ID untuk setiap
 
 test('BUG-31: scene yang sudah dihapus tetap membatasi grup; perlu konfirmasi untuk semua scene', async () => {
   await page.eval(async () => atlasApi('reportController.php', { method: 'POST', json: { action: 'upsert_group', payload: { id: 'scope-deleted', name: 'Scene dihapus', sceneIds: ['999999'], scope: 'selected', emails: [] } } }));
-  await refresh(); await page.click('[data-grp-edit="scope-deleted"]');
+  await refresh();
+  await page.click('[data-rtab="kelola"]');
+  await page.waitFor(() => !!document.querySelector('[data-grp-edit="scope-deleted"]'));
+  await page.click('[data-grp-edit="scope-deleted"]');
   await page.waitFor(() => !!document.querySelector('#grpForm'));
   assert.equal(await page.eval(() => document.querySelector('[name=scene][value="999999"]').checked), true);
   await page.type('#gf-emails', 'reader@example.test');
@@ -83,8 +91,11 @@ test('BUG-31: scene yang sudah dihapus tetap membatasi grup; perlu konfirmasi un
   await page.waitFor(() => !document.querySelector('#grpForm'));
   const group = await page.eval(() => atlasApi('reportController.php?what=groups').then((r) => r.data.find((g) => g.id === 'scope-deleted')));
   assert.equal(group.scope, 'selected'); assert.deepEqual(group.sceneIds, ['999999']);
+  await page.click('[data-rtab="susun"]');
   await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1');
   assert.match(await page.eval(() => document.querySelector('#rpPreview').contentDocument.body.textContent), /\(0 scene\)/);
+  await page.click('[data-rtab="kelola"]');
+  await page.waitFor(() => !!document.querySelector('[data-grp-edit="scope-deleted"]'));
   await page.click('[data-grp-edit="scope-deleted"]');
   await page.waitFor(() => !!document.querySelector('#grpForm'));
   await page.click('#gf-all');
