@@ -3,7 +3,7 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 15.3.0 |
+| Versi aplikasi | 15.4.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi langkah demi langkah |
@@ -931,11 +931,23 @@ memilih dengan potongan 5, nilainya menjadi 95. Dengan nilai lulus 80, peserta t
 **Yang tampil:**
 
 - Ringkasan jumlah permintaan yang menunggu dan jumlah akun aktif.
+- Kotak **Cari nama akun** dan daftar pilihan **status akun** untuk menyaring tampilan:
+  **Semua status**, **Menunggu persetujuan**, **Akun aktif**, atau **Akun ditolak**.
 - **Menunggu persetujuan**: daftar akun yang belum disetujui.
 - **Akun aktif**: daftar akun yang sudah bisa masuk, dengan pencarian dan halaman. Setiap baris
   menampilkan akun, peran, waktu terakhir aktif, dan tanggal akun dibuat.
-- **Permintaan ditolak**: daftar akun yang ditolak, dengan tombol **Pulihkan**.
+- **Akun ditolak**: daftar akun yang ditolak, dengan tombol **Pulihkan**.
 - Panel **Tambah akun** dan tabel penjelasan hak setiap peran.
+
+**Menyaring daftar akun:**
+
+1. Pilih salah satu status pada daftar pilihan di samping kotak pencarian.
+2. Hanya kelompok akun yang dipilih yang tampil; pilihan **Semua status** menampilkan semuanya
+   kembali.
+3. Bila kelompok yang dipilih kosong, halaman menampilkan keterangan bahwa tidak ada akun pada
+   kelompok tersebut.
+4. Pencarian nama tetap berlaku di dalam kelompok yang dipilih. Mengganti status mengembalikan
+   daftar akun aktif ke halaman pertama.
 
 **Menyetujui permintaan:**
 
@@ -963,7 +975,7 @@ memilih dengan potongan 5, nilainya menjadi 95. Dengan nilai lulus 80, peserta t
 
 **Mereset kata sandi:**
 
-1. Pilih **Reset** pada baris akun.
+1. Pilih **Reset kata sandi** pada baris akun.
 2. Kata sandi sementara akan diusulkan. Anda dapat menggantinya.
 3. Konfirmasi.
 4. Kata sandi baru hanya ditampilkan sekali. Gunakan tombol **Salin** dan sampaikan kepada
@@ -979,7 +991,7 @@ memilih dengan potongan 5, nilainya menjadi 95. Dengan nilai lulus 80, peserta t
 
 - Admin terakhir yang masih aktif tidak dapat dihapus atau diturunkan perannya. Tambahkan admin
   lain terlebih dahulu bila ingin mengganti admin utama.
-- Baris akun Anda ditandai **Akun Anda**. Pilihan peran, **Reset**, dan **Hapus** tidak
+- Baris akun Anda ditandai **Akun Anda**. Pilihan peran, **Reset kata sandi**, dan **Hapus** tidak
   ditampilkan untuk akun sendiri. Bila perlu mengubahnya, masuk sebagai admin lain.
 - Nama pengguna paling banyak 50 karakter dan tidak boleh memakai tanda `<`, `>`, `"`, `'`, atau `&`.
 - Reset kata sandi membuat pengguna tersebut harus masuk kembali.
@@ -1479,7 +1491,7 @@ Lampiran  : [tangkapan layar]
 
 | Informasi | Keterangan |
 | --- | --- |
-| Versi aplikasi | 15.3.0 |
+| Versi aplikasi | 15.4.0 |
 | Tanggal dokumen | 14 November 2026 |
 | Versi manual | 1.0 |
 | Pengguna sasaran | Admin, Kontributor, dan Pengunjung |
