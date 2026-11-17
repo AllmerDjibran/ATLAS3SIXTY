@@ -25,7 +25,7 @@ if ($isLoggedIn && $userStatus !== 'approved'):
                     : 'Admin akan menyetujui atau menolak permintaan ini. Halaman ini bisa Anda muat ulang setelah ada keputusan.' ?></p>
                 <dl class="kv well" style="margin-top:24px;padding:16px">
                     <dt>Akun</dt><dd><?= htmlspecialchars($pvPendingName, ENT_QUOTES) ?></dd>
-                    <dt>Status</dt><dd><span class="status <?= $pvRejected ? '' : 's-terbuka' ?>"><?= $pvRejected ? 'Ditolak' : 'Menunggu persetujuan' ?></span></dd>
+                    <dt>Status</dt><dd><span class="status <?= $pvRejected ? '' : 's-menunggu' ?>"><?= $pvRejected ? 'Ditolak' : 'Menunggu persetujuan' ?></span></dd>
                 </dl>
                 <div style="display:flex;gap:8px;margin-top:24px">
                     <a class="btn" href="auth.php?logout=true&amp;csrf=<?= urlencode(pv_csrfToken()) ?>">Keluar</a>

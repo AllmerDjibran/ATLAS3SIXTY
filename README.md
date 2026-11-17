@@ -177,8 +177,7 @@ Ringkasan temuan dan status perbaikannya ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md).
 Buku panduan ditulis tanpa istilah teknis dan dipisah
 per peran: [`docs/MANUAL_ADMIN.md`](docs/MANUAL_ADMIN.md) dengan
-[`docs/Buku_Panduan_Admin_ATLAS_3SIXTY_baru.docx`](docs/Buku_Panduan_Admin_ATLAS_3SIXTY_baru.docx)
-(salinan terbaru karena berkas Admin sebelumnya sedang terbuka di Word),
+[`docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx),
 [`docs/MANUAL_KONTRIBUTOR.md`](docs/MANUAL_KONTRIBUTOR.md) dengan
 [`docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx),
 serta [`docs/MANUAL_PENGGUNJUNG.md`](docs/MANUAL_PENGGUNJUNG.md) dengan
@@ -186,11 +185,8 @@ serta [`docs/MANUAL_PENGGUNJUNG.md`](docs/MANUAL_PENGGUNJUNG.md) dengan
 Setiap buku diawali **Daftar Isi** bertaut dan hanya berisi empat bagian — **Pengantar**,
 **Penjelasan**, **Tutorial** langkah demi langkah, dan **Bantuan dan Penanganan Masalah**.
 Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus diselesaikan lebih
-dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Empat buku
-dihasilkan: **Admin**, **Kontributor**, **Pengunjung**, dan **Universal**. Buku universal
-untuk semua peran ada di
-[`docs/MANUAL_UNIVERSAL.md`](docs/MANUAL_UNIVERSAL.md) dan
-[`docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx).
+dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Tiga buku
+dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**.
 Buku disusun dari master [`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md) dengan
 `python docs/tools/build_manual_books.py` (butuh `python-docx`); penanda `<!-- role:... -->`,
 `<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
@@ -1119,3 +1115,13 @@ version 16.1.7
 - **halaman tidak lagi macet saat digulir di atas daftar Pustaka dokumen**: `css/atlas-shell.css` mengganti `overscroll-behavior-x: contain` pada panel daftar (`.page-table`, `.tabs`, `.viewer-edit`, `.rp-scroll`) menjadi `auto` pada kedua sumbu. `contain` membuat Chromium mengunci gestur roda yang membawa delta mendatar sekecil apa pun — touchpad hampir selalu mengirim delta seperti itu — ke panel yang menahan sumbu mendatar, sehingga delta tegak ikut dibuang dan halaman tidak bergerak selama penunjuk berada di atas daftar. Penahanan navigasi geser mendatar (kembali ke halaman sebelumnya) dipindahkan ke `html { overscroll-behavior-x: none; }`, dan aturan tinggi panel pada layar ≤1099 px tidak berubah
 - **panduan**: versi aplikasi **16.1.7**, versi manual **4.12**, tanggal **17 November 2026**; bagian **2.4** menjelaskan roda mouse atau touchpad menggulir halaman termasuk saat penunjuk berada di atas daftar atau tabel, sedangkan tabel lebar tetap dapat digeser mendatar. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan)
 - **verifikasi**: instance uji terisolasi dengan 40 dokumen Pustaka diukur lewat CDP. Pada 1600×900, roda berdelta `dx=2, dy=100` di atas `.rp-docs` menggulir halaman **0 → 400 px** (sebelum perbaikan tetap 0 px), dan roda tegak murni juga **0 → 400 px**; pada 500×900 gulir tegak tetap **0 → 400 px**. Saat tabel benar-benar melebar di 500 px, geseran miring menggerakkan tabel ke ujung mendatarnya (8 px) dan halaman tidak bergulir, sesuai perilaku standar tabel yang memang dapat digeser. Tampilan, alur, dan gulir mendatar tabel tidak berubah. Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.9
+- **penanda temuan di Viewer 360 mengikuti jenis dan warna status**: hotspot temuan pada panorama kini memakai ikon jenis temuan di dalam lambang putih, dengan titik status biru untuk **Terbuka**, cincin kuning untuk **Dikerjakan**, dan hijau untuk **Selesai**; daftar **Temuan di scene ini** juga menampilkan ikon jenis di depan judul. Warna status dipusatkan pada token `--status-open` (**#2563eb** pada tema terang, **#60a5fa** pada tema gelap) sehingga chip status di Ringkasan, Temuan, Scene, riwayat status, dan Viewer seragam; cincin **Dikerjakan** tetap `--chart-1` dan **Selesai** tetap `--positive`. Donut **Temuan per status** di Ringkasan memakai biru yang sama, sedangkan lencana akun **Menunggu persetujuan** memakai kelas `s-menunggu` agar tetap kuning. Legenda pita panorama menampilkan bentuk lambang baru; tanda temuan pada **pita horizon** Viewer, Scene, dan Tautan kini berbentuk belah ketupat berwarna status (**Terbuka** biru, **Dikerjakan** kuning)
+- **panduan**: versi aplikasi **16.1.9**, versi manual **4.14**, tanggal **18 November 2026**; bagian **3.2** dan **3.4** menjelaskan ikon jenis pada penanda/daftar temuan, warna status biru/kuning/hijau, serta warna tanda temuan pada pita horizon. Tiga DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31 tautan)
+- **verifikasi**: instance uji terisolasi pada 1440×900 memastikan hotspot scene CDU-01 (Terbuka) bertitik `rgb(37, 99, 235)` dan scene T-22 (Dikerjakan) bercincin `rgb(176, 120, 0)` dengan ikon jenis terpasang; chip daftar **Terbuka** biru, **Dikerjakan** kuning berongga, dan **Selesai** hijau pada tema terang maupun gelap; halaman akun menunggu tetap bertitik kuning. Pita horizon Viewer menampilkan belah ketupat `rgb(96, 165, 250)` untuk scene CDU-01 (**Terbuka**) dan `rgb(224, 169, 47)` untuk scene TK-02 (**Dikerjakan**) pada latar gelap, sedangkan pita halaman Scene memakai `rgb(37, 99, 235)` dan `rgb(176, 120, 0)`. Tidak ada error konsol. Suite **23/23 unit JS**, **412/412 API**, dan **80/80 e2e** lulus pada pemeriksaan penanda/daftar temuan; setelah penyesuaian pita horizon, **27/27 e2e** (smoke 2, scene-layout 10, ui-audit 15) dan **22/22 e2e** (procedures-audit 7, ui-audit 15) diuji ulang dan lulus. Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.8
+- **migrasi skema terakhir diterapkan ke database aktif**: `database/migrate_scene_id_unique.sql` menambahkan `ux_scenes_scene_id` setelah pemeriksaan ulang menunjukkan **0 scene_id duplikat** dari 929 scene, dan `database/migrate_proc_runs_index.sql` menambahkan `idx_proc_runs_created` serta `idx_proc_runs_user_created` pada `procedure_runs` (4 baris). Keduanya diverifikasi lewat `information_schema.STATISTICS`; database sudah dicadangkan lebih dulu oleh pengguna dan aplikasi live tetap merespons **200**
+- **buku panduan kini tiga peran**: `docs/tools/build_manual_books.py` tidak lagi menghasilkan edisi Universal; `docs/MANUAL_UNIVERSAL.md` dan `docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx` dihapus, dan README tidak lagi menautkan berkas Universal maupun `..._baru.docx` yang sudah tidak ada. Tiga buku (Admin, Kontributor, Pengunjung) dibangun ulang dengan versi aplikasi **16.1.8**, versi manual **4.13**, tanggal **18 November 2026**, dan tautan internal **39/34/31** tanpa tujuan hilang
+- **verifikasi**: suite terisolasi pada 18 November 2026 lulus **23/23 unit JS**, **412/412 API**, dan **80/80 e2e** (auth 8, smoke 2, scene-layout 10, ui-audit 15, backend-audit 22, reports-audit 14, procedures-audit 7, activity-log 2); ketiga DOCX diperiksa A4 (`11906×16838`) dan memuat versi 16.1.8/4.13. Database live hanya diubah oleh dua migrasi yang diminta; unggahan asli tidak disentuh; tanpa commit/push

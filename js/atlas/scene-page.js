@@ -83,7 +83,7 @@ async function atlasPreparePanorama(file) {
   }
   const marksFor = (s) => (s ? [
     ...data.tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
-    ...data.obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title })),
+    ...data.obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title, status: ATLAS_STATUS_KEY[o.status] || 'open' })),
     ...data.links.filter((l) => l.scene_id === s.id).map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
   ] : []);
 

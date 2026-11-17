@@ -87,7 +87,7 @@
     }
     if (s) atlasHorizon(sheet.querySelector('#tlHorizon'), { marks: [
       ...tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
-      ...obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title })),
+      ...obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title, status: ATLAS_STATUS_KEY[o.status] || 'open' })),
       ...out(s.id).map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
     ], fov: { yaw: Number(s.default_yaw || 0), width: 90 }, northOffset: s.north_offset, big: true, label: `Posisi tag, temuan, dan panah tautan di ${s.scene_id}` });
     sheet.querySelectorAll('tr[data-sel]').forEach((tr) => {

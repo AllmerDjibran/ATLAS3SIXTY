@@ -302,6 +302,8 @@ const ATLAS_OBS_TYPE_ICON = {
   Environmental: 'leaf', Corrosion: 'flask', 'Leak / Spill': 'droplet', 'Equipment Damage': 'wrench',
   Housekeeping: 'sparkle', 'Work Permit': 'permit', Other: 'clipboard',
 };
+// Kunci pendek status temuan untuk atribut data-status (warna biru/kuning/hijau).
+const ATLAS_STATUS_KEY = { Open: 'open', 'In Progress': 'progress', Closed: 'closed' };
 function atlasObsTypeHtml(type, size = 13) {
   const icon = ATLAS_OBS_TYPE_ICON[type] || 'clipboard';
   return `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, size)}${escapeHtml(ATLAS_OBS_TYPE_LABEL[type] || type || '—')}</span>`;
@@ -506,4 +508,4 @@ const atlasLightbox = (() => {
     close,
   };
 })();
-Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, atlasObsTypeHtml, atlasIconSelectHtml, atlasWireIconSelects, atlasSyncIconSelect, atlasSyncIconSelects, ATLAS_IS_VIDEO, atlasLightbox });
+Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, ATLAS_STATUS_KEY, atlasObsTypeHtml, atlasIconSelectHtml, atlasWireIconSelects, atlasSyncIconSelect, atlasSyncIconSelects, ATLAS_IS_VIDEO, atlasLightbox });

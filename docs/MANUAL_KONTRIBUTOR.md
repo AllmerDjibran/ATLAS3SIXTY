@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.1.7 |
-| Tanggal dokumen | 17 November 2026 |
+| Versi aplikasi | 16.1.9 |
+| Tanggal dokumen | 18 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.12 |
+| Versi manual | 4.14 |
 
 ---
 
@@ -334,7 +334,11 @@ memakai aplikasi selama permintaan masih menunggu.
 5. Klik **pita horizon** untuk memutar pandangan ke arah mata angin tertentu.
 6. Klik hotspot untuk membuka panel di kanan:
    - **Tag** menampilkan nomor tag, keterangan alat, datasheet, dan nilai proses.
-   - **Temuan** menampilkan status, PIC, tenggat, deskripsi, serta foto dan video.
+   - **Temuan** menampilkan status, PIC, tenggat, deskripsi, serta foto dan video. Penanda temuan
+     di panorama memakai ikon sesuai jenisnya. Warna titik status di daftar **Temuan di scene ini**:
+     biru untuk **Terbuka**, kuning untuk **Dikerjakan**, dan hijau untuk **Selesai**. Tanda
+     berbentuk belah ketupat pada **pita horizon** juga mengikuti warna status itu, sehingga arah
+     temuan **Terbuka** tampak biru dan **Dikerjakan** kuning.
    - **Tautan** langsung membawa Anda ke scene tujuan; panel tidak terbuka.
 7. Bila scene memiliki koordinat, klik scene lain pada peta **Posisi di area** untuk berpindah.
 
@@ -367,7 +371,9 @@ lengkap.
 7. Pilih **Hapus filter** untuk kembali ke daftar lengkap.
 
 Temuan lewat tenggat ditandai merah dan muncul di **Perlu ditindak** pada Ringkasan. Temuan
-**Selesai** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer.
+**Selesai** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
+yang sama di seluruh aplikasi: **Terbuka** biru, **Dikerjakan** kuning, dan **Selesai** hijau.
+Ikon di depan judul menunjukkan jenis temuan.
 
 ### 3.5 Mencatat dan memperbarui temuan
 

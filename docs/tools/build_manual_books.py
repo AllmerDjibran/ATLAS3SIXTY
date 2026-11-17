@@ -75,18 +75,6 @@ BOOKS = [
         "isi": "Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi",
         "sasaran": "Pengunjung",
     },
-    {
-        "key": "universal",
-        "role": "lengkap",
-        "md": "docs/MANUAL_UNIVERSAL.md",
-        "docx": "docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx",
-        "title": "Buku Panduan Universal ATLAS 3SIXTY",
-        "subtitle": "Panduan lengkap untuk Admin, Kontributor, dan Pengunjung",
-        "header": "ATLAS 3SIXTY · Buku Panduan Universal",
-        "untuk": "Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY",
-        "isi": "Panduan lengkap seluruh fitur: panorama, temuan, tag, scene, laporan, prosedur, akun, dan pengaturan",
-        "sasaran": "Admin, Kontributor, dan Pengunjung",
-    },
 ]
 
 REF_ALIASES = {

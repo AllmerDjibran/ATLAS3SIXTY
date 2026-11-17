@@ -37,7 +37,7 @@ function atlasHorizon(el, opts) {
       }
       return `<span class="hz-tag" style="left:${m.x}%" title="${escapeHtml(m.label || '')}">${lab}</span>`;
     }).join('');
-    const obs = o.marks.filter((m) => m.kind === 'obs').map((m) => `<span class="hz-obs" style="left:${pct(m.yaw)}%" title="${escapeHtml(m.label || '')}"></span>`).join('');
+    const obs = o.marks.filter((m) => m.kind === 'obs').map((m) => `<span class="hz-obs" data-status="${escapeHtml(m.status || '')}" style="left:${pct(m.yaw)}%" title="${escapeHtml(m.label || '')}"></span>`).join('');
     const links = o.marks.filter((m) => m.kind === 'link').map((m) => `<span class="hz-link" style="left:${pct(m.yaw)}%" title="${escapeHtml(m.label || '')}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 7 5 3l3.5 4"/></svg></span>`).join('');
     // Nomor langkah yang berdekatan naik ke baris berikutnya supaya tidak bertumpuk.
     const rowEnd = [];

@@ -80,7 +80,15 @@ const AtlasViewer = (() => {
       createTooltipFunc: (div) => {
         div.dataset.id = String(item.id); div.dataset.kind = kind;
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'hot' + (cls ? ' ' + cls : ''); b.textContent = label;
+        b.type = 'button'; b.className = 'hot' + (cls ? ' ' + cls : '');
+        if (kind === 'obs') {
+          // Ikon mengikuti jenis temuan, warna titik mengikuti status (biru/kuning/hijau).
+          const icon = ATLAS_OBS_TYPE_ICON[item.type] || 'clipboard';
+          b.dataset.obsType = item.type || '';
+          b.dataset.status = STATUS_KEY[item.status] || 'open';
+          b.innerHTML = `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span>${escapeHtml(label)}</span>`;
+          b.setAttribute('aria-label', `${label} ${ATLAS_OBS_TYPE_LABEL[item.type] || ''} — ${STATUS_LABEL[item.status] || ''}`.replace(/\s+/g, ' ').trim());
+        } else b.textContent = label;
         if (kind === 'tag' && item.icon && item.icon !== ATLAS_TAG_ICON_DEFAULT) b.dataset.icon = item.icon;
         b.setAttribute('aria-pressed', String(!!(state.selected && state.selected.kind === kind && state.selected.id === item.id)));
         div.appendChild(b);
@@ -177,7 +185,7 @@ const AtlasViewer = (() => {
     return [
       ...extra,
       ...state.tags.map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
-      ...state.obs.filter((o) => o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title })),
+      ...state.obs.filter((o) => o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title, status: STATUS_KEY[o.status] || 'open' })),
       ...state.links.map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
     ];
   }
@@ -201,7 +209,10 @@ const AtlasViewer = (() => {
     const all = state.obs;
     el.innerHTML = `${top}
       <section aria-labelledby="h-obs"><h3 class="section-title" id="h-obs">Temuan di scene ini</h3>
-        ${all.length ? `<ul class="obs-mini">${all.map((o) => `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}">${escapeHtml(o.title)}</button></li>`).join('')}</ul>` : '<p class="muted">Belum ada temuan di scene ini.</p>'}
+        ${all.length ? `<ul class="obs-mini">${all.map((o) => {
+          const icon = ATLAS_OBS_TYPE_ICON[o.type] || 'clipboard';
+          return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span>${escapeHtml(o.title)}</button></li>`;
+        }).join('')}</ul>` : '<p class="muted">Belum ada temuan di scene ini.</p>'}
       </section>
       <section aria-labelledby="h-map"><h3 class="section-title" id="h-map">Posisi di area</h3><div id="minimapSlot"></div></section>`;
     el.querySelectorAll('[data-pick-obs]').forEach((b) => b.addEventListener('click', () => {
@@ -223,6 +234,7 @@ const AtlasViewer = (() => {
     api.emit('inspector-rendered', el);
   }
   const STATUS_LABEL = { Open: 'Terbuka', 'In Progress': 'Dikerjakan', Closed: 'Selesai' };
+  const STATUS_KEY = { Open: 'open', 'In Progress': 'progress', Closed: 'closed' };
   const statusClass = (s) => ({ Open: 's-terbuka', 'In Progress': 's-dikerjakan', Closed: 's-selesai' })[s] || '';
   window.atlasStatusLabel = STATUS_LABEL; window.atlasStatusClass = statusClass;
 

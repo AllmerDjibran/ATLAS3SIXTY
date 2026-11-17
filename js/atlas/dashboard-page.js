@@ -7,7 +7,7 @@
   const plate = (t) => `<span class="plate">${escapeHtml(t)}</span>`;
 
   // Warna grafik hanya dari token; nama status dan peran ditampilkan dengan label Indonesia.
-  const STATUS_COLOR = { Open: 'var(--negative)', 'In Progress': 'var(--chart-1)', Closed: 'var(--positive)' };
+  const STATUS_COLOR = { Open: 'var(--status-open)', 'In Progress': 'var(--chart-1)', Closed: 'var(--positive)' };
   const ROLE_COLOR = { Admin: 'var(--chart-mark)', Kontributor: 'var(--chart-1)', Pengunjung: 'var(--muted)', Menunggu: 'var(--negative)' };
   const ROLE_LABEL = { Admin: 'Admin', Kontributor: 'Kontributor', Pengunjung: 'Pengunjung', Menunggu: 'Menunggu' };
   const PASS_COLOR = { Lulus: 'var(--positive)', 'Tidak lulus': 'var(--negative)' };
