@@ -7,6 +7,7 @@
   let edits = {};                      // { tagId: { kolom: nilai } } perubahan yang belum disimpan
   const EDITABLE = ['description', 'manufacturer', 'model'];
   let piCache = {}, piCfg = null;
+  let qTimer = null;
 
   const count = () => Object.values(edits).reduce((a, e) => a + Object.keys(e).length, 0);
 
@@ -22,16 +23,18 @@
     piCache = {};
     const piTags = tags.filter((t) => t.pi_tag).map((t) => t.pi_tag);
     let piError = '';
-    if (piTags.length) {
-      const pr = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: piTags } });
+    // Server membatasi 100 tag per batch; pecah agar daftar tag besar tetap terbaca.
+    for (let i = 0; i < piTags.length; i += 100) {
+      const pr = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: piTags.slice(i, i + 100) } });
       if (!sheet.isConnected) return;
       if (pr.status === 'success') pr.data.forEach((d) => { piCache[d.piTag] = d; });
-      else piError = pr.message || 'Nilai PI tidak bisa dimuat.';
+      else { piError = atlasErrText(pr, 'Nilai PI tidak bisa dimuat.'); break; }
     }
     paint(sheet, tags, scenes, piError);
   }
 
   function paint(sheet, tags, scenes, piError, partial = false) {
+    if (!sheet.isConnected) return;
     const areaOf = (t) => (scenes.find((s) => s.id === t.scene_id) || {}).area || 'Tanpa area';
     const areas = [...new Set(scenes.map((s) => s.area || 'Tanpa area'))];
     let rows = tags.filter((t) => (!area || areaOf(t) === area) && (!q || [t.label, t.description, t.manufacturer, t.model].some((v) => String(v || '').toLowerCase().includes(q.toLowerCase()))));
@@ -58,7 +61,7 @@
       const d = piCache[t.pi_tag];
       if (!d) return '<span class="dash">-</span>';
       if (d.status === 'Not Configured') return '<span class="muted small">PI belum diatur</span>';
-      if (d.error || d.status === 'Error') return '<span class="neg">Galat PI</span>';
+      if (d.error || d.status === 'Error') return `<span class="neg">${escapeHtml(atlasItemErr(d, 'Galat PI'))}</span>`;
       if (d.value === null || d.value === undefined) return '<span class="dash">-</span>';
       const dec = String(d.value).includes('.') ? String(d.value).split('.')[1].length : 0;
       const stale = piIsStale(d, t);
@@ -126,7 +129,12 @@
       updateStage(sheet);
     }));
     const qi = sheet.querySelector('#tagQ');
-    qi.oninput = () => { q = qi.value; redraw(); };
+    qi.oninput = () => {
+      q = qi.value;
+      // Tabel bisa berisi ratusan tag; tunda redraw sampai ketukan berhenti.
+      clearTimeout(qTimer);
+      qTimer = setTimeout(redraw, 200);
+    };
     sheet.querySelector('#tagArea').onchange = (e) => { area = e.target.value; redraw(); };
     const clear = sheet.querySelector('#tagClear'); if (clear) clear.onclick = () => { q = ''; area = ''; qi.value = ''; sheet.querySelector('#tagArea').value = ''; redraw(); };
     sheet.querySelector('#stageDiscard').onclick = () => { edits = {}; redraw(); updateStage(sheet); atlasToast.info('Perubahan dibuang.'); };

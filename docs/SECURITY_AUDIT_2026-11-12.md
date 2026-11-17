@@ -33,7 +33,7 @@ Ditemukan **4 kelompok kelemahan**: 1 prioritas tinggi, 2 sedang, 1 rendah. Selu
 
 - **SEC-01**
   - Guard `PHP_SAPI !== 'cli'` (HTTP 404) pada `tools/audit_uploads.php` dan tiga fixture pengujian.
-  - `router.php` dan `.htaccess` memblokir skrip di bawah `tests/` dan `tools/` lebih awal dengan HTTP 403, sementara aset statis seperti `tests/fixtures/tile.png` tetap dapat diakses untuk e2e.
+  - `router.php` dan `.htaccess` memblokir seluruh isi `tests/` dan `tools/` lebih awal dengan HTTP 403, bukan hanya skrip berekstensi. Satu pengecualian disengaja: `tests/fixtures/tile.png` tetap dapat diakses untuk e2e.
 - **SEC-02**
   - `action=test` hanya untuk admin.
   - GET settings untuk non-admin hanya mengembalikan `pollInterval` dan `staleMinutes` (dibutuhkan Viewer); detail koneksi hanya untuk admin.
@@ -50,7 +50,7 @@ Ditemukan **4 kelompok kelemahan**: 1 prioritas tinggi, 2 sedang, 1 rendah. Selu
 | Pemeriksaan | Hasil |
 |---|---|
 | `php -l` seluruh file yang diubah | Lulus |
-| HTTP `tools/audit_uploads.php`, `tests/fixtures/{seed,seed_demo,json_get}.php` | 403 |
+| HTTP `tools/audit_uploads.php`, `tests/fixtures/{seed,seed_demo,json_get}.php`, `tests/fixtures/demo-data.json`, `tests/README.md` | 403 |
 | HTTP `tests/fixtures/tile.png` | 200 (aset e2e tetap tersedia) |
 | Header `X-Powered-By` pada halaman PHP dan aset statis | Tidak ada |
 | `add_user` dengan username `bad<script>` | 422 |

@@ -61,12 +61,14 @@ let shared = null; // satu proses browser untuk semua uji dalam satu file
 async function launch() {
   if (shared) return shared;
   const dir = mkdtempSync(join(tmpdir(), 'atlas-e2e-chrome-'));
+  // The browser does not need any database credentials or an inherited live DB name.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^ATLAS_(?:DB_|TEST_DB_)/i.test(key)));
   const proc = spawn(findChrome(), [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     '--autoplay-policy=no-user-gesture-required', 'about:blank',
-  ], { stdio: 'ignore' });
+  ], { stdio: 'ignore', env });
   let port = null;
   for (let i = 0; i < 100 && !port; i++) {
     await sleep(100);

@@ -56,7 +56,7 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
   try {
     target = new URL(String(url), document.baseURI);
   } catch (e) {
-    return { status: 'error', message: 'Alamat endpoint tidak valid.' };
+    return { status: 'error', code: 'E-009', message: 'Alamat endpoint tidak valid.' };
   }
   Object.entries(params || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null) target.searchParams.set(key, String(value));
@@ -101,12 +101,12 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
       const message = res.status === 403
         ? 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.'
         : `Balasan server tidak valid (HTTP ${res.status}).`;
-      return { status: 'error', message };
+      return { status: 'error', code: res.status === 403 ? 'E-003' : 'E-002', message };
     }
     if (data.status === undefined) data.status = res.ok ? 'success' : 'error';
     return data;
   } catch (e) {
-    return { status: 'error', message: 'Gagal terhubung ke server. Periksa koneksi lalu coba lagi.' };
+    return { status: 'error', code: 'E-001', message: 'Gagal terhubung ke server. Periksa koneksi lalu coba lagi.' };
   }
 }
 
@@ -132,7 +132,10 @@ function atlasUtcLocal(value) {
 async function atlasFileUrl(path) {
   const p = String(path || '').trim();
   if (!p || /^idb:/i.test(p)) return '';
-  if (/^https?:\/\//i.test(p) || p.startsWith('data:') || p.startsWith('blob:')) return p;
+  if (/^https?:\/\//i.test(p) || /^blob:/i.test(p) || /^data:image\//i.test(p)) return p;
+  // Nilai dari database hanya boleh berupa jalur relatif. Skema lain
+  // (javascript:, data:text/html, protocol-relative //host) ditolak.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p) || p.startsWith('//') || p.startsWith('\\\\')) return '';
   return p;
 }
 
@@ -150,7 +153,7 @@ const AtlasStore = {
 // Halaman prototipe memakai nama ikon sendiri; dipetakan ke set outline aplikasi.
 const ATLAS_ICON_ALIAS = {
   ringkasan: 'dashboard', viewer: 'viewer', temuan: 'observations', tag: 'tags', tautan: 'links',
-  scene: 'scene', laporan: 'reports', prosedur: 'procedures', pengguna: 'users', pengaturan: 'settings',
+  scene: 'scene', laporan: 'reports', prosedur: 'procedures', pengguna: 'users', log: 'activity', pengaturan: 'settings',
   cari: 'search', tema: 'moon', menu: 'menu', tutup: 'x', ulang: 'refresh', minus: 'minus',
   kiri: 'chevron-left', kanan: 'chevron-right', layar: 'expand', unduh: 'download', plus: 'plus',
   simpan: 'save', unggah: 'upload', hapus: 'trash', kalender: 'calendar', jam: 'clock',
@@ -188,16 +191,17 @@ const AtlasAssets = (() => {
     leaflet: ['lib/leaflet.js'],
     pdf: ['lib/jspdf.umd.min.js'],
   };
-  // Modul per rute dimuat berurutan agar dependensi (mis. viewer sebelum editor)
-  // dieksekusi dengan urutan yang sama seperti tag <script> sebelumnya.
+  // Urutan daftar ini menentukan urutan eksekusi modul (dependensi mis. viewer
+  // sebelum editor), meskipun unduhannya berjalan paralel.
   const pageDefs = {
     viewer: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/pano-cache.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js'],
     scene: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/exif.js', 'js/atlas/viewer-edit.js', 'js/atlas/scene-page.js'],
     tag: ['js/atlas/tags-page.js'],
-    tautan: ['js/atlas/links-page.js'],
+    tautan: ['js/atlas/horizon.js', 'js/atlas/links-page.js'],
     laporan: ['js/atlas/reports-page.js'],
     prosedur: ['js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js', 'js/atlas/procedure-score.js', 'js/atlas/procedure-run.js', 'js/atlas/procedures-page.js'],
     pengguna: ['js/atlas/users-page.js'],
+    log: ['js/atlas/activity-log-page.js'],
     pengaturan: ['js/atlas/settings-page.js'],
   };
   const cache = {};
@@ -207,7 +211,9 @@ const AtlasAssets = (() => {
     loading[src] = new Promise((resolve, reject) => {
       const el = document.createElement('script');
       el.src = src + (versions[src] ? '?v=' + versions[src] : '');
-      el.async = true;
+      // Unduh paralel, tetapi eksekusi tetap urut sesuai penyisipan agar
+      // dependensi antar modul (mis. Viewer sebelum editor) tidak berubah.
+      el.async = false;
       el.onload = () => resolve(src);
       el.onerror = () => { delete loading[src]; reject(new Error('Gagal memuat ' + src)); };
       document.head.appendChild(el);
@@ -226,10 +232,8 @@ const AtlasAssets = (() => {
     if (cache['page:' + route]) return cache['page:' + route];
     const files = pageDefs[route];
     if (!files) return Promise.resolve(false);
-    cache['page:' + route] = (async () => {
-      for (const file of files) await load(file);
-      return true;
-    })().catch((e) => { delete cache['page:' + route]; throw e; });
+    cache['page:' + route] = Promise.all(files.map(load)).then(() => true)
+      .catch((e) => { delete cache['page:' + route]; throw e; });
     return cache['page:' + route];
   };
   return { ensure, ensurePage };

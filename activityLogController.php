@@ -1,0 +1,194 @@
+<?php
+// ==========================================
+// LOG AKTIVITAS — hanya baca, khusus admin
+// GET activityLogController.php?q=&category=&severity=&from=&to=&page=&per_page=
+// GET activityLogController.php?format=csv&... -> unduh CSV (filter yang sama)
+// Tidak ada aksi hapus/ubah: catatan audit tidak dapat dihapus dari aplikasi.
+// ==========================================
+require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
+
+if (!isset($_SESSION['user'])) {
+    jsonError('Silakan login terlebih dahulu.', 401);
+}
+if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
+    jsonError('Hanya admin yang dapat melihat log aktivitas.', 403);
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    jsonError('Metode request tidak didukung.', 405);
+}
+
+// Tidak ada yang perlu ditulis ke sesi; lepas lock agar request lain tidak antre.
+session_write_close();
+
+function alDateValid(string $value): bool
+{
+    if (!preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $m)) return false;
+    return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+}
+
+function alFilters(): array
+{
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $q = activityLogText($q, 100);
+    $category = trim((string) ($_GET['category'] ?? ''));
+    $severity = trim((string) ($_GET['severity'] ?? ''));
+    $from = trim((string) ($_GET['from'] ?? ''));
+    $to = trim((string) ($_GET['to'] ?? ''));
+
+    if ($category !== '' && !isset(ACTIVITY_CATEGORIES[$category])) {
+        jsonError('Kategori log tidak valid.', 422);
+    }
+    if ($severity !== '' && !in_array($severity, ACTIVITY_SEVERITIES, true)) {
+        jsonError('Tingkat log tidak valid.', 422);
+    }
+    if ($from !== '' && !alDateValid($from)) {
+        jsonError('Format tanggal log tidak valid (YYYY-MM-DD).', 422);
+    }
+    if ($to !== '' && !alDateValid($to)) {
+        jsonError('Format tanggal log tidak valid (YYYY-MM-DD).', 422);
+    }
+    if ($from !== '' && $to !== '' && $from > $to) {
+        jsonError('Rentang tanggal log tidak valid.', 422);
+    }
+
+    $where = [];
+    $params = [];
+    if ($q !== '') {
+        $search = [];
+        foreach (['summary', 'username', 'action', 'entity', 'entity_id', 'detail'] as $i => $column) {
+            $placeholder = ':q' . $i;
+            $search[] = $column . ' LIKE ' . $placeholder;
+            $params[$placeholder] = '%' . $q . '%';
+        }
+        $where[] = '(' . implode(' OR ', $search) . ')';
+    }
+    if ($category !== '') {
+        $where[] = 'category = :category';
+        $params[':category'] = $category;
+    }
+    if ($severity !== '') {
+        $where[] = 'severity = :severity';
+        $params[':severity'] = $severity;
+    }
+    if ($from !== '') {
+        $where[] = 'created_at >= :from';
+        $params[':from'] = $from . ' 00:00:00';
+    }
+    if ($to !== '') {
+        $where[] = 'created_at < :to';
+        $params[':to'] = gmdate('Y-m-d', strtotime($to . ' +1 day')) . ' 00:00:00';
+    }
+
+    return [
+        'q' => $q,
+        'category' => $category,
+        'severity' => $severity,
+        'from' => $from,
+        'to' => $to,
+        'where' => $where ? ' WHERE ' . implode(' AND ', $where) : '',
+        'params' => $params,
+    ];
+}
+
+function alCsvCell($value): string
+{
+    $text = (string) $value;
+    // Cegah formula injection saat CSV dibuka di spreadsheet.
+    return preg_match('/\A[=+\-@\t\r]/', $text) ? "'" . $text : $text;
+}
+
+$pdo = getDBConnection();
+$f = alFilters();
+$format = strtolower(trim((string) ($_GET['format'] ?? '')));
+
+try {
+    if ($format === 'csv') {
+        $stmt = $pdo->prepare('SELECT * FROM activity_log' . $f['where'] . ' ORDER BY id DESC LIMIT 10000');
+        $stmt->execute($f['params']);
+
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="log-aktivitas-' . gmdate('Ymd-His') . '.csv"');
+        header('Cache-Control: no-store');
+        echo "\xEF\xBB\xBF";
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Waktu (UTC)', 'Kategori', 'Tindakan', 'Tingkat', 'Pengguna', 'Peran', 'Ringkasan', 'Sasaran', 'ID sasaran', 'IP', 'Perangkat', 'Detail']);
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            fputcsv($out, array_map('alCsvCell', [
+                (string) $row['created_at'],
+                ACTIVITY_CATEGORIES[$row['category']] ?? (string) $row['category'],
+                (string) $row['action'],
+                (string) $row['severity'],
+                (string) $row['username'],
+                (string) $row['role'],
+                (string) $row['summary'],
+                (string) $row['entity'],
+                (string) $row['entity_id'],
+                (string) $row['ip'],
+                (string) $row['user_agent'],
+                (string) $row['detail'],
+            ]));
+        }
+        fclose($out);
+        exit;
+    }
+
+    $perPage = (int) ($_GET['per_page'] ?? 50);
+    $perPage = max(1, min(200, $perPage));
+    $page = max(1, (int) ($_GET['page'] ?? 1));
+
+    // Statistik global sudah dihitung dari seluruh tabel; pakai totalnya saat
+    // tanpa filter agar tidak ada pemindaian COUNT(*) kedua.
+    $stats = $pdo->query("SELECT
+            COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) THEN 1 ELSE 0 END), 0) AS last24h,
+            COALESCE(SUM(CASE WHEN created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) AND severity IN ('warning', 'critical') THEN 1 ELSE 0 END), 0) AS alerts24h,
+            COUNT(DISTINCT CASE WHEN created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) THEN username END) AS users24h
+        FROM activity_log")->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    if ($f['where'] === '') {
+        $total = (int) ($stats['total'] ?? 0);
+    } else {
+        $count = $pdo->prepare('SELECT COUNT(*) FROM activity_log' . $f['where']);
+        $count->execute($f['params']);
+        $total = (int) $count->fetchColumn();
+    }
+    $pages = max(1, (int) ceil($total / $perPage));
+    $page = min($page, $pages);
+
+    $stmt = $pdo->prepare('SELECT * FROM activity_log' . $f['where'] . ' ORDER BY id DESC LIMIT :limit OFFSET :offset');
+    foreach ($f['params'] as $key => $value) {
+        $stmt->bindValue($key, $value, PDO::PARAM_STR);
+    }
+    $stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+    $stmt->bindValue(':offset', ($page - 1) * $perPage, PDO::PARAM_INT);
+    $stmt->execute();
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($rows as &$row) {
+        $row['id'] = (int) $row['id'];
+        $row['user_id'] = $row['user_id'] === null ? null : (int) $row['user_id'];
+        $row['category_label'] = ACTIVITY_CATEGORIES[$row['category']] ?? (string) $row['category'];
+    }
+    unset($row);
+
+    header('Cache-Control: no-store');
+    httpRespond([
+        'status' => 'success',
+        'data' => $rows,
+        'total' => $total,
+        'page' => $page,
+        'pages' => $pages,
+        'per_page' => $perPage,
+        'stats' => [
+            'total' => (int) ($stats['total'] ?? 0),
+            'last24h' => (int) ($stats['last24h'] ?? 0),
+            'alerts24h' => (int) ($stats['alerts24h'] ?? 0),
+            'users24h' => (int) ($stats['users24h'] ?? 0),
+        ],
+    ]);
+} catch (PDOException $e) {
+    error_log('[activityLogController] ' . $e->getMessage());
+    jsonError('Terjadi kesalahan pada database.', 500);
+}

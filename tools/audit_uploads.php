@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 //   php tools/audit_uploads.php --delete        -> hapus semua orphan
 //   php tools/audit_uploads.php --delete --older-than=24h
 //
-// Env: ATLAS_DB_PATH (sama dengan aplikasi).
+// Env: ATLAS_DB_HOST/PORT/NAME/USER/PASSWORD (sama dengan aplikasi).
 
 require_once __DIR__ . '/../uploadMaintenance.php';
 
@@ -54,7 +54,7 @@ try {
     $totalBytes = array_sum(array_column($orphans, 'size'));
 
     echo "Audit uploads\n";
-    echo '  Database        : ' . (getenv('ATLAS_DB_PATH') ?: 'database/database.db') . "\n";
+    echo '  Database        : ' . $pdo->query('SELECT DATABASE()')->fetchColumn() . "\n";
     echo '  File terpakai   : ' . count($refs) . "\n";
     echo '  Orphan          : ' . count($orphans) . ' (' . uploadFormatBytes($totalBytes) . ")\n";
     if ($olderThan > 0) {

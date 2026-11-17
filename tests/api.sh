@@ -16,7 +16,11 @@ PORT="${ATLAS_TEST_PORT:-8099}"
 BASE="http://127.0.0.1:$PORT"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/atlas_api.XXXXXX")" || { echo "Gagal membuat folder sementara"; exit 1; }
 APP="$TMP/app"
-DB="$TMP/database.sqlite"
+DB_HELPER="$ROOT/tests/fixtures/mysql_test_database.php"
+# Never pass an inherited live database name (or legacy file settings) to a child.
+unset ATLAS_DB_PATH ATLAS_DB_JOURNAL ATLAS_TEST_DB_OWNER_FILE
+export ATLAS_DB_NAME=''
+export ATLAS_TEST_DB_OWNER_FILE="$TMP/mysql-owner.json"
 COOKIES="$TMP/cookies"
 SERVER_PID=""
 SERVER_LOG="$TMP/server.log"
@@ -26,13 +30,24 @@ PASS=0
 FAIL=0
 
 cleanup() {
+    local status=$?
+    trap - EXIT INT TERM
     if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
         kill "$SERVER_PID" 2>/dev/null || true
         wait "$SERVER_PID" 2>/dev/null || true
     fi
+    if [ -f "$ATLAS_TEST_DB_OWNER_FILE" ]; then
+        if ! php "$DB_HELPER" drop; then
+            printf 'Cleanup database gagal; receipt dan scratch dipertahankan: %s\n' "$TMP" >&2
+            exit 1
+        fi
+    fi
     rm -rf "$TMP"
+    exit "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 ok() { PASS=$((PASS + 1)); }
 bad() {
@@ -69,7 +84,7 @@ expect_no_dir() {
 }
 count_files() { find "$1" -maxdepth 1 -type f 2>/dev/null | wc -l | tr -d ' '; }
 db_scalar() {
-    ATLAS_DB_PATH="$DB" php -r '$p = new PDO("sqlite:" . getenv("ATLAS_DB_PATH")); echo $p->query($argv[1])->fetchColumn();' "$1"
+    php "$DB_HELPER" scalar "$1"
 }
 api_get_headers() { # path jar
     LAST_BODY="$TMP/last.body"
@@ -91,10 +106,15 @@ api_json_no_token() { # path jar json
 mkdir -p "$APP" "$COOKIES"
 cp "$ROOT"/*.php "$APP"/
 cp -r "$ROOT/partials" "$APP/"
-mkdir -p "$APP/uploads/panos" "$APP/uploads/observations" "$APP/tools"
+mkdir -p "$APP/uploads/panos" "$APP/uploads/observations" "$APP/tools" "$APP/database"
 cp "$ROOT/tools/audit_uploads.php" "$APP/tools/"
+cp "$ROOT/database/schema_mysql.sql" "$APP/database/" || exit 1
 
-ATLAS_DB_PATH="$DB" php "$ROOT/tests/fixtures/seed.php" "$APP" >/dev/null || { echo "Seed database gagal"; exit 1; }
+DB_NAME="$(php -r 'echo "atlas_test_" . bin2hex(random_bytes(16));')" || exit 1
+[[ "$DB_NAME" =~ ^atlas_test_[a-f0-9]{32}$ ]] || { echo "Nama database uji tidak valid"; exit 1; }
+export ATLAS_DB_NAME="$DB_NAME"
+php "$DB_HELPER" create "$APP" || exit 1
+php "$ROOT/tests/fixtures/seed.php" "$APP" >/dev/null || { echo "Seed database gagal"; exit 1; }
 
 # Gambar uji: PNG 1x1 valid dan file palsu ber-ekstensi .png
 php -r 'file_put_contents($argv[1], base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII="));' "$TMP/valid.png"
@@ -171,12 +191,15 @@ api_upload() { # method path jar file field key=value...
 }
 
 # ---------- Jalankan server uji ----------
-ATLAS_DB_PATH="$DB" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
+# Refuse an occupied port before making HTTP requests (it may belong to a live app).
+php -r '$s = @stream_socket_server("tcp://127.0.0.1:" . $argv[1], $errno, $error); if (!$s) { fwrite(STDERR, "Port uji tidak tersedia: $error\n"); exit(1); } fclose($s);' "$PORT" || exit 1
+ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 READY=0
 for _ in $(seq 1 50); do
-    if curl -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null; then READY=1; break; fi
+    kill -0 "$SERVER_PID" 2>/dev/null || break
+    if curl --fail -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null; then READY=1; break; fi
     sleep 0.2
 done
 if [ "$READY" != "1" ]; then
@@ -467,7 +490,7 @@ api_form POST "/tagController.php" "$JAR_ADMIN" \
     "scene_id=$SCENE_A_ID" "label=Tag Yaw" "pitch=0" "yaw=370"
 expect_status 200 "Tag menormalisasi yaw"
 TAG_YAW_ID="$(json_get id)"
-[ "$(db_scalar "SELECT CAST(ROUND(yaw) AS INTEGER) FROM tags WHERE id = $TAG_YAW_ID")" = "10" ] && ok || bad "Yaw tag tidak dinormalisasi"
+[ "$(db_scalar "SELECT CAST(ROUND(yaw) AS SIGNED) FROM tags WHERE id = $TAG_YAW_ID")" = "10" ] && ok || bad "Yaw tag tidak dinormalisasi"
 
 api_json POST "/tagController.php" "$JAR_ADMIN" \
     "$(printf '{"updates":[{"id":%s,"pitch":100}]}' "$TAG_CONTRIB_ID")"
@@ -729,7 +752,7 @@ expect_status 409 "Admin tidak boleh menghapus diri sendiri"
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=unknown"
 expect_status 405 "Aksi user tidak dikenal"
 
-db_scalar "INSERT INTO user_presence (username, last_seen) VALUES ('testuser', datetime('now'))" >/dev/null
+db_scalar "INSERT INTO user_presence (username, last_seen) VALUES ('testuser', UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE last_seen = VALUES(last_seen)" >/dev/null
 [ "$(db_scalar "SELECT COUNT(*) FROM user_presence WHERE username = 'testuser'")" = "1" ] && ok || bad "Presence user uji tidak tersimpan"
 
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$TEST_USER_ID"
@@ -1211,18 +1234,92 @@ printf 'orphan-lama' > "$APP/uploads/panos/orphan_old.jpg"
 touch -d '3 days ago' "$APP/uploads/panos/orphan_old.jpg" 2>/dev/null || true
 PANO_REF="$(db_scalar "SELECT panorama FROM scenes WHERE id = $SCENE_A_ID")"
 
-AUDIT_OUT="$(ATLAS_DB_PATH="$DB" php "$APP/tools/audit_uploads.php" 2>&1)"
+AUDIT_OUT="$(ATLAS_DB_NAME="$DB_NAME" php "$APP/tools/audit_uploads.php" 2>&1)"
 if printf '%s' "$AUDIT_OUT" | grep -q 'Orphan *: 2'; then ok; else bad "Audit uploads: orphan tidak terdeteksi"; printf '%s\n' "$AUDIT_OUT"; fi
 [ -f "$APP/$PANO_REF" ] && ok || bad "Audit dry-run menghapus file terpakai"
 
-AUDIT_OUT="$(ATLAS_DB_PATH="$DB" php "$APP/tools/audit_uploads.php" --delete --older-than=24h 2>&1)"
+AUDIT_OUT="$(ATLAS_DB_NAME="$DB_NAME" php "$APP/tools/audit_uploads.php" --delete --older-than=24h 2>&1)"
 [ ! -e "$APP/uploads/panos/orphan_old.jpg" ] && ok || bad "Audit gagal menghapus orphan lama"
 [ -e "$APP/uploads/panos/orphan_test.jpg" ] && ok || bad "Audit menghapus orphan yang masih baru"
 [ -f "$APP/$PANO_REF" ] && ok || bad "Audit menghapus panorama yang dipakai"
 
-AUDIT_OUT="$(ATLAS_DB_PATH="$DB" php "$APP/tools/audit_uploads.php" --delete 2>&1)"
+AUDIT_OUT="$(ATLAS_DB_NAME="$DB_NAME" php "$APP/tools/audit_uploads.php" --delete 2>&1)"
 [ ! -e "$APP/uploads/panos/orphan_test.jpg" ] && ok || bad "Audit gagal menghapus orphan baru"
 [ -f "$APP/$PANO_REF" ] && ok || bad "Audit full-delete menghapus panorama yang dipakai"
+
+# ==========================================================
+section "Log aktivitas (audit admin)"
+# ==========================================================
+api_get "/activityLogController.php" "$JAR_GUEST"
+expect_status 401 "Log aktivitas tanpa login ditolak"
+expect_json "code" "E-101" "Kode log tanpa login"
+
+api_get "/activityLogController.php" "$JAR_CONTRIB"
+expect_status 403 "Log aktivitas kontributor ditolak"
+expect_json "code" "E-102" "Kode log non-admin"
+
+api_get "/activityLogController.php" "$JAR_VISITOR"
+expect_status 403 "Log aktivitas pengunjung ditolak"
+
+api_get "/activityLogController.php" "$JAR_ADMIN"
+expect_status 200 "Admin dapat membaca log aktivitas"
+expect_json "status" "success" "Status daftar log"
+[ "$(json_get stats.total)" -gt 0 ] && ok || bad "Statistik log kosong"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log WHERE action = 'login.success' AND username = 'admin'")" -ge 1 ] && ok || bad "Login admin tidak tercatat"
+
+# Aksi baru harus langsung muncul sebagai catatan audit.
+api_form POST "/tagController.php" "$JAR_ADMIN" \
+    "scene_id=$SCENE_A_ID" "label=AuditTagLOG1" "pitch=0" "yaw=0"
+expect_status 200 "Tambah tag untuk uji log"
+TAG_LOG_ID="$(json_get id)"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log WHERE action = 'tag.create' AND entity_id = '$TAG_LOG_ID'")" = "1" ] && ok || bad "Tambah tag tidak tercatat di log aktivitas"
+
+api_get "/activityLogController.php?category=tag&q=AuditTagLOG1" "$JAR_ADMIN"
+expect_status 200 "Filter kategori dan pencarian log"
+expect_json "data.0.action" "tag.create" "Hasil filter log bukan tag.create"
+expect_json "total" "1" "Total filter log"
+
+api_get "/activityLogController.php?per_page=2" "$JAR_ADMIN"
+expect_status 200 "Paginasi log"
+expect_json "per_page" "2" "Ukuran halaman log"
+[ "$(json_get page)" -ge 1 ] && ok || bad "Halaman log tidak valid"
+[ "$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo count($d["data"] ?? []);' "$LAST_BODY")" -le 2 ] && ok || bad "Paginasi log mengembalikan terlalu banyak baris"
+
+api_get "/activityLogController.php?category=tidak-ada" "$JAR_ADMIN"
+expect_status 422 "Kategori log tidak valid ditolak"
+expect_json "code" "E-912" "Kode kategori log tidak valid"
+
+api_get "/activityLogController.php?from=2026-13-01" "$JAR_ADMIN"
+expect_status 422 "Format tanggal log tidak valid ditolak"
+
+api_get "/activityLogController.php?from=2026-02-02&to=2026-02-01" "$JAR_ADMIN"
+expect_status 422 "Rentang tanggal log terbalik ditolak"
+
+api_get_headers "/activityLogController.php?format=csv&category=tag" "$JAR_ADMIN"
+expect_status 200 "Ekspor CSV log"
+expect_header "Content-Type" "text/csv" "Tipe CSV log"
+expect_header "Content-Disposition" "attachment" "CSV log diunduh"
+expect_contains "Waktu (UTC)" "Judul kolom CSV log"
+expect_contains "AuditTagLOG1" "CSV log memuat data terbaru"
+
+api_get_headers "/activityLogController.php?format=csv" "$JAR_CONTRIB"
+expect_status 403 "CSV log non-admin ditolak"
+
+# Endpoint hanya baca: POST/DELETE tidak boleh mengubah catatan.
+LOG_COUNT_BEFORE="$(db_scalar "SELECT COUNT(*) FROM activity_log")"
+api_form POST "/activityLogController.php" "$JAR_ADMIN" "action=clear"
+expect_status 405 "POST ke log ditolak"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log")" = "$LOG_COUNT_BEFORE" ] && ok || bad "POST log mengubah jumlah catatan"
+api_form DELETE "/activityLogController.php" "$JAR_ADMIN" "id=1"
+expect_status 405 "DELETE ke log ditolak"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log")" = "$LOG_COUNT_BEFORE" ] && ok || bad "DELETE log mengubah jumlah catatan"
+
+# Kata sandi/token tidak boleh ikut tersimpan meski dikirim ke helper.
+ATLAS_DB_NAME="$DB_NAME" php -r 'require $argv[1]; $pdo = atlasTestDBConnection(); require $argv[2]; activityLog($pdo, "auth", "test.secret", "Uji filter rahasia", ["password" => "Rahasia#123", "nested" => ["session_token" => "tok-abc", "visible" => "ok"]]);' "$DB_HELPER" "$APP/activityLog.php"
+LOG_DETAIL="$(db_scalar "SELECT detail FROM activity_log WHERE action = 'test.secret'")"
+printf '%s' "$LOG_DETAIL" | grep -q 'Rahasia#123' && bad "Kata sandi tersimpan di detail log" || ok
+printf '%s' "$LOG_DETAIL" | grep -q 'tok-abc' && bad "Token tersimpan di detail log" || ok
+printf '%s' "$LOG_DETAIL" | grep -q 'visible' && ok || bad "Detail log yang aman tidak tersimpan"
 
 # ==========================================================
 section "Sesi berakhir saat server dinyalakan ulang"
@@ -1232,11 +1329,12 @@ expect_status 200 "Admin masih masuk sebelum server dimulai ulang"
 
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
-ATLAS_DB_PATH="$DB" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
+ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 READY=0
 for _ in $(seq 1 50); do
-    if curl -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null; then READY=1; break; fi
+    kill -0 "$SERVER_PID" 2>/dev/null || break
+    if curl --fail -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null; then READY=1; break; fi
     sleep 0.2
 done
 if [ "$READY" = "1" ]; then ok; else bad "Server uji gagal dinyalakan ulang"; fi

@@ -162,7 +162,7 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const res = await atlasApi('userManagement.php', { method: 'POST', form: { action: 'add_user', username: form.querySelector('#uf-name').value.trim(), password: form.querySelector('#uf-pass').value, role: form.querySelector('#uf-role').value } });
-        if (res.status !== 'success') { err.textContent = res.message; err.hidden = false; return; }
+        if (res.status !== 'success') { err.textContent = atlasErrText(res); err.hidden = false; return; }
         atlasToast.respond(res);
         st.adding = false;
         await AtlasShell.dataChanged();

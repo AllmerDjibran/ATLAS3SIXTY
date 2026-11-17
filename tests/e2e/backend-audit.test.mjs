@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startServer } from './lib/server.mjs';
+import { REPO_ROOT, startServer } from './lib/server.mjs';
 import { resetDb } from './lib/app.mjs';
 
 let server;
@@ -13,15 +13,15 @@ beforeEach(() => resetDb(server));
 after(async () => { await server?.stop(); });
 
 function php(code) {
-  const result = spawnSync('php', ['-r', `require 'databaseConnection.php'; require 'uploadMaintenance.php'; $pdo = getDBConnection(); ${code}`], {
-    cwd: server.appDir, encoding: 'utf8', env: { ...process.env, ATLAS_DB_PATH: server.dbPath, ATLAS_DB_JOURNAL: 'delete' },
+  const result = spawnSync('php', ['-r', `require $argv[1]; atlasTestDBOwned(getcwd()); require 'databaseConnection.php'; require 'uploadMaintenance.php'; $pdo = getDBConnection(); if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->query('SELECT DATABASE()')->fetchColumn() !== getenv('ATLAS_DB_NAME')) { throw new RuntimeException('Wrong test database connection'); } ${code}`, join(REPO_ROOT, 'tests/fixtures/mysql_test_database.php')], {
+    cwd: server.appDir, encoding: 'utf8', env: server.env,
   });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, '', result.stderr);
   return result.stdout;
 }
 function sql(query) {
-  return JSON.parse(php(`echo json_encode($pdo->query(base64_decode('${Buffer.from(query).toString('base64')}'))->fetchAll(PDO::FETCH_ASSOC));`));
+  return JSON.parse(php(`$stmt = $pdo->query(base64_decode('${Buffer.from(query).toString('base64')}')); echo json_encode($stmt->columnCount() ? $stmt->fetchAll(PDO::FETCH_ASSOC) : []);`));
 }
 function client() {
   const cookies = new Map();
@@ -135,7 +135,7 @@ test('BUG-11: rollback sinkronisasi lampiran tidak menghapus file fisik', async 
   const old = fixtureFile('uploads/observations/rollback-old.jpg'), next = fixtureFile('uploads/observations/rollback-next.jpg');
   const o = sql('SELECT * FROM observations ORDER BY id LIMIT 1')[0];
   sql(`INSERT INTO observation_attachments (observation_id,file_path) VALUES ('${o.observation_id}','${old}')`);
-  sql("CREATE TRIGGER fail_attachment BEFORE INSERT ON observation_attachments BEGIN SELECT RAISE(ABORT,'uji rollback'); END");
+  sql("CREATE TRIGGER fail_attachment BEFORE INSERT ON observation_attachments FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'uji rollback'");
   const c = client(); await c.login();
   const res = await c.form('/observationController.php', { action: 'save', id: o.id, scene_id: o.scene_id, title: o.title, type: o.type, status: o.status, pitch: o.pitch, yaw: o.yaw, has_media_field: '1', 'media_paths[]': next });
   assert.equal(res.status, 500, res.text);
@@ -153,7 +153,8 @@ test('BUG-12: datasheet masuk kuota, referensi, kategori, dan pembersihan orphan
 
 test('BUG-11: pembersihan canonical tetap melindungi alias path dan menolak file luar uploads', () => {
   const path = fixtureFile('uploads/datasheets/alias-audit.pdf');
-  sql(`UPDATE tags SET datasheet_url='uploads/datasheets/../datasheets/alias-audit.pdf' WHERE id=(SELECT MIN(id) FROM tags)`);
+  const id = sql('SELECT MIN(id) AS id FROM tags')[0].id;
+  sql(`UPDATE tags SET datasheet_url='uploads/datasheets/../datasheets/alias-audit.pdf' WHERE id=${id}`);
   const outside = fixtureFile('data/reports/outside-audit.pdf');
   assert.equal(php(`echo json_encode([uploadDeleteUnreferenced($pdo,'${path}'),uploadDeleteUnreferenced($pdo,'${outside}')]);`), '[false,false]');
   php('uploadDeleteOrphanFiles($pdo);');
@@ -268,5 +269,92 @@ test('BUG-34: dokumen baru memiliki pembuat server; dokumen lama tetap tidak dik
   assert.equal(docs.find((d) => d.name === uploaded.data.data.name).created_by, 'admin');
   assert.equal(docs.find((d) => d.name === 'legacy-owner.pdf').created_by, null);
   assert.equal((await c.json('/reportController.php', { action: 'delete_doc', ...uploaded.data.data })).status, 200);
-  assert.deepEqual(sql("SELECT key FROM settings WHERE key GLOB 'rp_doc_meta:*'"), []);
+  assert.deepEqual(sql("SELECT `key` FROM settings WHERE LEFT(`key`, 12) = 'rp_doc_meta:'"), []);
+});
+
+test('MySQL: native prepare, UTC, dan UPDATE tanpa perubahan tetap menemukan baris', () => {
+  const result = JSON.parse(php(`$stmt = $pdo->prepare("UPDATE users SET username = username WHERE username = ?"); $stmt->execute(['admin']); echo json_encode(['emulated' => $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES), 'timezone' => $pdo->query('SELECT @@session.time_zone')->fetchColumn(), 'matched' => $stmt->rowCount()]);`));
+  assert.equal(Boolean(result.emulated), false);
+  assert.equal(result.timezone, '+00:00');
+  assert.equal(result.matched, 1);
+});
+
+test('MySQL: sudut tujuan pecahan tidak terpotong saat disimpan ulang', async () => {
+  const { id } = sql('SELECT id FROM nav_links ORDER BY id LIMIT 1')[0];
+  const angles = { target_pitch: -12.3456789, target_yaw: 123.4567891 };
+  const c = client(); await c.login();
+  for (let i = 0; i < 2; i++) {
+    const response = await c.json('/navLinkController.php', { updates: [{ id, ...angles }] });
+    assert.equal(response.status, 200, response.text);
+    assert.match(response.data.message, /1 baris/);
+    const link = response.data.data.find((row) => Number(row.id) === id);
+    for (const [field, value] of Object.entries(angles)) assert.ok(Math.abs(Number(link[field]) - value) < 1e-9);
+  }
+  const response = await c.request('/navLinkController.php?all=1');
+  assert.equal(response.status, 200, response.text);
+  const link = response.data.data.find((row) => Number(row.id) === id);
+  for (const [field, value] of Object.entries(angles)) assert.ok(Math.abs(Number(link[field]) - value) < 1e-9);
+});
+
+test('MySQL: daftar lampiran panjang tetap lengkap pada respons biasa dan ringkas', async () => {
+  const observation = sql('SELECT id, observation_id FROM observations ORDER BY id LIMIT 1')[0];
+  sql(`DELETE FROM observation_attachments WHERE observation_id='${observation.observation_id}'`);
+  const paths = Array.from({ length: 8 }, (_, i) => `uploads/observations/${i}-${'a'.repeat(180)}.jpg`);
+  assert.ok(paths.join('\x1f').length > 1024);
+  for (const path of paths) sql(`INSERT INTO observation_attachments (observation_id,file_path) VALUES ('${observation.observation_id}','${path}')`);
+  const c = client(); await c.login();
+  for (const suffix of ['', '&compact=1']) {
+    const response = await c.request('/observationController.php?action=list' + suffix);
+    assert.equal(response.status, 200, response.text);
+    const row = response.data.data.find((item) => Number(item.id) === observation.id);
+    assert.equal(Number(row.media_count), paths.length);
+    assert.deepEqual(row.media, paths);
+  }
+});
+
+test('MySQL: ID laporan dan skenario membedakan huruf besar dan kecil', async () => {
+  const c = client(); await c.login();
+  for (const id of ['Case-test', 'case-test']) {
+    const report = await c.json('/reportController.php', { action: 'upsert_snippet', payload: { id, title: id, widgetType: 'text', content: id } });
+    assert.equal(report.status, 200, report.text);
+    const scenario = await c.json('/proceduresController.php', { action: 'save_scenario', scenario: { id, title: id, steps: [], enrolledIds: [], enrollmentScope: 'all' } });
+    assert.equal(scenario.status, 200, scenario.text);
+  }
+  for (const table of ['rp_snippets', 'procedures']) assert.equal(sql(`SELECT COUNT(*) AS n FROM ${table} WHERE id IN ('Case-test','case-test')`)[0].n, 2);
+  const removed = await c.json('/reportController.php', { action: 'delete_snippet', payload: { id: 'Case-test' } });
+  assert.equal(removed.status, 200, removed.text);
+  assert.deepEqual(sql("SELECT id FROM rp_snippets WHERE id IN ('Case-test','case-test')"), [{ id: 'case-test' }]);
+});
+
+test('MySQL: hitungan salah urutan lebih dari 127 tetap tersimpan utuh', async () => {
+  const c = client(); await c.login();
+  const scenario = { id: 'large-counter', title: 'Skenario panjang', steps: Array.from({ length: 129 }, (_, i) => ({ id: `step-${i}`, required: true, execution: 'sequential', tasks: [{ label: 'Benar', correct: true }, { label: 'Salah', correct: false }] })), enrolledIds: [], enrollmentScope: 'all' };
+  const created = await c.json('/proceduresController.php', { action: 'save_scenario', scenario });
+  assert.equal(created.status, 200, created.text);
+  const started = await c.json('/proceduresController.php', { action: 'start_run', scenarioId: scenario.id });
+  assert.equal(started.status, 200, started.text);
+  const runId = started.data.data.run.id;
+  for (let i = 128; i >= 0; i--) {
+    const chosen = await c.json('/proceduresController.php', { action: 'choose_task', runId, stepIndex: i, taskIndex: 0, requestId: `counter-request-${i}` });
+    assert.equal(chosen.status, 200, chosen.text);
+  }
+  const completed = await c.json('/proceduresController.php', { action: 'save_run', runId });
+  assert.equal(completed.status, 200, completed.text);
+  assert.equal(completed.data.data.run.outOfOrder, 128);
+});
+
+test('MySQL: metadata dokumen bernama panjang tidak terpotong', async () => {
+  const c = client(); await c.login();
+  const form = new FormData(); form.append('action', 'upload_doc');
+  form.append('file', new Blob(['%PDF-1.4\nuji nama panjang'], { type: 'application/pdf' }), 'd'.repeat(173) + '.pdf');
+  const uploaded = await c.request('/reportController.php', { method: 'POST', body: form });
+  assert.equal(uploaded.status, 200, uploaded.text);
+  const name = uploaded.data.data.name;
+  assert.ok(('rp_doc_meta:/' + name).length > 191);
+  const docs = await c.request('/reportController.php?what=docs');
+  assert.equal(docs.status, 200, docs.text);
+  assert.equal(docs.data.data.find((doc) => doc.name === name).created_by, 'admin');
+  const deleted = await c.json('/reportController.php', { action: 'delete_doc', ...uploaded.data.data });
+  assert.equal(deleted.status, 200, deleted.text);
+  assert.deepEqual(sql("SELECT `key` FROM settings WHERE LEFT(`key`, 12) = 'rp_doc_meta:'"), []);
 });

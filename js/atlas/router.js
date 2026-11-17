@@ -9,7 +9,7 @@ const AtlasShell = (() => {
   const TITLES = {
     ringkasan: 'Ringkasan', viewer: 'Viewer 360°', temuan: 'Temuan', tag: 'Tag peralatan',
     tautan: 'Tautan scene', scene: 'Scene', laporan: 'Laporan', prosedur: 'Prosedur',
-    pengguna: 'Pengguna', pengaturan: 'Pengaturan',
+    pengguna: 'Pengguna', log: 'Log aktivitas', pengaturan: 'Pengaturan',
   };
   const pages = {};
   const listeners = {};
@@ -39,7 +39,7 @@ const AtlasShell = (() => {
     return routes.includes('ringkasan') ? 'ringkasan' : (routes[0] || null);
   }
 
-  async function renderNavCounts() {
+  async function fetchNavCounts() {
     const scope = document.getElementById('navScope');
     if (!scope && !document.getElementById('navObsCount')) return;
     const [sc, obs] = await Promise.all([atlasApi('getScenes.php'), atlasApi('observationController.php?summary=1')]);
@@ -55,6 +55,24 @@ const AtlasShell = (() => {
     }
   }
 
+  // Satu permintaan hitungan pada satu waktu. Panggilan yang datang saat masih
+  // dimuat cukup menandai satu putaran ulang agar angka akhir tetap segar.
+  let navCountsRun = null;
+  let navCountsDirty = false;
+  function renderNavCounts() {
+    if (navCountsRun) {
+      navCountsDirty = true;
+      return navCountsRun;
+    }
+    navCountsRun = (async () => {
+      do {
+        navCountsDirty = false;
+        await fetchNavCounts();
+      } while (navCountsDirty);
+    })().finally(() => { navCountsRun = null; });
+    return navCountsRun;
+  }
+
   function markNav(route) {
     routeLinks().forEach((link) => {
       if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
@@ -62,9 +80,10 @@ const AtlasShell = (() => {
     });
   }
 
-  function errorView(route, message) {
+  function errorView(route, message, code) {
+    const text = code ? `${message} (Kode ${code})` : message;
     return `<div class="view"><div class="title-row"><div><h1>${escapeHtml(TITLES[route] || 'Halaman')}</h1></div></div>
-      <div class="error-box" role="alert"><span class="grow">${escapeHtml(message)}</span><button type="button" class="btn sm" data-retry>Coba lagi</button></div></div>`;
+      <div class="error-box" role="alert"><span class="grow">${escapeHtml(text)}</span><button type="button" class="btn sm" data-retry>Coba lagi</button></div></div>`;
   }
 
   async function route() {
@@ -127,7 +146,10 @@ const AtlasShell = (() => {
     } catch (e) {
       if (!context.isCurrent()) return;
       console.error('[atlas] gagal merender', r, e);
-      sheet.innerHTML = errorView(r, e.message || 'Halaman gagal dimuat. Coba lagi.');
+      // Galat dari atlasRequire sudah memuat kodenya; galat lain diberi kode klien.
+      const message = e.message || 'Halaman gagal dimuat. Coba lagi.';
+      const code = e.atlasCode ? '' : (/^Gagal memuat /.test(message) ? 'E-005' : 'E-004');
+      sheet.innerHTML = errorView(r, message, code);
       sheet.querySelector('[data-retry]')?.addEventListener('click', () => api.refresh());
     }
     if (token === rendering) sheet.dataset.route = r;

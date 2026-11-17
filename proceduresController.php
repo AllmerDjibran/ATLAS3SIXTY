@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/databaseConnection.php';
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function psRespond($payload, $code = null) { httpRespond($payload, $code); }
@@ -26,6 +27,22 @@ function psScenarioRow($row) {
     $sc['version'] = hash('sha256', json_encode([$sc['title'], $sc['description'], $sc['steps'], $sc['grading'], $sc['timing']]));
     return $sc;
 }
+
+/**
+ * Peserta hanya perlu label tindakan. Kunci jawaban (correct/feedback) tetap di
+ * server untuk penilaian dan hanya dikirim ke admin yang menyunting skenario.
+ */
+function psStripAnswers(array $sc): array {
+    foreach ($sc['steps'] ?? [] as &$step) {
+        if (!is_array($step)) continue;
+        foreach ($step['tasks'] ?? [] as &$task) {
+            if (is_array($task)) unset($task['correct'], $task['feedback']);
+        }
+        unset($task);
+    }
+    unset($step);
+    return $sc;
+}
 function psAllowed(array $sc): bool {
     return psIsAdmin() || $sc['createdById'] === (int) $_SESSION['user_id'] || $sc['enrollmentScope'] === 'all'
         || in_array((int) $_SESSION['user_id'], $sc['enrolledIds'], true);
@@ -39,6 +56,8 @@ function psScenario(PDO $pdo, string $id): array {
     return $sc;
 }
 function psRunRow($row) {
+    $snapshot = psJsonCol($row['scenario_snapshot'] ?? null);
+    if (is_array($snapshot) && !psIsAdmin()) $snapshot = psStripAnswers($snapshot);
     return [
         'id' => $row['id'], 'scenarioId' => $row['scenario_id'], 'username' => $row['username'],
         'userId' => isset($row['user_id']) ? (int) $row['user_id'] : null,
@@ -46,12 +65,12 @@ function psRunRow($row) {
         'stepResults' => psJsonCol($row['step_results'], []), 'score' => (int) $row['score'],
         'passed' => (int) $row['passed'] === 1, 'timedOut' => (int) $row['timed_out'] === 1,
         'outOfOrder' => (int) $row['out_of_order'], 'createdAt' => $row['created_at'],
-        'scenarioSnapshot' => psJsonCol($row['scenario_snapshot'] ?? null),
+        'scenarioSnapshot' => $snapshot,
         'state' => $row['run_state'] ?? 'legacy', 'waitUntil' => (float) ($row['wait_until'] ?? 0) * 1000,
     ];
 }
 function psOwnedRun(PDO $pdo, string $id): array {
-    $stmt = $pdo->prepare('SELECT * FROM procedure_runs WHERE id = ?'); $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT * FROM procedure_runs WHERE id = ?' . ($pdo->inTransaction() ? ' FOR UPDATE' : '')); $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) psRespond(['status' => 'error', 'message' => 'Run tidak ditemukan. Mulai simulasi melalui server terlebih dahulu.'], 404);
     if ($row['user_id'] === null || (int) $row['user_id'] !== (int) $_SESSION['user_id']) {
@@ -113,7 +132,7 @@ $pdo = getDBConnection();
 try {
     if (!isset($_SESSION['user'])) psRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
     if (!psCanUse()) psRespond(['status' => 'error', 'message' => 'Anda tidak punya akses ke modul procedures.'], 403);
-    $columns = array_column($pdo->query('PRAGMA table_info(procedure_runs)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    $columns = array_column($pdo->query('SHOW COLUMNS FROM procedure_runs')->fetchAll(PDO::FETCH_ASSOC), 'Field');
     if (!in_array('action_log', $columns, true)) psRespond(['status' => 'error', 'message' => 'Modul Prosedur memerlukan migrasi database oleh admin sebelum digunakan.'], 503);
     $userId = (int) $_SESSION['user_id'];
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -121,9 +140,16 @@ try {
         switch ($_GET['what'] ?? '') {
             case 'scenarios':
                 $rows = $pdo->query('SELECT * FROM procedures ORDER BY created_at DESC')->fetchAll(PDO::FETCH_ASSOC);
-                psRespond(['status' => 'success', 'data' => array_values(array_filter(array_map('psScenarioRow', $rows), 'psAllowed'))]);
+                $scenarios = array_values(array_filter(array_map('psScenarioRow', $rows), 'psAllowed'));
+                if (!psIsAdmin()) $scenarios = array_map('psStripAnswers', $scenarios);
+                psRespond(['status' => 'success', 'data' => $scenarios]);
             case 'runs':
-                $stmt = $pdo->prepare("SELECT * FROM procedure_runs WHERE run_state != 'active'" . (psIsAdmin() ? '' : ' AND user_id = ?') . ' ORDER BY created_at DESC');
+                // action_log tidak pernah dipakai daftar riwayat dan bisa sangat besar;
+                // batasi juga jumlah baris agar respons tetap ringan.
+                $cols = 'id, scenario_id, username, user_id, start_time, end_time, step_results, score,
+                         passed, timed_out, out_of_order, created_at, scenario_snapshot, run_state, wait_until';
+                $stmt = $pdo->prepare("SELECT $cols FROM procedure_runs WHERE run_state != 'active'"
+                    . (psIsAdmin() ? '' : ' AND user_id = ?') . ' ORDER BY created_at DESC LIMIT 500');
                 $stmt->execute(psIsAdmin() ? [] : [$userId]);
                 psRespond(['status' => 'success', 'data' => array_map('psRunRow', $stmt->fetchAll(PDO::FETCH_ASSOC))]);
             case 'users':
@@ -155,9 +181,15 @@ try {
         if (!in_array($scope, ['all', 'selected'], true) || ($scope === 'all' && $ids)) psRespond(['status' => 'error', 'message' => 'Cakupan peserta tidak valid.'], 422);
         if ($scope === 'all' && $oldSc && $oldSc['enrollmentScope'] !== 'all' && ($sc['confirmEnrollmentAll'] ?? false) !== true) psRespond(['status' => 'error', 'message' => 'Konfirmasi diperlukan untuk membuka skenario kepada semua pengguna.'], 422);
         $stmt = $pdo->prepare('INSERT INTO procedures (id,title,description,steps,grading,timing,enrolled,created_by,created_by_id,enrolled_ids,enrollment_scope)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,steps=excluded.steps,
-            grading=excluded.grading,timing=excluded.timing,enrolled_ids=excluded.enrolled_ids,enrollment_scope=excluded.enrollment_scope');
+            VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),steps=VALUES(steps),
+            grading=VALUES(grading),timing=VALUES(timing),enrolled_ids=VALUES(enrolled_ids),enrollment_scope=VALUES(enrollment_scope)');
         $stmt->execute([$id, $title, trim((string) ($sc['description'] ?? '')) ?: null, json_encode(array_values($sc['steps'] ?? [])), json_encode($sc['grading'] ?? null), json_encode($sc['timing'] ?? null), '[]', $_SESSION['user'], $userId, json_encode($ids), $scope]);
+        activityLog($pdo, 'procedure', $old ? 'procedure.scenario_update' : 'procedure.scenario_create',
+            ($old ? 'Memperbarui' : 'Menambahkan') . " skenario prosedur '$title'.",
+            ['scenario_id' => $id, 'title' => $title, 'steps' => count($sc['steps'] ?? [])], [
+                'entity' => 'prosedur',
+                'entity_id' => $id,
+            ]);
         psRespond(['status' => 'success', 'message' => $old ? 'Skenario berhasil diperbarui.' : 'Skenario berhasil ditambahkan.', 'data' => ['id' => $id]]);
     }
 
@@ -170,6 +202,12 @@ try {
         $id = 'run_' . bin2hex(random_bytes(16));
         $stmt = $pdo->prepare("INSERT INTO procedure_runs (id,scenario_id,username,user_id,start_time,step_results,scenario_snapshot,run_state,action_log) VALUES (?,?,?,?,?,?,?,'active','[]')");
         $stmt->execute([$id, $sc['id'], $_SESSION['user'], $userId, psNow(), json_encode($results), json_encode($snapshot)]);
+        activityLog($pdo, 'procedure', 'procedure.run_start',
+            "Memulai simulasi prosedur '{$sc['title']}'.",
+            ['scenario_id' => $sc['id'], 'run_id' => $id], [
+                'entity' => 'prosedur',
+                'entity_id' => $sc['id'],
+            ]);
         psRunResponse(psOwnedRun($pdo, $id), 'Simulasi dimulai.');
     }
 
@@ -183,7 +221,21 @@ try {
         if ($row['run_state'] === 'complete') { $pdo->commit(); psRunResponse($row, 'Hasil simulasi sudah tersimpan.'); }
         psScenario($pdo, $row['scenario_id']);
         if ($action === 'save_run' || psTimedOut($row, $sc)) {
-            $row = psComplete($pdo, $row, $sc); $pdo->commit(); psRunResponse($row, 'Hasil simulasi berhasil disimpan.');
+            $row = psComplete($pdo, $row, $sc); $pdo->commit();
+            activityLog($pdo, 'procedure', 'procedure.run_complete',
+                "Menyelesaikan simulasi prosedur '{$sc['title']}' dengan skor {$row['score']}.",
+                [
+                    'scenario_id' => $row['scenario_id'],
+                    'run_id' => $row['id'],
+                    'score' => (int) $row['score'],
+                    'passed' => (bool) $row['passed'],
+                    'timed_out' => (bool) $row['timed_out'],
+                ], [
+                    'severity' => $row['passed'] ? 'info' : 'warning',
+                    'entity' => 'prosedur',
+                    'entity_id' => (string) $row['scenario_id'],
+                ]);
+            psRunResponse($row, 'Hasil simulasi berhasil disimpan.');
         }
         $step = $payload['stepIndex'] ?? null; $task = $payload['taskIndex'] ?? null; $requestId = $payload['requestId'] ?? '';
         if (!is_int($step) || !is_int($task) || !isset($sc['steps'][$step]['tasks'][$task]) || !is_string($requestId) || !preg_match('/\A[a-zA-Z0-9_-]{8,100}\z/', $requestId)) psRespond(['status' => 'error', 'message' => 'Pilihan tindakan tidak valid.'], 422);
@@ -223,6 +275,13 @@ try {
         $table = $action === 'delete_scenario' ? 'procedures' : 'procedure_runs';
         $stmt = $pdo->prepare("DELETE FROM $table WHERE id=?"); $stmt->execute([$id]);
         if (!$stmt->rowCount()) psRespond(['status' => 'error', 'message' => 'Data tidak ditemukan (mungkin sudah dihapus).'], 404);
+        activityLog($pdo, 'procedure', $action,
+            ($action === 'delete_scenario' ? 'Menghapus skenario prosedur' : 'Menghapus hasil simulasi') . " '$id'.",
+            ['id' => $id], [
+                'severity' => 'warning',
+                'entity' => 'prosedur',
+                'entity_id' => $id,
+            ]);
         psRespond(['status' => 'success', 'message' => ($action === 'delete_scenario' ? 'Skenario' : 'Hasil simulasi') . ' berhasil dihapus.']);
     }
     psRespond(['status' => 'error', 'message' => 'Action tidak dikenal.'], 405);

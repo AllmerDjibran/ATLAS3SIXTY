@@ -10,6 +10,7 @@ require_once __DIR__ . '/databaseConnection.php';
 
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -28,22 +29,27 @@ function piIsAdmin() {
 }
 
 function piSetting(PDO $pdo, $key, $default = '') {
-    $stmt = $pdo->prepare('SELECT value FROM settings WHERE key = ?');
+    $stmt = $pdo->prepare('SELECT value FROM settings WHERE `key` = ?');
     $stmt->execute([$key]);
     $value = $stmt->fetchColumn();
     return $value === false || $value === null ? $default : $value;
 }
 
 function piSetSetting(PDO $pdo, $key, $value) {
-    $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES (?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+    $stmt = $pdo->prepare("INSERT INTO settings (`key`, value) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE value = VALUES(value)");
     $stmt->execute([$key, $value]);
 }
 
 function piConfig(PDO $pdo) {
     //baseUrl diisi persis seperti di AssetVerse, mis. https://server/piwebapi/
+    $baseUrl = rtrim(piSetting($pdo, 'pi_base_url'), '/');
+    // Hanya HTTP(S) yang boleh dipanggil curl; nilai lama tanpa skema diabaikan.
+    if ($baseUrl !== '' && !in_array(strtolower((string) parse_url($baseUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+        $baseUrl = '';
+    }
     return [
-        'baseUrl' => rtrim(piSetting($pdo, 'pi_base_url'), '/'),
+        'baseUrl' => $baseUrl,
         'username' => piSetting($pdo, 'pi_username'),
         // Password bisa disimpan di environment (ATLAS_PI_PASSWORD) agar tidak ada di database
         'password' => getenv('ATLAS_PI_PASSWORD') ?: piSetting($pdo, 'pi_password'),
@@ -73,6 +79,9 @@ function piHttp($method, $url, $config, $body = null) {
         CURLOPT_HTTPHEADER => ['Accept: application/json'],
         CURLOPT_SSL_VERIFYPEER => !$config['insecureTls'],
         CURLOPT_SSL_VERIFYHOST => $config['insecureTls'] ? 0 : 2,
+        // Hanya HTTP(S): cegah file://, gopher://, dan skema lain lewat curl.
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
     ]);
     if ($config['username'] !== '') {
         // PI Web API umumnya memakai Windows Integrated Auth (Negotiate/NTLM);
@@ -115,11 +124,11 @@ function piHttp($method, $url, $config, $body = null) {
  */
 function piNormalize($piTag, $content) {
     if (!is_array($content)) {
-        return ['piTag' => $piTag, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'error' => 'Konten respons tidak valid'];
+        return ['piTag' => $piTag, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-509', 'error' => 'Konten respons tidak valid'];
     }
     $value = $content['Value'] ?? null;
     if (isset($content['Good']) && $content['Good'] === false) {
-        return ['piTag' => $piTag, 'value' => null, 'timestamp' => $content['Timestamp'] ?? null, 'uom' => '', 'status' => 'Error', 'error' => 'Kualitas data buruk (Good=false)'];
+        return ['piTag' => $piTag, 'value' => null, 'timestamp' => $content['Timestamp'] ?? null, 'uom' => '', 'status' => 'Error', 'code' => 'E-510', 'error' => 'Kualitas data buruk (Good=false)'];
     }
     $digital = (is_array($value) && isset($value['Name'])) ? $value['Name'] : null;
     return [
@@ -147,7 +156,7 @@ function piWebId(PDO $pdo, $path, $config) {
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . $endpoint . urlencode($path), $config);
         if ($ok && is_array($data) && !empty($data['WebId'])) {
             $webId = $data['WebId'];
-            $ins = $pdo->prepare('INSERT INTO pi_webids (path, webid) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET webid = excluded.webid');
+            $ins = $pdo->prepare('INSERT INTO pi_webids (path, webid) VALUES (?, ?) ON DUPLICATE KEY UPDATE webid = VALUES(webid)');
             $ins->execute([$path, $webId]);
             return $webId;
         }
@@ -189,7 +198,7 @@ function piParseBatchResponse($data, array $keys) {
     foreach ($keys as $key => $path) {
         $r = $entries[$key] ?? null;
         if (!$r || ($r['Code'] ?? 0) != 200) {
-            $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'error' => 'Batch status ' . ($r['Code'] ?? '?')];
+            $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-511', 'error' => 'Batch status ' . ($r['Code'] ?? '?')];
         } else {
             $results[] = piNormalize($path, $r['Body'] ?? null);
         }
@@ -208,6 +217,10 @@ if (!piApproved()) {
     piRespond(['status' => 'error', 'message' => 'Akses ditolak. Akun Anda belum disetujui.'], 403);
 }
 
+// Semua aksi PI hanya membaca sesi. Lepas lock sebelum curl: permintaan PI bisa
+// lambat dan tanpa ini polling sesi di tab lain ikut tertahan.
+session_write_close();
+
 try {
     // ---------- READ settings ----------
     if ($method === 'GET' && $action === 'settings') {
@@ -223,6 +236,7 @@ try {
                 'baseUrl' => $config['baseUrl'],
                 'username' => $config['username'],
                 'hasPassword' => $config['password'] !== '',
+                'passwordManagedByEnv' => getenv('ATLAS_PI_PASSWORD') !== false && getenv('ATLAS_PI_PASSWORD') !== '',
                 'insecureTls' => $config['insecureTls'],
             ];
         }
@@ -236,8 +250,11 @@ try {
         }
 
         $baseUrl = trim($_POST['base_url'] ?? '');
-        if ($baseUrl !== '' && !filter_var($baseUrl, FILTER_VALIDATE_URL)) {
-            piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus URL lengkap, mis. https://server/piwebapi).'], 422);
+        if ($baseUrl !== '') {
+            $baseScheme = strtolower((string) parse_url($baseUrl, PHP_URL_SCHEME));
+            if (!filter_var($baseUrl, FILTER_VALIDATE_URL) || !in_array($baseScheme, ['http', 'https'], true)) {
+                piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus diawali http:// atau https://, mis. https://server/piwebapi).'], 422);
+            }
         }
 
         $poll = intval($_POST['poll_interval'] ?? 60);
@@ -252,6 +269,9 @@ try {
         piSetSetting($pdo, 'pi_username', trim($_POST['username'] ?? ''));
         $password = $_POST['password'] ?? '';
         if ($password !== '' && $password !== PI_PASS_PLACEHOLDER) {
+            if (getenv('ATLAS_PI_PASSWORD') !== false && getenv('ATLAS_PI_PASSWORD') !== '') {
+                piRespond(['status' => 'error', 'message' => 'Password PI dikelola lewat environment ATLAS_PI_PASSWORD dan tidak dapat diubah dari sini.'], 422);
+            }
             piSetSetting($pdo, 'pi_password', $password);
         }
         piSetSetting($pdo, 'pi_poll_interval', (string) $poll);
@@ -260,6 +280,15 @@ try {
 
         // Konfigurasi berubah -> cache WebId tidak relevan lagi
         $pdo->exec('DELETE FROM pi_webids');
+
+        activityLog($pdo, 'settings', 'settings.pi', 'Memperbarui pengaturan PI Historian.', [
+            'base_url' => $baseUrl,
+            'username' => trim($_POST['username'] ?? ''),
+            'poll_interval' => $poll,
+            'stale_minutes' => $stale,
+            'insecure_tls' => !empty($_POST['insecure_tls']),
+            'password_changed' => $password !== '' && $password !== PI_PASS_PLACEHOLDER,
+        ], ['severity' => 'warning', 'entity' => 'pengaturan', 'entity_id' => 'pi']);
 
         piRespond(['status' => 'success', 'message' => 'Pengaturan PI berhasil diperbarui.']);
     }
@@ -313,7 +342,7 @@ try {
                     $allowedPaths[] = $p;
                 } else {
                     $denied[] = ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '',
-                        'status' => 'Error', 'error' => 'Tag tidak diizinkan.'];
+                        'status' => 'Error', 'code' => 'E-102', 'error' => 'Tag tidak diizinkan.'];
                 }
             }
             $paths = $allowedPaths;
@@ -326,7 +355,7 @@ try {
         $config = piConfig($pdo);
         if ($config['baseUrl'] === '') {
             piRespond(['status' => 'success', 'data' => array_merge($denied, array_map(
-                fn($p) => ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Not Configured', 'error' => 'PI not configured'],
+                fn($p) => ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Not Configured', 'code' => 'E-908', 'error' => 'PI not configured'],
                 $paths
             ))]);
         }
@@ -363,13 +392,13 @@ try {
                 // Batch gagal / format tak dikenal -> fallback per-tag
                 foreach ($keys as $path) {
                     [$vOk, $vData] = piHttp('GET', $config['baseUrl'] . '/streams/' . $webIds[$path] . '/value', $config);
-                    $results[] = $vOk ? piNormalize($path, $vData) : piNormalize($path, null) + ['error' => $vData];
+                    $results[] = $vOk ? piNormalize($path, $vData) : piNormalize($path, null) + ['code' => 'E-511', 'error' => $vData];
                 }
             }
         }
 
         foreach ($resolveErrors as $path => $message) {
-            $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'error' => $message];
+            $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-511', 'error' => $message];
         }
 
         piRespond(['status' => 'success', 'data' => array_merge($results, $denied)]);

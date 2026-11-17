@@ -1,6 +1,5 @@
 // Helper e2e aplikasi: server terisolasi, database contoh yang bisa direset,
 // dan login lewat form Masuk sungguhan (bukan API langsung).
-import { copyFileSync, rmSync } from 'node:fs';
 import { startServer } from './server.mjs';
 import { openPage } from './browser.mjs';
 
@@ -14,21 +13,18 @@ export const ACCOUNTS = {
 
 export async function setup({ width = 1440, height = 900 } = {}) {
   const server = await startServer();
-  const page = await openPage(server.baseUrl + '/index.php', { width, height, tileUrl: server.tileUrl });
-  return { server, page, url: server.baseUrl + '/index.php' };
+  try {
+    const page = await openPage(server.baseUrl + '/index.php', { width, height, tileUrl: server.tileUrl });
+    return { server, page, url: server.baseUrl + '/index.php' };
+  } catch (error) {
+    await server.stop();
+    throw error;
+  }
 }
 
-// Kembalikan database ke templat hasil seed; sama dengan AtlasStore.reset di prototipe.
-// Windows kadang masih mengunci file sesaat setelah request terakhir, jadi penghapusan diulang.
+// Kembalikan skema MySQL milik server ke data contoh dan urutan ID awal.
 export function resetDb(server) {
-  for (const suffix of ['', '-wal', '-shm', '-journal']) {
-    const file = server.dbPath + suffix;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      try { rmSync(file, { force: true }); break; }
-      catch (e) { if (attempt === 19) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150); }
-    }
-  }
-  copyFileSync(server.templateDb, server.dbPath);
+  server.reset();
 }
 
 // Reset data + sesi, muat ulang halaman, lalu (bila diminta) login dan buka rute.

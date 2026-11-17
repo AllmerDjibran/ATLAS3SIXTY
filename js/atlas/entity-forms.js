@@ -35,7 +35,7 @@
 
   // ---------- isi formulir ----------
   function tagFields(t) {
-    return `${field('tf-label', 'Nomor tag', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
+    return `${field('tf-label', 'Nomor tag <span class="req" aria-hidden="true">*</span>', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
         <div class="form-grid"><div class="field"><label for="tf-icon">Ikon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
           ${field('tf-link', 'Tautan', t ? t.link : '', 'inputmode="url" placeholder="https://..."')}</div>
         <div class="field"><label for="tf-description">Keterangan</label><textarea class="input" id="tf-description" rows="2">${escapeHtml(t ? t.description || '' : '')}</textarea></div>
@@ -50,10 +50,10 @@
           <span class="hint" id="tf-ds-h">${t && t.datasheet_url ? 'Sudah ada datasheet. Pilih file untuk mengganti.' : 'Maksimal 20 MB.'} Bila URL dan file sama-sama diisi, file yang dipakai.</span></div>`;
   }
   function obsFields(o) {
-    const types = Object.keys(ATLAS_OBS_TYPE_LABEL);
-    return `${field('of-title', 'Judul', o ? o.title : '', 'required maxlength="200" autocomplete="off"')}
+    const types = Object.keys(ATLAS_OBS_TYPE_LABEL).map((x) => [x, ATLAS_OBS_TYPE_LABEL[x], ATLAS_OBS_TYPE_ICON[x]]);
+    return `${field('of-title', 'Judul <span class="req" aria-hidden="true">*</span>', o ? o.title : '', 'required maxlength="200" autocomplete="off"')}
         <div class="form-grid">
-          <div class="field"><label for="of-type">Jenis</label><select class="input sm" id="of-type">${types.map((x) => `<option value="${escapeHtml(x)}" ${(o ? o.type : 'Other') === x ? 'selected' : ''}>${escapeHtml(ATLAS_OBS_TYPE_LABEL[x])}</option>`).join('')}</select></div>
+          <div class="field"><label for="of-type-btn">Jenis</label>${atlasIconSelectHtml('of-type', types, o ? o.type : 'Other', { listLabel: 'Jenis temuan' })}</div>
           <div class="field"><label for="of-status">Status</label><select class="input sm" id="of-status">${OBS_STATUSES.map((x) => `<option value="${x}" ${(o ? o.status : 'Open') === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select></div>
           ${field('of-pic', 'PIC', o ? o.pic : '', 'maxlength="100"')}${field('of-due', 'Tenggat', o ? o.due_date : '', 'type="date"')}
         </div>
@@ -64,7 +64,7 @@
   }
   // d = linkData(...); others = scene tujuan yang boleh dipilih; arrivalBtn = tombol pengatur pandangan saat tiba.
   function linkFields(d, others, arrivalBtn) {
-    return `<div class="field"><label for="lf-target">Scene tujuan</label><select class="input sm" id="lf-target"><option value="">Pilih scene</option>${others.map((s) => `<option value="${s.id}" ${String(d.target_scene_id) === String(s.id) ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('')}</select></div>
+    return `<div class="field"><label for="lf-target">Scene tujuan <span class="req" aria-hidden="true">*</span></label><select class="input sm" id="lf-target" required aria-required="true"><option value="">Pilih scene</option>${others.map((s) => `<option value="${s.id}" ${String(d.target_scene_id) === String(s.id) ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('')}</select></div>
         ${field('lf-label', 'Label panah', d.label, 'maxlength="200" autocomplete="off" placeholder="mis. Ke kolom T-101"')}
         <div class="field"><label for="lf-symbol">Arah panah</label><select class="input sm" id="lf-symbol">${SYMBOLS.map(([v, t]) => `<option value="${v}" ${d.symbol === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <fieldset class="arrival"><legend>Pandangan saat tiba</legend>
@@ -92,9 +92,9 @@
     }
     form.querySelector('#of-media').addEventListener('change', async (e) => {
       for (const file of [...e.target.files]) {
-        if (media.length >= 5) { atlasToast.error('Maksimal 5 media per observation.'); break; }
+        if (media.length >= 5) { atlasToast.error('Maksimal 5 media per observation. (Kode E-008)'); break; }
         const up = await atlasApi('observationController.php', { method: 'POST', form: { action: 'upload_media' }, files: { file } });
-        if (up.status !== 'success') { atlasToast.error(up.message); continue; }
+        if (up.status !== 'success') { atlasToast.error(atlasErrText(up)); continue; }
         media.push(up.path); onChange();
       }
       e.target.value = '';
@@ -155,6 +155,7 @@
   }
   function restore(form, v) {
     Object.entries(v || {}).forEach(([id, val]) => { const el = form.querySelector('#' + id); if (el && el.type !== 'file') el.value = val; });
+    atlasSyncIconSelects(form);
   }
 
   window.AtlasEntityForms = {

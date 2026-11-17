@@ -128,7 +128,7 @@ const AtlasProcedureRun = (() => {
     try {
       const r = await post({ action: 'choose_task', runId: current.run.id, ...current.pendingChoice });
       if (active !== current) return;
-      if (r.status !== 'success') { current.error = r.message || 'Tindakan belum terkonfirmasi. Coba lagi.'; return; }
+      if (r.status !== 'success') { current.error = atlasErrText(r, 'Tindakan belum terkonfirmasi. Coba lagi.'); return; }
       current.pendingChoice = null;
       acceptResult(current, r.data);
       current.feedback = r.data.feedback;
@@ -152,7 +152,7 @@ const AtlasProcedureRun = (() => {
     try {
       const r = await post({ action: 'save_run', runId: current.run.id });
       if (active !== current) return;
-      if (r.status !== 'success') { current.error = r.message || 'Hasil belum tersimpan. Coba lagi.'; return; }
+      if (r.status !== 'success') { current.error = atlasErrText(r, 'Hasil belum tersimpan. Coba lagi.'); return; }
       acceptResult(current, r.data);
       atlasToast.respond(r);
     } finally {

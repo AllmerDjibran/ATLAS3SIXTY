@@ -13,6 +13,28 @@
 require_once __DIR__ . '/databaseConnection.php';
 require_once __DIR__ . '/httpResponse.php';
 
+/**
+ * Deteksi HTTPS yang juga bekerja di balik reverse proxy.
+ * ATLAS_FORCE_HTTPS=1 dipakai bila TLS diterminasi di depan aplikasi;
+ * X-Forwarded-Proto hanya dipercaya saat ATLAS_TRUST_PROXY=1.
+ */
+function pv_requestIsHttps(): bool {
+    $force = getenv('ATLAS_FORCE_HTTPS');
+    if ($force !== false && $force !== '' && $force !== '0') {
+        return true;
+    }
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    if (getenv('ATLAS_TRUST_PROXY') === '1') {
+        $proto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+        if ($proto === 'https') {
+            return true;
+        }
+    }
+    return false;
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     // Tanpa batas idle: sesi server tetap hidup selama cookie sesi masih ada di browser.
     ini_set('session.gc_maxlifetime', (string) (60 * 60 * 24 * 30));
@@ -21,7 +43,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure'   => pv_requestIsHttps(),
     ]);
     session_start();
 }
@@ -33,7 +55,10 @@ if (!headers_sent()) {
     header('X-Frame-Options: DENY');
     // Ke situs lain hanya origin yang dikirim (tile OpenStreetMap mewajibkan Referer)
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    header("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+    if (pv_requestIsHttps()) {
+        header('Strict-Transport-Security: max-age=31536000');
+    }
 }
 
 // ---------- Sesi terikat pada proses server ----------
@@ -95,7 +120,7 @@ function pv_csrfValid($fallback = null): bool {
 function pv_csrfReject(): void {
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['status' => 'error', 'message' => 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.']);
+    echo json_encode(atlasWithErrorCode(['status' => 'error', 'message' => 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.']));
     exit;
 }
 

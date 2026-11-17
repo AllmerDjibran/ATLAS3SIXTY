@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-// Seed akun uji pada database sementara (dipanggil tests/api.sh).
-// Usage: ATLAS_DB_PATH=/path/db.sqlite php tests/fixtures/seed.php /path/app
+// Seed akun uji pada skema MySQL milik harness (dipanggil tests/api.sh).
+// Requires ATLAS_DB_NAME and ATLAS_TEST_DB_OWNER_FILE from mysql_test_database.php create.
 
 $app = $argv[1] ?? '';
 if ($app === '' || !is_file($app . '/databaseConnection.php')) {
@@ -13,8 +13,8 @@ if ($app === '' || !is_file($app . '/databaseConnection.php')) {
     exit(2);
 }
 
-require $app . '/databaseConnection.php';
-$pdo = getDBConnection();
+require_once __DIR__ . '/mysql_test_database.php';
+$pdo = atlasTestDBInitialize($app);
 
 $password = password_hash('TestPass#2026', PASSWORD_DEFAULT);
 $users = [

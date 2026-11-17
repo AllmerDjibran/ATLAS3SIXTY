@@ -58,6 +58,7 @@ function loadUtils(options = {}) {
         document,
         location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
         localStorage: { getItem() { return null; }, setItem() {} },
+        addEventListener() {},
         URL,
         Headers,
         Request,
@@ -171,6 +172,7 @@ function loadUtilsForToast() {
         document,
         location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
         localStorage: { getItem() { return null; }, setItem() {} },
+        addEventListener() {},
         URL,
         Headers,
         Request,
@@ -332,6 +334,33 @@ async function main() {
         assert.ok(wrap, 'kontainer toast dibuat');
         const active = wrap.children.filter((el) => !el.classList.contains('atlas-toast-out'));
         assert.equal(active.length, 5);
+    });
+
+    console.log('\n=== Kode galat ===');
+    test('atlasErrText menambahkan kode dari balasan server', () => {
+        assert.equal(sandbox.atlasErrText({ message: 'Scene gagal disimpan.', code: 'E-306' }), 'Scene gagal disimpan. (Kode E-306)');
+    });
+    test('atlasErrText memakai pesan cadangan tanpa kode', () => {
+        assert.equal(sandbox.atlasErrText({}, 'Coba lagi.'), 'Coba lagi.');
+        assert.equal(sandbox.atlasErrText(null, 'Coba lagi.'), 'Coba lagi.');
+    });
+    test('atlasErrCode membaca code, error_code, dan atlasCode', () => {
+        assert.equal(sandbox.atlasErrCode({ code: 'E-101' }), 'E-101');
+        assert.equal(sandbox.atlasErrCode({ error_code: 'E-202' }), 'E-202');
+        const error = new Error('x');
+        error.atlasCode = 'E-004';
+        assert.equal(sandbox.atlasErrCode(error), 'E-004');
+    });
+    test('atlasItemErr memakai error + code per item', () => {
+        assert.equal(sandbox.atlasItemErr({ error: 'Batch status 400', code: 'E-511' }), 'Batch status 400 (Kode E-511)');
+        assert.equal(sandbox.atlasItemErr({ error: 'Galat PI' }), 'Galat PI');
+    });
+    test('atlasRequire melempar pesan berkode dan menyimpan atlasCode', () => {
+        let thrown = null;
+        try { sandbox.atlasRequire({ status: 'error', message: 'Akses ditolak.', code: 'E-102' }); } catch (e) { thrown = e; }
+        assert.ok(thrown && typeof thrown.message === 'string');
+        assert.equal(thrown.message, 'Akses ditolak. (Kode E-102)');
+        assert.equal(thrown.atlasCode, 'E-102');
     });
 
     console.log('\n=== Penilaian simulasi prosedur ===');

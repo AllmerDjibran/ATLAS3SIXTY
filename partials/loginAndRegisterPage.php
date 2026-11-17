@@ -21,9 +21,9 @@ if (!$isLoggedIn):
         $pvLogoutReason = (string) ($_COOKIE['pv_logout_reason'] ?? '');
     }
     $pvLogoutMessages = [
-        'concurrent' => 'Sesi Anda dihentikan karena akun ini login di tempat lain.',
-        'offline'    => 'Sesi Anda diakhiri karena koneksi terputus.',
-        'restart'    => 'Sesi Anda diakhiri karena server dinyalakan ulang.',
+        'concurrent' => 'Sesi Anda dihentikan karena akun ini login di tempat lain. (Kode E-104)',
+        'offline'    => 'Sesi Anda diakhiri karena koneksi terputus. (Kode E-115)',
+        'restart'    => 'Sesi Anda diakhiri karena server dinyalakan ulang. (Kode E-105)',
     ];
     $pvLogoutNotice = $pvLogoutMessages[$pvLogoutReason] ?? '';
 ?>

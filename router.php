@@ -32,8 +32,9 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
     if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', rtrim($path, '/. '))) return true;
     // Folder uploads hanya untuk media; jangan pernah mengeksekusi skrip di sana.
     if (preg_match('#^/?uploads/.*\.(php\d*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$#i', $path)) return true;
-    // Skrip pengujian/alat bantu tidak boleh dijalankan lewat HTTP (hanya CLI).
-    if (preg_match('#^/?(tests|tools)/.*\.(php\d*|phtml|phar|cgi|pl|py|sh)$#i', $path)) return true;
+    // Folder pengujian/alat bantu hanya untuk CLI. Satu-satunya aset yang boleh
+    // diakses lewat HTTP adalah tile peta yang dibutuhkan uji e2e.
+    if (preg_match('#^/?(tests|tools)/#i', $path) && !preg_match('#^/?tests/fixtures/tile\.png$#i', $path)) return true;
 
     // Cek ulang setelah path dinormalisasi filesystem (mis. "database./" di Windows)
     $real = realpath($root . $path);
@@ -42,7 +43,7 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
         if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
         if (preg_match('#(^|/)\.#', $rel)) return true;
         if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', $rel)) return true;
-        if (preg_match('#^/?(tests|tools)/.*\.(php\d*|phtml|phar|cgi|pl|py|sh)$#i', $rel)) return true;
+        if (preg_match('#^/?(tests|tools)/#i', $rel) && !preg_match('#^/?tests/fixtures/tile\.png$#i', $rel)) return true;
     }
     return false;
 }
@@ -62,6 +63,14 @@ if (PHP_SAPI === 'cli-server' && extension_loaded('zlib') && !ini_get('zlib.outp
         ini_set('zlib.output_compression', '1');
         ini_set('zlib.output_compression_level', '6');
     }
+}
+
+// Media unggahan tidak pernah disajikan sebagai file statis. Semua permintaan
+// /uploads/ lewat serveUpload.php agar sesi login dan status akun diperiksa.
+if (preg_match('#^/uploads(/|$)#', $path)) {
+    $_GET['f'] = substr($path, strlen('/uploads/'));
+    require $root . '/serveUpload.php';
+    return true;
 }
 
 // Cache panjang hanya untuk aset statis dan media unggahan (namanya unik/acak,

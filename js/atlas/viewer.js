@@ -70,7 +70,7 @@ const AtlasViewer = (() => {
       if (state.selected && !findSelected()) state.selected = null;
       renderHead(); renderHorizon(); renderInspector(); markSelected();
       if (pano && api.loaded) startPi();
-    } catch (e) { if (isSceneCurrent(token) && request === dataToken) showError(e.message); }
+    } catch (e) { if (isSceneCurrent(token) && request === dataToken) showError(e.atlasCode ? e.message : `${e.message} (Kode E-006)`); }
   }
 
   // ---------- hotspot ----------
@@ -126,7 +126,7 @@ const AtlasViewer = (() => {
     const token = sceneToken;
     const r = await atlasApi(`observationController.php?id=${id}`);
     if (!isSceneCurrent(token) || !state.obs.includes(o)) return;
-    if (r.status !== 'success' || !r.data) { showError(r.message || 'Detail temuan tidak bisa dimuat.'); return; }
+    if (r.status !== 'success' || !r.data) { showError(atlasErrText(r, 'Detail temuan tidak bisa dimuat.')); return; }
     o.media = (Array.isArray(r.data.media) ? r.data.media : [])
       .map((m) => (typeof m === 'string' ? m : m && m.path)).filter(Boolean);
     o.created_at = r.data.created_at || o.created_at;
@@ -265,7 +265,7 @@ const AtlasViewer = (() => {
   function piText(c) {
     if (!c) return '-';
     if (c.status === 'Not Configured') return 'PI belum dikonfigurasi';
-    if (c.error || c.status === 'Error') return c.error || 'Galat PI';
+    if (c.error || c.status === 'Error') return atlasItemErr(c, 'Galat PI');
     if (c.value === null || c.value === undefined) return '-';
     if (typeof c.value === 'object' && c.value.Name) return String(c.value.Name);   // digital state
     const n = Number(c.value);
@@ -292,7 +292,7 @@ const AtlasViewer = (() => {
     const c = piCache[t.pi_tag];
     const tagHtml = `<span class="mono">${escapeHtml(t.pi_tag)}</span>`;
     if (piError && !c) {
-      meta.innerHTML = `<span class="neg">Nilai PI tidak bisa dibaca dari server.</span> <button type="button" class="link" id="piRetry">Coba lagi</button>`;
+      meta.innerHTML = `<span class="neg">${escapeHtml(piError)}</span> <button type="button" class="link" id="piRetry">Coba lagi</button>`;
       document.getElementById('piRetry').addEventListener('click', () => startPi());
       return;
     }
@@ -313,13 +313,25 @@ const AtlasViewer = (() => {
     if (!piCfg) {
       const r = await atlasApi('piController.php?action=settings');
       if (!valid()) return;
-      if (r.status !== 'success') { piError = r.message; paintPi(); return; }
+      if (r.status !== 'success') { piError = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); paintPi(); return; }
       piCfg = r.data;
     }
     const poll = async () => {
-      const r = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: tags.map((t) => t.pi_tag) } });
-      if (!valid()) return;
-      if (r.status === 'success') { piError = null; r.data.forEach((d) => { piCache[d.piTag] = d; }); } else piError = r.message || 'galat';
+      const paths = tags.map((t) => t.pi_tag);
+      const values = [];
+      let error = null;
+      // Server membatasi 100 tag per batch; pecah agar scene besar tetap terbaca.
+      for (let i = 0; i < paths.length; i += 100) {
+        const r = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: paths.slice(i, i + 100) } });
+        if (!valid()) return;
+        if (r.status !== 'success') { error = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); break; }
+        if (Array.isArray(r.data)) values.push(...r.data);
+      }
+      if (error) piError = error;
+      else {
+        piError = null;
+        values.forEach((d) => { piCache[d.piTag] = d; });
+      }
       paintPi();
     };
     await poll();
@@ -333,7 +345,7 @@ const AtlasViewer = (() => {
     return `<section class="sel-panel" data-sel="obs-${o.id}">
       <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><span class="id">${escapeHtml(o.observation_id)}</span></div>
       <h2 class="sel-title">${escapeHtml(o.title)}</h2>
-      <dl class="kv"><dt>Jenis</dt><dd>${escapeHtml(window.ATLAS_OBS_TYPE_LABEL ? ATLAS_OBS_TYPE_LABEL[o.type] || o.type : o.type)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
+      <dl class="kv"><dt>Jenis</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
         <dt>Tenggat</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` · <span class="${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">Tanpa tenggat</span>'}</dd></dl>
       ${o.description ? `<p class="sel-desc">${escapeHtml(o.description)}</p>` : ''}
       ${o.media && o.media.length ? `<div class="media-row">${o.media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Buka lampiran ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : ''}
@@ -389,11 +401,11 @@ const AtlasViewer = (() => {
         });
         instance.on('error', (m) => {
           if (!isSceneCurrent(token) || pano !== instance) return finish(false);
-          AtlasPanoCache.hide(); showError('Panorama tidak bisa dimuat: ' + String(m).replace(/<[^>]+>/g, '')); finish(false);
+          AtlasPanoCache.hide(); showError('Panorama tidak bisa dimuat: ' + String(m).replace(/<[^>]+>/g, '') + ' (Kode E-007)'); finish(false);
         });
         renderHorizon(); renderInspector();
       } catch (e) {
-        if (isSceneCurrent(token)) { AtlasPanoCache.hide(); showError(e.message); }
+        if (isSceneCurrent(token)) { AtlasPanoCache.hide(); showError(`${e.message} (Kode E-007)`); }
         finish(false);
       }
     };

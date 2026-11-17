@@ -3,14 +3,14 @@ require_once 'databaseConnection.php';
 
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
 $pdo = getDBConnection();
 $method = $_SERVER['REQUEST_METHOD'];
 
-// Simbol arah yang diizinkan (harus sinkron dengan CHECK constraint kolom
-// nav_links.symbol di databaseConnection.php)
+// Simbol harus sama dengan CHECK nav_links.symbol di database/schema_mysql.sql.
 $allowedSymbols = ['up', 'down', 'right', 'left', 'up-right', 'up-left', 'down-right', 'down-left'];
 
 function nlCanRead() {
@@ -109,6 +109,9 @@ try {
             if (!count($updates)) {
                 nlRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.'], 422);
             }
+            if (count($updates) > 500) {
+                nlRespond(['status' => 'error', 'message' => 'Maksimal 500 tautan per penyimpanan massal.'], 422);
+            }
 
             $editable = ['target_scene_id', 'label', 'symbol', 'pitch', 'yaw', 'target_pitch', 'target_yaw'];
 
@@ -197,6 +200,12 @@ try {
             ");
             $out->execute();
 
+            activityLog($pdo, 'link', 'link.bulk_update',
+                "Memperbarui $saved tautan scene sekaligus.",
+                ['rows' => $saved, 'ids' => array_slice(array_map(fn($u) => (int) ($u['id'] ?? 0), $updates), 0, 100)], [
+                    'entity' => 'tautan',
+                ]);
+
             nlRespond([
                 'status' => 'success',
                 'message' => "Nav link berhasil diperbarui ($saved baris).",
@@ -257,6 +266,13 @@ try {
                 nlRespond(['status' => 'error', 'message' => 'Nav link tidak ditemukan atau tidak ada perubahan yang disimpan.'], 404);
             }
 
+            activityLog($pdo, 'link', 'link.update', 'Memperbarui tautan scene.', [
+                'scene_id' => $sceneId,
+                'target_scene_id' => $targetSceneId,
+                'label' => $label,
+                'symbol' => $symbol,
+            ], ['entity' => 'tautan', 'entity_id' => (string) $id]);
+
             nlRespond(['status' => 'success', 'message' => 'Nav link berhasil diperbarui.']);
         } else {
             // CREATE Nav Link Baru
@@ -265,6 +281,14 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([$sceneId, $targetSceneId, $label, $symbol, $pitch, $yaw, $targetPitch, $targetYaw]);
+            $newId = (int) $pdo->lastInsertId();
+
+            activityLog($pdo, 'link', 'link.create', 'Menambahkan tautan scene.', [
+                'scene_id' => $sceneId,
+                'target_scene_id' => $targetSceneId,
+                'label' => $label,
+                'symbol' => $symbol,
+            ], ['entity' => 'tautan', 'entity_id' => (string) $newId]);
 
             nlRespond(['status' => 'success', 'message' => 'Nav link berhasil ditambahkan.']);
         }
@@ -279,12 +303,22 @@ try {
             nlRespond(['status' => 'error', 'message' => 'ID Nav link tidak valid.'], 422);
         }
 
+        $before = $pdo->prepare("SELECT scene_id, target_scene_id, label FROM nav_links WHERE id = ?");
+        $before->execute([$id]);
+        $deleted = $before->fetch(PDO::FETCH_ASSOC) ?: null;
+
         $stmt = $pdo->prepare("DELETE FROM nav_links WHERE id = ?");
         $stmt->execute([$id]);
 
         if ($stmt->rowCount() === 0) {
             nlRespond(['status' => 'error', 'message' => 'Nav link tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
         }
+
+        activityLog($pdo, 'link', 'link.delete', 'Menghapus tautan scene.', [
+            'scene_id' => $deleted['scene_id'] ?? null,
+            'target_scene_id' => $deleted['target_scene_id'] ?? null,
+            'label' => $deleted['label'] ?? null,
+        ], ['severity' => 'warning', 'entity' => 'tautan', 'entity_id' => (string) $id]);
 
         nlRespond(['status' => 'success', 'message' => 'Nav link berhasil dihapus.']);
     }

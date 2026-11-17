@@ -27,6 +27,12 @@ if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'ap
 
 ob_start();
 
+// Endpoint JSON hanya membaca. Lepaskan kunci sesi agar permintaan lain tidak
+// menunggu selama daftar akun diproses.
+if ($wantsJson) {
+    session_write_close();
+}
+
 if (!isset($pdo)) {
     $pdo = getDBConnection();
 }
@@ -62,28 +68,24 @@ try {
     // 2. Ambil data dengan LIMIT, OFFSET, dan pengurutan status
     // Kolom dipilih eksplisit agar hash password tidak pernah ikut dibaca/dikirim.
     // last_seen (UTC) dipakai layar Pengguna versi baru untuk kolom "terakhir aktif".
-    $cols = 'id, username, role, status, created_at, updated_at,
-        (SELECT last_seen FROM user_presence p WHERE p.username = users.username) AS last_seen';
-    if ($search !== '') {
-        $sql = "SELECT $cols FROM users WHERE username LIKE ? ORDER BY 
-                created_at ASC,
-                CASE status
+    $cols = 'u.id, u.username, u.role, u.status, u.created_at, u.updated_at, p.last_seen';
+    $order = "ORDER BY u.created_at ASC,
+                CASE u.status
                     WHEN 'pending' THEN 1
                     WHEN 'approved' THEN 2
                     WHEN 'rejected' THEN 3
                 END ASC
                 LIMIT $limit OFFSET $offset";
+    if ($search !== '') {
+        $sql = "SELECT $cols FROM users u
+                LEFT JOIN user_presence p ON p.username = u.username
+                WHERE u.username LIKE ? $order";
         $stmt = $pdo->prepare($sql);
         $stmt->execute(["%$search%"]);
     } else {
-        $sql = "SELECT $cols FROM users ORDER BY 
-                created_at ASC,
-                CASE status
-                    WHEN 'pending' THEN 1
-                    WHEN 'approved' THEN 2
-                    WHEN 'rejected' THEN 3
-                END ASC
-                LIMIT $limit OFFSET $offset";
+        $sql = "SELECT $cols FROM users u
+                LEFT JOIN user_presence p ON p.username = u.username
+                $order";
         $stmt = $pdo->query($sql);
     }
     $users = $stmt->fetchAll(PDO::FETCH_ASSOC);

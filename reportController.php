@@ -13,6 +13,7 @@ require_once __DIR__ . '/databaseConnection.php';
 
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -49,26 +50,8 @@ function rpJsonBody() {
     return is_array($body) ? $body : [];
 }
 
-function rpEnsureSchema(PDO $pdo) {
-    // Tabel Reports sudah dibuat oleh migrasi databaseConnection. Fungsi ini hanya
-    // jaring pengaman untuk database lama; jangan jalankan DDL di setiap request.
-    static $checked = false;
-    if ($checked) return;
-    $checked = true;
-    if ($pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rp_share' LIMIT 1")->fetchColumn()) {
-        return;
-    }
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_snippets (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_templates (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_groups (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_report_log (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, report_title TEXT, recipients TEXT, file_name TEXT, user TEXT, timestamp TEXT)");
-    // Tautan unduh untuk penerima email: token acak -> file PDF di data/reports, berlaku terbatas waktu
-    $pdo->exec("CREATE TABLE IF NOT EXISTS rp_share (token TEXT PRIMARY KEY, file_name TEXT NOT NULL, folder TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT, expires_at TEXT)");
-}
-
-// Baris disimpan sebagai JSON penuh di kolom data; urutan = urutan insert (rowid)
 function rpList(PDO $pdo, $table) {
-    $rows = $pdo->query("SELECT data FROM $table ORDER BY rowid ASC")->fetchAll(PDO::FETCH_COLUMN);
+    $rows = $pdo->query("SELECT data FROM $table ORDER BY id ASC")->fetchAll(PDO::FETCH_COLUMN);
     $out = [];
     foreach ($rows as $raw) {
         $decoded = json_decode($raw, true);
@@ -119,14 +102,20 @@ function rpUpsert(PDO $pdo, $table) {
     $message = $existing !== false ? "$label berhasil diperbarui." : "$label berhasil ditambahkan.";
 
     $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP");
+        ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = CURRENT_TIMESTAMP");
     $stmt->execute([$id, json_encode($payload)]);
+
+    activityLog($pdo, 'report', $existing !== false ? 'report.update' : 'report.create',
+        $message, ['kind' => rpEntityLabel($table), 'id' => $id], [
+            'entity' => 'laporan',
+            'entity_id' => $id,
+        ]);
     rpRespond(['status' => 'success', 'message' => $message, 'data' => ['id' => $id]]);
 }
 
 // Bagian yang dihapus juga dikeluarkan dari daftar snippetIds semua template.
 function rpStripSnippetFromTemplates(PDO $pdo, string $snippetId): void {
-    $stmt = $pdo->query('SELECT id, data FROM rp_templates');
+    $stmt = $pdo->query('SELECT id, data FROM rp_templates FOR UPDATE');
     $upd = $pdo->prepare('UPDATE rp_templates SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $data = json_decode((string) $row['data'], true);
@@ -162,20 +151,36 @@ function rpDelete(PDO $pdo, $table) {
     if ($missing) {
         rpRespond(['status' => 'error', 'message' => rpEntityLabel($table) . ' tidak ditemukan (mungkin sudah dihapus).'], 404);
     }
+    activityLog($pdo, 'report', 'report.delete',
+        rpEntityLabel($table) . ' dihapus.', ['kind' => rpEntityLabel($table), 'id' => $id], [
+            'severity' => 'warning',
+            'entity' => 'laporan',
+            'entity_id' => $id,
+        ]);
     rpRespond(['status' => 'success', 'message' => rpEntityLabel($table) . ' berhasil dihapus.', 'data' => ['id' => $id]]);
 }
 
 function rpSetting(PDO $pdo, $key, $default = '') {
-    $stmt = $pdo->prepare('SELECT value FROM settings WHERE key = ?');
+    $stmt = $pdo->prepare('SELECT value FROM settings WHERE `key` = ?');
     $stmt->execute([$key]);
     $value = $stmt->fetchColumn();
     return $value === false || $value === null ? $default : $value;
 }
 
 function rpSetSetting(PDO $pdo, $key, $value) {
-    $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES (?, ?)
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+    $stmt = $pdo->prepare("INSERT INTO settings (`key`, value) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE value = VALUES(value)");
     $stmt->execute([$key, $value]);
+}
+
+// Password SMTP dari environment menang atas nilai database agar kredensial
+// tidak harus disimpan sebagai teks biasa di tabel settings.
+function rpSmtpPassword(PDO $pdo) {
+    $env = getenv('ATLAS_SMTP_PASSWORD');
+    if ($env !== false && $env !== '') {
+        return $env;
+    }
+    return rpSetting($pdo, 'rp_smtp_password');
 }
 
 function rpReportsDir($make = true) {
@@ -215,7 +220,7 @@ function rpSafeDocPath($name, $folder) {
 function rpDocs(PDO $pdo) {
     $base = realpath(rpReportsDir());
     if ($base === false) return [];
-    $metadata = $pdo->query("SELECT key, value FROM settings WHERE key GLOB 'rp_doc_meta:*'")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $metadata = $pdo->query("SELECT `key`, value FROM settings WHERE BINARY LEFT(`key`, 12) = 'rp_doc_meta:'")->fetchAll(PDO::FETCH_KEY_PAIR);
     $out = [];
     $skip = ['.', '..'];
     // path dipakai kartu Pustaka untuk mengunduh lewat endpoint ber-sesi.
@@ -258,6 +263,12 @@ function rpDownload($name, $folder) {
     $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
     $mime = RP_MIME[$ext] ?? 'application/octet-stream';
     $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($real));
+    activityLog(getDBConnection(), 'report', 'report.doc_download',
+        'Mengunduh dokumen "' . basename($real) . '" dari Pustaka.',
+        ['name' => basename($real), 'folder' => (string) $folder], [
+            'entity' => 'laporan',
+            'entity_id' => basename($real),
+        ]);
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: ' . $mime);
     header('Content-Disposition: attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode(basename($real)));
@@ -314,6 +325,14 @@ function rpServeShare(PDO $pdo) {
     if (!$real || strtolower(pathinfo($real, PATHINFO_EXTENSION)) !== 'pdf') {
         rpRespond(['status' => 'error', 'message' => 'Dokumen tidak ditemukan.'], 404);
     }
+    activityLog($pdo, 'report', 'report.share_download',
+        'Mengunduh PDF laporan lewat tautan email.',
+        ['name' => (string) $row['file_name'], 'folder' => (string) $row['folder']], [
+            'username' => '',
+            'role' => '',
+            'entity' => 'laporan',
+            'entity_id' => (string) $row['file_name'],
+        ]);
     while (ob_get_level()) ob_end_clean();
     $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($real));
     header('Content-Type: application/pdf');
@@ -360,7 +379,7 @@ function rpSendEmail(PDO $pdo) {
 
     $host = trim(rpSetting($pdo, 'rp_smtp_host'));
     $user = trim(rpSetting($pdo, 'rp_smtp_user'));
-    $pass = rpSetting($pdo, 'rp_smtp_password');
+    $pass = rpSmtpPassword($pdo);
     $port = intval(rpSetting($pdo, 'rp_smtp_port', '587')) ?: 587;
     $from = trim(rpSetting($pdo, 'rp_smtp_from')) ?: $user;
     $useTls = rpSetting($pdo, 'rp_use_tls', '1') === '1';
@@ -445,6 +464,20 @@ function rpSendEmail(PDO $pdo) {
     }
 
     rpInsertLog($pdo, $sent ? 'email' : 'email_failed', $subject, $to, $attach ? $attach['name'] : '');
+    activityLog($pdo, 'report', $sent ? 'report.email' : 'report.email_failed',
+        $sent
+            ? 'Mengirim email laporan "' . $subject . '" ke ' . count($to) . ' penerima.'
+            : 'Pengiriman email laporan "' . $subject . '" gagal.',
+        [
+            'subject' => $subject,
+            'recipients' => array_slice($to, 0, 10),
+            'recipient_count' => count($to),
+            'attachment' => $attach ? $attach['name'] : null,
+            'error' => $sent ? null : $smtpError,
+        ], [
+            'severity' => $sent ? 'info' : 'warning',
+            'entity' => 'laporan',
+        ]);
     if (!$sent) {
         // Gmail menolak password akun — harus App Password (lihat README bagian Email)
         $hint = stripos($smtpError, 'Username and Password not accepted') !== false
@@ -482,9 +515,20 @@ function rpSaveEmailConfig(PDO $pdo) {
     // Basis URL publik untuk tautan unduh di email — kosong berarti ikuti host request saat ini
     rpSetSetting($pdo, 'rp_public_base', $publicBase);
     $pass = (string) ($cfg['smtp_password'] ?? '');
+    $envManaged = getenv('ATLAS_SMTP_PASSWORD') !== false && getenv('ATLAS_SMTP_PASSWORD') !== '';
+    if ($pass !== '' && $envManaged) {
+        rpRespond(['status' => 'error', 'message' => 'Password SMTP dikelola lewat environment ATLAS_SMTP_PASSWORD dan tidak dapat diubah dari sini.'], 422);
+    }
     if ($pass !== '') {
         rpSetSetting($pdo, 'rp_smtp_password', $pass);
     }
+    activityLog($pdo, 'settings', 'settings.email', 'Memperbarui konfigurasi email laporan.', [
+        'smtp_host' => trim((string) ($cfg['smtp_host'] ?? '')),
+        'smtp_port' => $port,
+        'smtp_from' => $from,
+        'use_tls' => !array_key_exists('use_tls', $cfg) || $cfg['use_tls'],
+        'password_changed' => $pass !== '',
+    ], ['severity' => 'warning', 'entity' => 'pengaturan', 'entity_id' => 'email']);
     rpRespond(['status' => 'success', 'message' => 'Konfigurasi email berhasil diperbarui.']);
 }
 
@@ -548,6 +592,12 @@ function rpUploadDoc(PDO $pdo) {
     $info = rpValidatedUpload();
     $folder = rpSanitizedFolder($_POST['folder'] ?? '');
     $stored = rpStoreUpload($pdo, $info, $folder);
+    activityLog($pdo, 'report', 'report.doc_upload',
+        'Mengunggah dokumen "' . $info['name'] . '" ke Pustaka.', [
+            'name' => $stored,
+            'folder' => $folder,
+            'bytes' => (int) ($info['file']['size'] ?? 0),
+        ], ['entity' => 'laporan', 'entity_id' => $stored]);
     rpRespond(['status' => 'success', 'message' => 'Dokumen "' . $info['name'] . '" berhasil diunggah.', 'data' => ['name' => $stored, 'folder' => $folder]]);
 }
 
@@ -564,6 +614,12 @@ function rpSaveReportPDF(PDO $pdo) {
     $stored = rpStoreUpload($pdo, $info, $folder);
     $displayName = rpSanitizedName($_POST['display_name'] ?? $info['name']);
     $token = rpShareCreate($pdo, $stored, $folder);
+    activityLog($pdo, 'report', 'report.pdf_prepare',
+        'Menyiapkan PDF laporan "' . $displayName . '" untuk lampiran email.', [
+            'name' => $stored,
+            'folder' => $folder,
+            'bytes' => (int) ($info['file']['size'] ?? 0),
+        ], ['entity' => 'laporan', 'entity_id' => $stored]);
     rpRespond(['status' => 'success', 'message' => 'PDF laporan siap dilampirkan.', 'data' => [
         'name' => $stored,
         'folder' => $folder,
@@ -574,7 +630,6 @@ function rpSaveReportPDF(PDO $pdo) {
 }
 
 $pdo = getDBConnection();
-rpEnsureSchema($pdo);
 $method = $_SERVER['REQUEST_METHOD'];
 
 try {
@@ -627,7 +682,8 @@ try {
                     'smtp_from'  => rpSetting($pdo, 'rp_smtp_from'),
                     'public_base' => rpSetting($pdo, 'rp_public_base'),
                     'use_tls'    => rpSetting($pdo, 'rp_use_tls', '1') === '1',
-                    'hasPassword' => rpSetting($pdo, 'rp_smtp_password') !== ''
+                    'hasPassword' => rpSmtpPassword($pdo) !== '',
+                    'passwordManagedByEnv' => getenv('ATLAS_SMTP_PASSWORD') !== false && getenv('ATLAS_SMTP_PASSWORD') !== ''
                 ]]);
             default:
                 rpRespond(['status' => 'error', 'message' => 'Parameter what tidak dikenal.'], 400);
@@ -641,6 +697,9 @@ try {
         if (!rpApproved()) {
             rpRespond(['status' => 'error', 'message' => 'Akun Anda belum disetujui.'], 403);
         }
+
+        // Kirim email dan unggah PDF bisa lama; lepas lock sesi sebelum proses.
+        session_write_close();
 
         // Multipart hanya untuk dokumen (unggah ke Library / PDF lampiran email)
         if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === false) {
@@ -686,6 +745,9 @@ try {
                     rpRespond(['status' => 'error', 'message' => 'Aksi log tidak valid. Status email dicatat oleh server.'], 422);
                 }
                 rpInsertLog($pdo, $entry['action'], $entry['reportTitle'] ?? '', $entry['recipients'] ?? '', $entry['fileName'] ?? '');
+                activityLog($pdo, 'report', 'report.' . $entry['action'],
+                    ($entry['action'] === 'print' ? 'Mencetak' : 'Menyimpan') . ' laporan "' . (string) ($entry['reportTitle'] ?? '') . '".',
+                    ['file' => $entry['fileName'] ?? null], ['entity' => 'laporan']);
                 rpRespond(['status' => 'success', 'message' => 'Log laporan tersimpan.']);
             case 'delete_doc':
                 if (!rpIsAdmin()) {
@@ -700,10 +762,17 @@ try {
                 $base = realpath(rpReportsDir());
                 $dir  = dirname($real);
                 $folder = $dir === $base ? '' : basename($dir);
-                $pdo->prepare('DELETE FROM settings WHERE key = ?')->execute(['rp_doc_meta:' . $folder . '/' . basename($real)]);
+                $pdo->prepare('DELETE FROM settings WHERE `key` = ?')->execute(['rp_doc_meta:' . $folder . '/' . basename($real)]);
                 if ($base !== false && $dir !== $base) {
                     @rmdir($dir);
                 }
+                activityLog($pdo, 'report', 'report.doc_delete',
+                    'Menghapus dokumen "' . basename($real) . '" dari Pustaka.',
+                    ['name' => basename($real), 'folder' => $folder], [
+                        'severity' => 'warning',
+                        'entity' => 'laporan',
+                        'entity_id' => basename($real),
+                    ]);
                 rpRespond(['status' => 'success', 'message' => 'Dokumen berhasil dihapus.']);
             case 'save_email_config':
                 if (!rpIsAdmin()) {

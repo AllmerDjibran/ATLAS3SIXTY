@@ -9,8 +9,26 @@
 
 body.app-shell-body {
     --nav-h: 0px; /* panel lama memakai offset bar atas; di dalam lembar offsetnya nol */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    height: 100vh;
     height: 100dvh;
     overflow: hidden;
+    /* viewport-fit=cover membuat konten masuk ke bawah status bar/notch dan
+       tombol navigasi. Padding ini menyisakan area aman tanpa mengubah layout. */
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+/* Halaman tanpa bingkai aplikasi (masuk/menunggu) juga menghormati area aman. */
+body:not(.app-shell-body) {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
 }
 
 .top-brand,
@@ -79,7 +97,9 @@ body.app-shell-body {
         inset: 0 auto 0 0;
         z-index: 60;
         width: 264px;
-        padding: 12px;
+        /* Drawer fixed tidak terkena padding body; sisakan area aman sendiri. */
+        padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right))
+                 calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
         background: var(--ground);
         border-right: 1px solid var(--border);
         box-shadow: 12px 0 32px rgba(0, 0, 0, .18);
@@ -107,12 +127,21 @@ body.app-shell-body {
     .dashboard-view > .title-row { flex-wrap: wrap; }
     .dashboard-view .title-row .actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
     .dashboard-view .panel-head { flex-wrap: wrap; }
-    .dashboard-view .queue-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
-    .dashboard-view .queue-row .what { grid-column: 1 / -1; grid-row: 2; }
-    .dashboard-view .queue-row .status { grid-column: 1; }
-    .dashboard-view .queue-row .due { grid-column: 2; }
+    .dashboard-view .queue-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+    .dashboard-view .queue-row .what { grid-column: 1 / -1; grid-row: 1; }
+    .dashboard-view .queue-row > span:first-child { grid-column: 1; grid-row: 2; }
+    .dashboard-view .queue-row .status { grid-column: 1; grid-row: 3; justify-self: start; }
+    .dashboard-view .queue-row .due { grid-column: 2; grid-row: 2 / 4; align-self: center; }
 
-    body.app-shell-body #atlasToastContainer { top: calc(var(--topbar-h) + 10px); }
+    body.app-shell-body #atlasToastContainer {
+        top: calc(var(--topbar-h) + 10px + var(--safe-top));
+        right: calc(20px + var(--safe-right));
+        width: min(360px, calc(100vw - 40px - var(--safe-left) - var(--safe-right)));
+    }
+    .atlas-toasts {
+        top: calc(56px + var(--safe-top));
+        right: calc(24px + var(--safe-right));
+    }
 }
 
 @media (pointer: coarse) {
@@ -140,4 +169,196 @@ body.app-shell-body {
     #btnThemeToggle,
     #btnThemeToggle .theme-switch-ico,
     #btnThemeToggle .theme-switch-knob { transition: none; }
+}
+
+/* ==========================================================================
+   Tata letak halaman di layar sempit.
+   Semua aturan di bawah hanya mengubah susunan, bukan tampilan desktop.
+   ========================================================================== */
+
+/* Panel samping yang terlalu sempit untuk tiga kolom ditumpuk lebih awal. */
+@media (max-width: 1279px) {
+    .report-layout { grid-template-columns: minmax(0, 1fr); }
+    .report-layout > .rp-left { order: 1; }
+    .report-layout > .rp-side { order: 2; }
+    .report-layout > .paper-wrap { order: 3; }
+}
+
+/* Tablet dan layar lebih kecil: daftar + detail, editor, dan pengaturan menumpuk. */
+@media (max-width: 1099px) {
+    .split { grid-template-columns: minmax(0, 1fr); }
+    .split > * { min-width: 0; }
+    .pane-split { flex: none; }
+    .pane-split .detail,
+    .pane-split > #obsDetailWrap { max-height: none; }
+    .page-view { height: auto; }
+    #appSheet:has(> .view.page-view) { overflow: auto; }
+
+    /* Panel form scene yang sempit tetap dua kolom tanpa melebar ke samping. */
+    .scene-config { overflow-x: hidden; }
+    .scene-config .form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .scene-config .form-grid > * { min-width: 0; }
+    .scene-config .form-foot { flex-wrap: wrap; }
+    .scene-config .form-foot .grow { flex: 1 1 100%; }
+    .scene-config .form-grid.split-50 .pair { flex-wrap: wrap; }
+    .scene-config .se-sec { overflow-x: auto; }
+
+    .settings-row { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 16px; }
+    .rp-out { grid-template-columns: minmax(0, 1fr); }
+
+    /* Ringkasan: kartu 12 kolom jadi satu kolom agar antrean tidak terhimpit. */
+    .grid-12 { grid-template-columns: minmax(0, 1fr); }
+    .grid-12 > .span-4,
+    .grid-12 > .span-6,
+    .grid-12 > .span-8,
+    .grid-12 > .span-12 { grid-column: auto; }
+    .queue-row { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) auto auto; gap: 12px; }
+
+    /* Panorama + panel detail ditumpuk: berdampingan menyisakan pano terlalu sempit. */
+    .viewer { display: block; height: auto; }
+    .view.bleed { height: auto; min-height: 100%; }
+    .viewer .pano { height: clamp(320px, 58vh, 600px); border-radius: 0; }
+    .viewer .inspector { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
+    .viewer .inspector section { padding: 16px; }
+    .pano-head { left: 12px; right: 12px; top: 10px; gap: 8px; }
+    .pano-head h1 { font-size: 16px; line-height: 22px; }
+    .pano-foot { padding: 10px 12px 12px; }
+    .pano-foot .hint-click { display: none; }
+    .pano-tools { left: 12px; bottom: 82px; }
+    .viewer-edit { left: 12px; right: 12px; top: 70px; }
+}
+
+/* Ponsel besar dan tablet kecil: kepala halaman dan tabel. */
+@media (max-width: 900px) {
+    /* Editor scene tetap satu panel gulir per bagian, jadi daftar dan form ditumpuk. */
+    .scene-view { height: auto; overflow: visible; }
+    .scene-editor { display: flex; flex-direction: column; height: auto; }
+    .scene-editor > nav { max-height: 44vh; }
+    .scene-config { overflow: clip visible; }
+
+    .title-row { flex-wrap: wrap; }
+    .title-row > div:first-child { flex: 1 1 220px; min-width: 0; }
+    .title-row .actions { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+    .page-head { padding: 14px; }
+    .page-head .filter { flex: 1 1 100%; width: auto; max-width: none; }
+    .page-head .filter input { width: 100%; }
+    .page-head .toolbar > .select,
+    .page-head .toolbar > .iselect { flex: 1 1 140px; width: auto; max-width: none; }
+    .page-head .toolbar > .iselect .iselect-btn { width: 100%; }
+
+    .toolbar { flex-wrap: wrap; }
+    .toolbar > .filter { flex: 1 1 100%; max-width: none; }
+    .toolbar > .filter input { width: 100%; }
+    .toolbar > .select { flex: 1 1 140px; min-width: 0; width: auto; }
+    .toolbar .count { margin-left: auto; }
+
+    .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs button { flex: none; white-space: nowrap; }
+
+    .panel-head { flex-wrap: wrap; }
+    .panel-head .right { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .stagebar { flex-wrap: wrap; }
+    .pager { flex-wrap: wrap; justify-content: flex-start; }
+    .det-actions .grow { flex: 1 1 100%; }
+}
+
+/* Ponsel: formulir dua kolom, dialog, dan tabel dipadatkan. */
+@media (max-width: 760px) {
+    .form-grid { grid-template-columns: minmax(0, 1fr); }
+    .form-grid.split-50 { grid-template-columns: minmax(0, 1fr); }
+    .form-grid.split-50 > * { padding-right: 0; }
+    .form-grid.split-50 > * + * { border-left: 0; padding-left: 0; }
+    .exif-cols { grid-template-columns: minmax(0, 1fr); }
+    .exif-backdrop { align-items: flex-start; overflow: auto; padding: 16px; }
+    .exif-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+    .atlas-toasts {
+        left: calc(12px + env(safe-area-inset-left, 0px));
+        right: calc(12px + env(safe-area-inset-right, 0px));
+        align-items: stretch;
+    }
+    .atlas-toast { max-width: none; }
+}
+
+@media (max-width: 640px) {
+    :root { --gap: 16px; --pad: 16px; }
+    .view { padding: 16px; }
+    .page-head,
+    .page-table { padding: 12px; }
+    .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi { padding: 12px; }
+    .title-row h1 { font-size: 20px; line-height: 26px; }
+    .paper-wrap { padding: 8px; }
+    .page-table table.data th,
+    .page-table table.data td { padding-left: 8px; padding-right: 8px; }
+    #tagTable td:nth-child(2) { min-width: 180px; }
+    #tagTable td:nth-child(4) { min-width: 140px; }
+    .steps-head { display: none; }
+    .steps li { grid-template-columns: 24px minmax(0, 1fr) auto; }
+    .steps li > .bar-cell { grid-column: 2 / -1; justify-content: flex-start; }
+    .app.nav-open .sheet { overflow: hidden; }
+
+    /* Tombol edit panorama jadi satu baris yang digeser, tidak menutupi pano. */
+    .viewer-edit { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .viewer-edit::-webkit-scrollbar { display: none; }
+    .viewer-edit > * { flex: none; }
+    .viewer-edit .btn { white-space: nowrap; }
+
+    /* Judul dan pemilih scene bertumpuk agar judul tidak terpotong. */
+    .pano-head { flex-direction: column; align-items: stretch; gap: 6px; }
+    .pano-head .crumb { display: none; }
+    .pano-head h1 { font-size: 15px; line-height: 20px; }
+    .scene-pick { margin-left: 0; }
+    .scene-pick select { width: 100%; }
+    .viewer-edit { top: 84px; }
+}
+
+/* Latar gelap saat drawer ponsel terbuka (sebelumnya hanya elemen kosong). */
+.shell-nav-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(10, 11, 12, .45); }
+@media (min-width: 641px) {
+    .shell-nav-backdrop { display: none !important; }
+}
+
+/* ==========================================================================
+   Scroll bersarang di ponsel.
+   Wrapper tabel hanya boleh "mengunci" gestur mendatar. Gestur tegak harus
+   tetap diteruskan ke lembar halaman setelah tabel tidak bisa digeser lagi;
+   overscroll-behavior: contain pada kedua sumbu membuat halaman terasa macet.
+   ========================================================================== */
+.page-table {
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
+}
+.tabs,
+.viewer-edit {
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
+}
+
+@media (max-width: 1099px) {
+    /* Panel yang ditumpuk mengikuti tinggi konten, bukan tinggi layar. */
+    .page-table,
+    .pane-split .detail,
+    .pane-split > #obsDetailWrap,
+    .users-main,
+    .users-side,
+    .scene-config,
+    .scene-editor .scene-list,
+    .rp-scroll {
+        max-height: none;
+        overscroll-behavior-y: auto;
+    }
+}
+
+/* Overlay dan dialog tetap berada di dalam area aman layar berponi. */
+@media (max-width: 760px) {
+    .exif-backdrop,
+    .atlas-dialog-backdrop {
+        padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+                 calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    }
+    .atlas-lightbox {
+        padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+                 calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    }
 }

@@ -1,12 +1,15 @@
 <?php
 // Respons JSON terpusat. Status error tidak pernah dikirim sebagai HTTP 200:
 // bila kode tidak ditentukan, payload {"status":"error"} otomatis memakai 400.
+// Setiap payload error juga diberi field "code" (lihat errorCodes.php).
+require_once __DIR__ . '/errorCodes.php';
 
 function httpRespond(array $payload, ?int $code = null): void
 {
     if ($code === null) {
         $code = (($payload['status'] ?? '') === 'error') ? 400 : 200;
     }
+    $payload = atlasWithErrorCode($payload);
 
     http_response_code($code);
 
@@ -26,6 +29,7 @@ function httpRespondRows(array $before, iterable $rows, array $after = [], ?int 
     if ($code === null) {
         $code = (($before['status'] ?? '') === 'error') ? 400 : 200;
     }
+    $before = atlasWithErrorCode($before);
 
     http_response_code($code);
 

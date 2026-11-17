@@ -50,6 +50,20 @@
     --dash-score:    #a16207;
     --dash-report:   #b02a6b;
 
+    /* Warna ikon per jenis temuan — sengaja beda keluarga warna, bukan tint/shade
+       dari warna yang sama. Dipasang lewat atribut data-obs-icon (lihat .obs-type). */
+    --obs-icon-asset:       #1d4ed8;
+    --obs-icon-scaffold:    #ea580c;
+    --obs-icon-access:      #6d28d9;
+    --obs-icon-safety:      #b45309;
+    --obs-icon-environment: #15803d;
+    --obs-icon-corrosion:   #0f766e;
+    --obs-icon-spill:       #0e7490;
+    --obs-icon-damage:      #dc2626;
+    --obs-icon-housekeeping:#4d7c0f;
+    --obs-icon-permit:      #be185d;
+    --obs-icon-other:       #64748b;
+
     /* Warna teks di atas warna solid (tombol primer, badge solid, hotspot) */
     --on-solid:      #ffffff;
 
@@ -129,6 +143,19 @@ html[data-theme="dark"] {
     --dash-scenario: #c4b5fd;
     --dash-score:    #fbbf24;
     --dash-report:   #ff8fc0;
+
+    /* Warna ikon jenis temuan versi tema gelap (lebih terang agar kontras) */
+    --obs-icon-asset:       #60a5fa;
+    --obs-icon-scaffold:    #fb923c;
+    --obs-icon-access:      #a78bfa;
+    --obs-icon-safety:      #fbbf24;
+    --obs-icon-environment: #4ade80;
+    --obs-icon-corrosion:   #2dd4bf;
+    --obs-icon-spill:       #22d3ee;
+    --obs-icon-damage:      #f87171;
+    --obs-icon-housekeeping:#a3e635;
+    --obs-icon-permit:      #f472b6;
+    --obs-icon-other:       #94a3b8;
 
     --on-solid:    #ffffff;
     --focus-ring:  rgba(74, 158, 222, .28);
@@ -1840,6 +1867,20 @@ button:disabled {
     border-radius: 999px;
 }
 .obs-badge-type { color: var(--ink-soft); background: var(--surface-alt); border: 1px solid var(--border); }
+.obs-type { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.obs-type svg { flex: none; }
+/* Satu warna per jenis; label teks tetap memakai warna teks biasa. */
+.obs-type[data-obs-icon="bolt"] svg      { color: var(--obs-icon-asset); }
+.obs-type[data-obs-icon="scaffold"] svg  { color: var(--obs-icon-scaffold); }
+.obs-type[data-obs-icon="fence"] svg     { color: var(--obs-icon-access); }
+.obs-type[data-obs-icon="alert"] svg     { color: var(--obs-icon-safety); }
+.obs-type[data-obs-icon="leaf"] svg      { color: var(--obs-icon-environment); }
+.obs-type[data-obs-icon="flask"] svg     { color: var(--obs-icon-corrosion); }
+.obs-type[data-obs-icon="droplet"] svg   { color: var(--obs-icon-spill); }
+.obs-type[data-obs-icon="wrench"] svg    { color: var(--obs-icon-damage); }
+.obs-type[data-obs-icon="sparkle"] svg   { color: var(--obs-icon-housekeeping); }
+.obs-type[data-obs-icon="permit"] svg    { color: var(--obs-icon-permit); }
+.obs-type[data-obs-icon="clipboard"] svg { color: var(--obs-icon-other); }
 .obs-dot { width: 8px; height: 8px; border-radius: 50%; }
 .obs-badge-open { color: var(--amber); background: var(--amber-tint); }
 .obs-badge-in-progress { color: var(--info); background: var(--info-tint); }

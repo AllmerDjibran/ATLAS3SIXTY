@@ -49,21 +49,26 @@ try {
 
     $sceneName = "COALESCE(NULLIF(TRIM(s.title), ''), s.scene_id)";
 
-    // Tabel opsional: baru ada setelah fiturnya dipakai/diport
-    $tableExists = function ($name) use ($pdo) {
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?");
-        $stmt->execute([$name]);
-        return $stmt->fetchColumn() > 0;
+    // Tabel opsional: baru ada setelah fiturnya dipakai/diport. Daftar tabel
+    // diambil sekali, bukan satu query information_schema per pemeriksaan.
+    $existingTables = null;
+    $tableExists = function ($name) use ($pdo, &$existingTables) {
+        if ($existingTables === null) {
+            $existingTables = [];
+            foreach ($pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()') as $row) {
+                $existingTables[strtolower((string) $row['table_name'])] = true;
+            }
+        }
+        return isset($existingTables[strtolower($name)]);
     };
 
     // User dianggap aktif bila presence dalam 15 menit terakhir
     $activeMinutes = 15;
     $activeUsers = null;
     if ($tableExists('user_presence')) {
-        // user_presence.last_seen ditulis UTC (auth.php), jadi pembandingnya 'now' (UTC)
         $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence
-                                WHERE datetime(last_seen) >= datetime('now', ?)",
-                               ["-{$activeMinutes} minutes"]);
+                                WHERE last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MINUTE)",
+                               [$activeMinutes]);
     }
     // Saved Documents = file di data/reports (dibuat modul Reports), kedalaman 2
     $savedDocuments = 0;
@@ -105,7 +110,7 @@ try {
         if ($tableExists('procedures')) {
             $simRunsPerScenario = $pairs("SELECT COALESCE(NULLIF(TRIM(p.title), ''), p.id) AS name, COUNT(r.id) AS value
                                          FROM procedures p LEFT JOIN procedure_runs r ON r.scenario_id = p.id
-                                         GROUP BY p.id HAVING value > 0 ORDER BY value DESC, name ASC");
+                                         GROUP BY p.id, p.title HAVING value > 0 ORDER BY value DESC, name ASC");
         }
     }
     $rpTemplates = $tableExists('rp_templates') ? $scalar("SELECT COUNT(*) FROM rp_templates") : null;
@@ -120,7 +125,7 @@ try {
         'tagScenes'      => $scalar("SELECT COUNT(DISTINCT scene_id) FROM tags"),
         'observations'   => $scalar("SELECT COUNT(*) FROM observations"),
         'openObs'        => $scalar("SELECT COUNT(*) FROM observations WHERE status = 'Open'"),
-        'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND date(due_date) < date('now')"),
+        'overdueObs'     => $scalar("SELECT COUNT(*) FROM observations WHERE status <> 'Closed' AND due_date IS NOT NULL AND DATE(NULLIF(due_date, '')) < UTC_DATE()"),
         'activeUsers'    => $activeUsers,
         'idleMinutes'    => $activeMinutes,
         'savedDocuments' => $savedDocuments,
@@ -148,7 +153,7 @@ try {
         'savedDocsFolders' => $savedDocsFolders,
         'tagsPerScene'  => $pairs("SELECT $sceneName AS name, COUNT(*) AS value
                                    FROM tags t JOIN scenes s ON s.id = t.scene_id
-                                   GROUP BY t.scene_id ORDER BY value DESC, name ASC LIMIT 8"),
+                                   GROUP BY t.scene_id, s.title, s.scene_id ORDER BY value DESC, name ASC LIMIT 8"),
         'usersByRole'   => $isAdmin ? $pairs("SELECT CASE
                                             WHEN status = 'pending' THEN 'Menunggu'
                                             WHEN role = 'admin' THEN 'Admin'
@@ -162,31 +167,31 @@ try {
     $activityRows = [];
     $stmt = $pdo->prepare("SELECT h.changed_at AS time,
                                   'status' AS kind,
-                                  o.title || ' → ' || CASE h.status
+                                  CONCAT(o.title, ' → ', CASE h.status
                                       WHEN 'Open' THEN 'Terbuka'
                                       WHEN 'In Progress' THEN 'Dikerjakan'
                                       WHEN 'Closed' THEN 'Selesai'
-                                      ELSE h.status END AS text
+                                      ELSE h.status END) AS text
                            FROM observation_status_history h
                            JOIN observations o ON o.observation_id = h.observation_id
                            ORDER BY h.id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, 'Temuan baru: ' || title AS text
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, CONCAT('Temuan baru: ', title) AS text
                            FROM observations ORDER BY id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $stmt = $pdo->prepare("SELECT created_at AS time, 'tag' AS kind, 'Tag baru: ' || label AS text
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'tag' AS kind, CONCAT('Tag baru: ', label) AS text
                            FROM tags ORDER BY id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
     if ($tableExists('rp_report_log')) {
         $stmt = $pdo->prepare("SELECT timestamp AS time, 'rp' AS kind,
-                                      CASE action WHEN 'email' THEN 'Laporan dikirim: ' WHEN 'print' THEN 'Laporan dicetak: '
-                                      ELSE 'Laporan disimpan: ' END || report_title AS text
+                                      CONCAT(CASE action WHEN 'email' THEN 'Laporan dikirim: ' WHEN 'print' THEN 'Laporan dicetak: '
+                                      ELSE 'Laporan disimpan: ' END, report_title) AS text
                                FROM rp_report_log ORDER BY id DESC LIMIT 10");
         $stmt->execute();
         $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));

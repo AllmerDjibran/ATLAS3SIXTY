@@ -1,6 +1,7 @@
 <?php
 // userManagement.php
 require_once __DIR__ . '/sessionBootstrap.php';
+require_once __DIR__ . '/activityLog.php';
 $pdo = getDBConnection();
 
 const UM_ROLES = ['admin', 'contributor', 'visitor'];
@@ -64,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception($passwordError, 422);
                 }
 
-                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE");
+                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username COLLATE utf8mb4_unicode_ci = ?");
                 $stmtCheck->execute([$username]);
                 if ($stmtCheck->fetchColumn() > 0) {
                     throw new Exception('Username sudah digunakan.', 409);
@@ -73,8 +74,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
                 $status = 'approved';
 
-                $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, DATETIME('now'), DATETIME('now'))");
+                $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
                 $stmtInsert->execute([$username, $hashedPassword, $role, $status]);
+
+                activityLog($pdo, 'account', 'account.add',
+                    "Menambahkan akun '$username' dengan peran $role.",
+                    ['role' => $role, 'status' => $status], [
+                        'entity' => 'akun',
+                        'entity_id' => $username,
+                    ]);
 
                 echo json_encode(['status' => 'success', 'message' => "Akun '{$username}' berhasil ditambahkan."]);
                 exit;
@@ -112,17 +120,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 // Cek apakah username sudah dipakai user lain
-                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ? COLLATE NOCASE AND id != ?");
+                $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username COLLATE utf8mb4_unicode_ci = ? AND id != ?");
                 $stmtCheck->execute([$username, $id]);
                 if ($stmtCheck->fetchColumn() > 0) {
                     throw new Exception('Username sudah digunakan oleh akun lain.', 409);
                 }
 
-                $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = DATETIME('now') WHERE id = ?");
+                $stmtBefore = $pdo->prepare('SELECT username, role, status FROM users WHERE id = ?');
+                $stmtBefore->execute([$id]);
+                $before = $stmtBefore->fetch(PDO::FETCH_ASSOC) ?: null;
+
+                $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
                 $stmtUpdate->execute([$username, $status, $role, $id]);
                 if ($stmtUpdate->rowCount() === 0) {
                     throw new Exception('Akun tidak ditemukan.', 404);
                 }
+
+                $changedRole = $before && ($before['role'] !== $role || $before['status'] !== $status);
+                activityLog($pdo, 'account', 'account.update',
+                    "Memperbarui akun '$username' (peran $role, status $status).",
+                    [
+                        'before' => $before ? ['username' => $before['username'], 'role' => $before['role'], 'status' => $before['status']] : null,
+                        'after' => ['username' => $username, 'role' => $role, 'status' => $status],
+                    ], [
+                        'severity' => $changedRole ? 'warning' : 'info',
+                        'entity' => 'akun',
+                        'entity_id' => $username,
+                    ]);
 
                 echo json_encode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]);
                 exit;
@@ -152,8 +176,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id === (int) ($_SESSION['user_id'] ?? 0) && !empty($_SESSION['token'])) {
                     $newToken = (string) $_SESSION['token'];
                 }
-                $stmtReset = $pdo->prepare("UPDATE users SET password = ?, session_token = ?, updated_at = DATETIME('now') WHERE id = ?");
+                $stmtReset = $pdo->prepare("UPDATE users SET password = ?, session_token = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
                 $stmtReset->execute([$hashedPassword, $newToken, $id]);
+
+                activityLog($pdo, 'account', 'account.password_reset',
+                    "Mereset kata sandi akun '$targetUsername'.", [
+                        'target' => (string) $targetUsername,
+                    ], [
+                        'severity' => 'warning',
+                        'entity' => 'akun',
+                        'entity_id' => (string) $targetUsername,
+                    ]);
 
                 echo json_encode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]);
                 exit;
@@ -183,6 +216,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtDelete->execute([$id]);
                 // Baris presence tanpa akun tidak boleh dihitung "aktif" di dashboard.
                 $pdo->prepare("DELETE FROM user_presence WHERE username = ?")->execute([(string) $username]);
+
+                activityLog($pdo, 'account', 'account.delete',
+                    "Menghapus akun '$username'.", [
+                        'target' => (string) $username,
+                    ], [
+                        'severity' => 'warning',
+                        'entity' => 'akun',
+                        'entity_id' => (string) $username,
+                    ]);
 
                 echo json_encode(['status' => 'success', 'message' => "Akun berhasil dihapus."]);
                 exit;

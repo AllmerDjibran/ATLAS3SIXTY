@@ -5,6 +5,7 @@ require_once __DIR__ . '/databaseConnection.php';
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/uploadMaintenance.php';
+require_once __DIR__ . '/activityLog.php';
 
 // Menyimpan scene (termasuk upload panorama) hanya untuk admin/contributor.
 if (!isset($_SESSION['user'])) {
@@ -21,6 +22,9 @@ try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         jsonError('Metode request tidak didukung.', 405);
     }
+
+    // Unggah panorama besar bisa lama; lepas lock sesi sebelum menyentuh berkas.
+    session_write_close();
 
     // Bersihkan panorama orphan yang sudah lebih dari 24 jam (maksimal sekali per jam).
     if (uploadCleanupDue($pdo)) {
@@ -79,7 +83,7 @@ try {
     }
 
     // ID scene harus unik tanpa membedakan huruf besar/kecil.
-    $dupe = $pdo->prepare('SELECT id FROM scenes WHERE scene_id COLLATE NOCASE = ? AND id <> ? LIMIT 1');
+    $dupe = $pdo->prepare('SELECT id FROM scenes WHERE scene_id COLLATE utf8mb4_unicode_ci = ? AND id <> ? LIMIT 1');
     $dupe->execute([$sceneId, $editId]);
     if ($dupe->fetch()) {
         throw new Exception("ID scene \"$sceneId\" sudah dipakai scene lain.", 422);
@@ -152,8 +156,9 @@ try {
                 throw new Exception("Penyimpanan upload penuh. Hapus panorama lama atau hubungi administrator.", 413);
             }
 
-            // Buat nama file unik untuk menghindari tabrakan
-            $newFileName = uniqid('pano_', true) . '.' . $fileExtension;
+            // Nama acak: uniqid() berbasis waktu mudah ditebak. 80 bit acak membuat
+            // URL panorama tidak dapat dienumerasi.
+            $newFileName = 'pano_' . bin2hex(random_bytes(10)) . '.' . $fileExtension;
             $uploadFileDir = __DIR__ . '/uploads/panos/'; 
 
             if (!is_dir($uploadFileDir)) {
@@ -240,6 +245,9 @@ try {
                 $message = 'Scene berhasil ditambahkan.';
             }
 
+            $saved = $pdo->prepare('SELECT * FROM scenes WHERE id = ?');
+            $saved->execute([$savedId]);
+            $savedScene = $saved->fetch(PDO::FETCH_ASSOC);
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
@@ -247,6 +255,11 @@ try {
             }
             if ($newPanoramaPath !== null) {
                 uploadDeleteUnreferenced($pdo, $newPanoramaPath);
+            }
+            // Balapan dua penyimpanan bisa lolos pemeriksaan awal; index unik
+            // database menangkapnya sebagai duplicate key (MySQL 1062).
+            if ($e instanceof PDOException && (int) ($e->errorInfo[1] ?? 0) === 1062) {
+                throw new Exception("ID scene \"$sceneId\" sudah dipakai scene lain.", 422);
             }
             throw $e;
         }
@@ -260,23 +273,34 @@ try {
             uploadLogEvent($pdo, 'upload', $newPanoramaPath, (int) $_FILES['panoramaUpload']['size']);
         }
 
+        activityLog($pdo, 'scene', $editId > 0 ? 'scene.update' : 'scene.create', $message, [
+            'scene_id' => $sceneId,
+            'title' => $title,
+            'area' => $area ?: null,
+            'panorama_changed' => $newPanoramaPath !== null,
+        ], [
+            'entity' => 'scene',
+            'entity_id' => $sceneId,
+        ]);
+
         // Berikan respon sukses berformat JSON
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
             'status' => 'success',
             'message' => $message,
             'scene_id' => $sceneId,
-            'id' => $savedId
+            'id' => $savedId,
+            'data' => $savedScene
         ]);
         exit;
 } catch (PDOException $e) {
     error_log('[configFormController] ' . $e->getMessage());
     http_response_code(500);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode([
+    echo json_encode(atlasWithErrorCode([
         'status' => 'error',
         'message' => 'Terjadi kesalahan pada database.'
-    ]);
+    ]));
     exit;
 } catch (Exception $e) {
     // Tangani error dan kembalikan JSON
@@ -287,9 +311,9 @@ try {
 
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode([
+    echo json_encode(atlasWithErrorCode([
         'status' => 'error',
         'message' => $e->getMessage()
-    ]);
+    ]));
     exit;
 }

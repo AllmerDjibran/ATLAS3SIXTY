@@ -12,6 +12,265 @@ async function refresh() {
   await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
 }
 
+// Instrument only page API calls, after the initial eight datasets have loaded.
+async function trackRequests() {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
+  await page.eval(() => {
+    const api = window.atlasApi;
+    window.rpGets = []; window.rpPosts = [];
+    window.rpOriginalApi = api;
+    window.atlasApi = (...args) => {
+      if (!args[1]?.method || args[1].method === 'GET') window.rpGets.push(args[0]);
+      else window.rpPosts.push(args[1].json?.action || args[1].form?.action);
+      return api(...args);
+    };
+    window.rpSheet = document.querySelector('#appSheet');
+    window.rpHead = document.querySelector('.rp-head');
+    window.rpTabs = document.querySelector('[role=tablist]');
+  });
+}
+async function expectGets(names) {
+  assert.deepEqual(await page.eval(() => window.rpGets.splice(0).sort()), names.map((name) => 'reportController.php?what=' + name).sort());
+  assert.equal(await page.eval(() => window.rpSheet === document.querySelector('#appSheet') && window.rpHead === document.querySelector('.rp-head') && window.rpTabs === document.querySelector('[role=tablist]')), true);
+}
+
+test('REP-local: memilih template mempertahankan sheet, header, kontrol, iframe dan tidak GET ulang', async () => {
+  await trackRequests();
+  await page.eval(() => {
+    const selectors = ['#appSheet', '.rp-head', '[role=tablist]', '#rpBody', '#rpTplList', '.rp-side', '#rpTitle', '#rpGroup', '#rpTo', '#rpAttach', '#rpSend', '#rpSave', '#rpPdf', '#rpPrint', '#rpPreview'];
+    window.rpNodes = selectors.map((selector) => [selector, document.querySelector(selector)]);
+    window.rpSubtitleNode = document.querySelector('.rp-head .sub').firstChild;
+    const to = document.querySelector('#rpTo'); to.value = 'keep@example.test'; to.dispatchEvent(new Event('input'));
+    const attach = document.querySelector('#rpAttach'); attach.checked = false; attach.dispatchEvent(new Event('change'));
+    to.focus(); to.setSelectionRange(2, 6);
+    const buttons = [...document.querySelectorAll('[data-tpl]')];
+    if (buttons.length < 2) throw new Error('Fixture requires multiple report templates');
+    window.rpSelected = buttons.find((b) => b.getAttribute('aria-pressed') !== 'true').dataset.tpl;
+    document.querySelector(`[data-tpl="${window.rpSelected}"]`).click();
+  });
+  await page.waitFor(() => document.querySelector('#rpPreview').dataset.ready === '1');
+  const result = await page.eval(() => ({
+    same: window.rpNodes.every(([selector, node]) => document.querySelector(selector) === node),
+    to: document.querySelector('#rpTo').value, attach: document.querySelector('#rpAttach').checked,
+    focus: document.activeElement.id, selection: [document.querySelector('#rpTo').selectionStart, document.querySelector('#rpTo').selectionEnd],
+    selected: document.querySelector('[data-tpl][aria-pressed=true]').dataset.tpl,
+    expected: window.rpSelected,
+    title: document.querySelector('#rpTitle').value, preview: document.querySelector('#rpPreview').contentDocument.querySelector('h1').textContent,
+  }));
+  assert.equal(result.same, true); assert.equal(result.to, 'keep@example.test'); assert.equal(result.attach, false);
+  assert.equal(result.focus, 'rpTo'); assert.deepEqual(result.selection, [2, 6]);
+  assert.equal(result.selected, result.expected); assert.equal(result.title, result.preview);
+  await expectGets([]);
+  for (const tab of ['kelola', 'pustaka', 'riwayat', 'susun']) {
+    await page.click(`[data-rtab="${tab}"]`);
+    assert.equal(await page.eval((tab) => document.querySelector(`[data-rtab="${tab}"]`).getAttribute('aria-selected'), tab), 'true');
+  }
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1');
+  assert.equal(await page.eval(() => document.querySelector('#rpTo').value), 'keep@example.test');
+  assert.equal(await page.eval(() => document.querySelector('#rpAttach').checked), false);
+  assert.equal(await page.eval(() => document.querySelector('.rp-head .sub').firstChild === window.rpSubtitleNode), true);
+  await expectGets([]);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: editor batal memakai daftar cache dan tidak mengubah panel lain', async () => {
+  await trackRequests();
+  await page.click('[data-rtab="kelola"]');
+  await page.eval(() => {
+    window.rpCards = [...document.querySelectorAll('.rp-card')];
+    window.rpSearches = [...document.querySelectorAll('.rp-card .filter input')];
+    window.rpRows = [...document.querySelectorAll('.rp-rows')];
+    const q = document.querySelector('#rpSnipQ'); q.value = 'stat'; q.dispatchEvent(new Event('input'));
+    const rows = document.querySelector('#rpSnipRows'); rows.style.maxHeight = '30px'; rows.scrollTop = 20;
+    window.rpListScroll = rows.scrollTop;
+  });
+  assert.ok(await page.eval(() => window.rpListScroll > 0));
+  for (const [button, form, cancel] of [['#rpTplNew', '#tplForm', '#tfCancel'], ['#rpSnipNew', '#snipForm', '#snCancel'], ['#rpGrpNew', '#grpForm', '#gfCancel']]) {
+    await page.click(button);
+    assert.equal(await page.eval((s) => !!document.querySelector(s), form), true);
+    await page.click(cancel);
+    assert.equal(await page.eval(() => window.rpCards.every((el) => el.isConnected) && window.rpSearches.every((el) => el.isConnected) && window.rpRows.every((el) => el.isConnected)), true);
+    assert.equal(await page.eval(() => document.querySelector('#rpSnipRows').scrollTop === window.rpListScroll), true);
+  }
+  await page.click('[data-tpl-edit]'); await page.click('#tfCancel');
+  assert.equal(await page.eval(() => document.querySelector('#rpSnipQ').value), 'stat');
+  await page.click('[data-rtab="riwayat"]'); await page.click('[data-rtab="kelola"]');
+  assert.equal(await page.eval(() => document.querySelector('#rpSnipQ').value), 'stat');
+  await expectGets([]);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: simpan/hapus memperbarui hanya daftar terkait, termasuk dependensi bagian-template', async () => {
+  await trackRequests();
+  await page.click('[data-rtab="kelola"]');
+  await page.eval(() => { atlasDialog.open = async () => true; });
+  for (const [kind, button, form, name, what, editAttr, delAttr] of [
+    ['template', '#rpTplNew', '#tplForm', '#tf-name', 'templates', 'data-tpl-edit', 'data-tpl-del'],
+    ['snippet', '#rpSnipNew', '#snipForm', '#sn-title', 'snippets', 'data-snip-edit', 'data-snip-del'],
+    ['group', '#rpGrpNew', '#grpForm', '#gf-name', 'groups', 'data-grp-edit', 'data-grp-del'],
+  ]) {
+    await page.click(button);
+    await page.type(name, 'Lokal audit ' + kind);
+    await page.eval(({ form, kind }) => {
+      if (kind === 'group') document.querySelector('#grpForm [name=scene]').checked = true;
+      document.querySelector(form).requestSubmit();
+    }, { form, kind });
+    await page.waitFor((s) => !document.querySelector(s), {}, form);
+    const id = await page.eval(({ editAttr, kind }) => [...document.querySelectorAll(`[${editAttr}]`)].find((b) => b.closest('li').textContent.includes('Lokal audit ' + kind)).getAttribute(editAttr), { editAttr, kind });
+    await expectGets([what]);
+    await page.click(`[${editAttr}="${id}"]`);
+    await page.type(name, 'Nilai disimpan ' + kind);
+    await page.eval((s) => document.querySelector(s).requestSubmit(), form);
+    await page.waitFor((s) => !document.querySelector(s), {}, form);
+    assert.match(await page.eval(({ editAttr, id }) => document.querySelector(`[${editAttr}="${id}"]`).closest('li').textContent, { editAttr, id }), /Nilai disimpan/);
+    await expectGets([what]);
+    await page.click(`[${delAttr}="${id}"]`);
+    await page.waitFor(({ editAttr, id }) => !document.querySelector(`[${editAttr}="${id}"]`), {}, { editAttr, id });
+    await expectGets(kind === 'snippet' ? ['snippets', 'templates'] : [what]);
+  }
+  // Deleting a used snippet updates the template's count and its next editor choices.
+  const dependency = await page.eval(async () => {
+    const templates = atlasRequire(await window.rpOriginalApi('reportController.php?what=templates'));
+    const t = templates.find((t) => t.snippetIds.length);
+    return { tpl: t.id, snip: t.snippetIds[0], count: t.snippetIds.length };
+  });
+  await page.click(`[data-snip-del="${dependency.snip}"]`);
+  await page.waitFor((id) => !document.querySelector(`[data-snip-del="${id}"]`), {}, dependency.snip);
+  assert.match(await page.eval((id) => document.querySelector(`[data-tpl-edit="${id}"]`).closest('li').textContent, dependency.tpl), new RegExp(`${dependency.count - 1} bagian`));
+  await page.click(`[data-tpl-edit="${dependency.tpl}"]`);
+  assert.equal(await page.eval((id) => !!document.querySelector(`#tplForm [name=snip][value="${id}"]`), dependency.snip), false);
+  await expectGets(['snippets', 'templates']);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: refresh gagal mempertahankan editor/daftar baik; retry tetap satu ID', async () => {
+  await trackRequests();
+  await page.click('[data-rtab="kelola"]');
+  await page.eval(() => {
+    window.rpUntouched = [document.querySelector('#rpTplQ'), document.querySelector('#rpTplRows'), document.querySelector('#rpGrpQ'), document.querySelector('#rpGrpRows')];
+    window.rpGoodRows = document.querySelector('#rpTplRows').innerHTML;
+    window.rpToasts = [];
+    const toast = atlasToast.error; atlasToast.error = (message) => { window.rpToasts.push(message); toast(message); };
+    const api = window.atlasApi;
+    window.rpFailRefresh = true;
+    window.atlasApi = (...args) => args[0] === 'reportController.php?what=snippets' && window.rpFailRefresh
+      ? (window.rpGets.push(args[0]), Promise.resolve({ status: 'error', message: 'Refresh lokal sengaja gagal' })) : api(...args);
+  });
+  await page.click('#rpSnipNew'); await page.type('#sn-title', 'Retry lokal');
+  await page.eval(() => { window.rpForm = document.querySelector('#snipForm'); window.rpForm.requestSubmit(); });
+  await page.waitFor(() => window.rpToasts.length && document.querySelector('#snipForm')?.dataset.saving === '0');
+  assert.equal(await page.eval(() => document.querySelector('#snipForm') === window.rpForm && window.rpUntouched.every((el) => el.isConnected) && document.querySelector('#rpTplRows').innerHTML === window.rpGoodRows && !document.querySelector('[data-retry]')), true);
+  assert.equal(await page.eval(() => document.querySelector('#sn-title').value), 'Retry lokal');
+  await expectGets(['snippets']);
+  await page.eval(() => { window.rpFailRefresh = false; document.querySelector('#snipForm').requestSubmit(); });
+  await page.waitFor(() => !document.querySelector('#snipForm'));
+  assert.equal(await page.eval(() => [...document.querySelectorAll('#rpSnipRows li')].filter((li) => li.textContent.includes('Retry lokal')).length), 1);
+  await expectGets(['snippets']);
+  await page.eval(() => {
+    window.rpFailRefresh = true; atlasDialog.open = async () => true;
+    window.rpKeptRows = document.querySelector('#rpSnipRows');
+    window.rpDeletedButton = [...document.querySelectorAll('#rpSnipRows [data-snip-del]')].find((b) => b.closest('li').textContent.includes('Retry lokal'));
+    window.rpDeletedButton.click();
+  });
+  await page.waitFor(() => window.rpToasts.length === 2 && !window.rpDeletedButton.disabled);
+  assert.equal(await page.eval(() => window.rpKeptRows === document.querySelector('#rpSnipRows') && window.rpDeletedButton.isConnected && !document.querySelector('[data-retry]')), true);
+  await expectGets(['snippets', 'templates']);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: simpan PDF dan unggah/hapus dokumen hanya memperbarui pustaka/riwayat', async () => {
+  await trackRequests();
+  const before = await page.eval(() => {
+    window.rpCompose = ['#rpTitle', '#rpTo', '#rpGroup', '#rpAttach', '#rpPreview', '#rpSave'].map((s) => [s, document.querySelector(s)]);
+    const input = document.querySelector('#rpTitle'); input.value = 'Judul PDF lokal terbaru'; input.dispatchEvent(new Event('input'));
+    document.querySelector('#rpSave').click();
+    return Number(document.querySelector('[data-rtab=pustaka] .n').textContent);
+  });
+  await page.waitFor((before) => Number(document.querySelector('[data-rtab=pustaka] .n').textContent) === before + 1 && !document.querySelector('#rpSave').disabled, { timeout: 30000 }, before);
+  assert.equal(await page.eval(() => window.rpCompose.every(([s, el]) => document.querySelector(s) === el)), true);
+  await expectGets(['docs', 'log']);
+  await page.click('[data-rtab=riwayat]');
+  assert.match(await page.eval(() => document.querySelector('#logBody').textContent), /Judul PDF lokal terbaru/);
+  await page.click('[data-rtab=pustaka]');
+  assert.match(await page.eval(() => document.querySelector('#docTable').textContent), /Judul_PDF_lokal_terbaru/);
+  await expectGets([]);
+  await page.eval(() => {
+    window.rpDocControls = ['#docDrop', '#docFolder', '#docFile', '#docQ', '#docTable'].map((s) => [s, document.querySelector(s)]);
+    const folder = document.querySelector('#docFolder'); folder.value = 'Folder lokal'; folder.dispatchEvent(new Event('input'));
+    const q = document.querySelector('#docQ'); q.value = 'lokal'; q.dispatchEvent(new Event('input')); q.focus(); q.setSelectionRange(1, 3);
+    const transfer = new DataTransfer(); transfer.items.add(new File(['Isi audit lokal'], 'audit-lokal.txt', { type: 'text/plain' }));
+    document.querySelector('#docDrop').dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: transfer }));
+  });
+  await page.waitFor(() => document.querySelector('#docTable').textContent.includes('audit-lokal.txt') && document.querySelector('#docDrop').dataset.uploading === '0');
+  assert.equal(await page.eval(() => window.rpDocControls.every(([s, el]) => document.querySelector(s) === el) && document.querySelector('#docFolder').value === 'Folder lokal' && document.querySelector('#docQ').value === 'lokal' && document.activeElement.id === 'docQ'), true);
+  await expectGets(['docs']);
+  await page.eval(() => {
+    atlasDialog.open = async () => true;
+    const row = [...document.querySelectorAll('#docTable tbody tr')].find((row) => row.textContent.includes('audit-lokal.txt'));
+    row.querySelector('[data-doc-del]').click();
+  });
+  await page.waitFor(() => !document.querySelector('#docTable').textContent.includes('audit-lokal.txt'));
+  assert.equal(await page.eval(() => window.rpDocControls.every(([s, el]) => document.querySelector(s) === el) && document.querySelector('#docQ').value === 'lokal'), true);
+  await expectGets(['docs']);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: hasil tertunda tidak menutup editor baru atau mengganti tab/rute', async () => {
+  await trackRequests();
+  await page.click('[data-rtab=kelola]');
+  await page.click('#rpSnipNew'); await page.type('#sn-title', 'Simpan tertunda');
+  await page.eval(() => {
+    const api = window.atlasApi;
+    window.atlasApi = async (...args) => {
+      const result = await api(...args);
+      if (args[0] === 'reportController.php?what=snippets') await new Promise((resolve) => { window.rpRelease = resolve; });
+      return result;
+    };
+    document.querySelector('#snipForm').requestSubmit();
+  });
+  await page.waitFor(() => !!window.rpRelease);
+  await page.click('[data-rtab=susun]'); await page.click('[data-rtab=kelola]');
+  await page.click('#rpGrpNew'); await page.type('#gf-name', 'Jangan hilangkan draf');
+  await page.eval(() => { window.rpNewForm = document.querySelector('#grpForm'); window.rpRelease(); });
+  await page.waitFor(() => document.querySelector('#rpSnipRows').textContent.includes('Simpan tertunda'));
+  assert.equal(await page.eval(() => document.querySelector('#grpForm') === window.rpNewForm && document.querySelector('#gf-name').value === 'Jangan hilangkan draf' && document.querySelector('[data-rtab=kelola]').getAttribute('aria-selected') === 'true'), true);
+  await expectGets(['snippets']);
+  // Cancel a preview promise immediately when its iframe is removed by a tab change.
+  await page.click('[data-rtab=susun]');
+  await page.eval(() => { document.querySelector('#rpPrint').click(); document.querySelector('[data-rtab=pustaka]').click(); });
+  await page.click('[data-rtab=susun]');
+  await page.waitFor(() => !document.querySelector('#rpPrint').disabled);
+  await expectGets([]);
+  // A completed request from an unmounted sheet must not repaint the new route.
+  await page.click('[data-rtab=kelola]'); await page.click('#rpSnipNew'); await page.type('#sn-title', 'Rute sudah ditinggal');
+  await page.eval(() => { window.rpRelease = null; window.rpPendingForm = document.querySelector('#snipForm'); window.rpPendingForm.requestSubmit(); });
+  await page.waitFor(() => !!window.rpRelease);
+  await page.eval(() => { location.hash = '#ringkasan'; });
+  await page.waitFor(() => document.querySelector('#appSheet')?.dataset.route === 'ringkasan');
+  await page.eval(() => { window.rpNextSheet = document.querySelector('#appSheet'); window.rpRelease(); });
+  await page.waitFor(() => window.rpPendingForm.dataset.saving === '0');
+  assert.equal(await page.eval(() => window.rpNextSheet === document.querySelector('#appSheet') && !document.querySelector('#rpBody')), true);
+  assert.deepEqual(errors(), []);
+});
+
+test('REP-local: tab/cache tetap mengikuti akses pengunjung dan kontributor', async () => {
+  for (const as of ['visitor', 'contributor']) {
+    await page.goto('about:blank'); await fresh(page, server, { as, route: 'laporan' });
+    await trackRequests();
+    assert.equal(await page.eval(() => !!document.querySelector('[data-rtab=kelola], #rpSave')), false);
+    assert.equal(await page.eval(() => !!document.querySelector('#rpSend')), as === 'contributor');
+    await page.eval(() => document.querySelector('[data-tpl][aria-pressed=false]').click());
+    await page.click('[data-rtab=pustaka]');
+    assert.equal(await page.eval(() => !!document.querySelector('#docDrop, [data-doc-del]')), false);
+    await page.click('[data-rtab=riwayat]');
+    assert.equal(await page.eval(() => [...document.querySelectorAll('#logTable th')].some((th) => th.textContent === 'Tujuan')), false);
+    await page.click('[data-rtab=susun]');
+    await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1');
+    await expectGets([]);
+    assert.deepEqual(errors(), []);
+  }
+});
+
 test('BUG-30: mengubah nama template tidak mengurutkan ulang bagian', async () => {
   const ids = await page.eval(async () => {
     const snippets = atlasRequire(await atlasApi('reportController.php?what=snippets'));
@@ -214,7 +473,7 @@ test('REP-09: pratinjau mengisi panel, margin file 64 px, dan warna lencana meng
     const overflow = [...page.querySelectorAll('table:has(thead) th, table:has(thead) td')].filter((c) => c.scrollWidth > c.clientWidth).length;
     return { cards, badges, overflow };
   });
-  const want = { terbuka: 'rgb(26, 82, 118)', dikerjakan: 'rgb(176, 120, 0)', selesai: 'rgb(30, 123, 79)' };
+  const want = { terbuka: 'rgb(37, 99, 235)', dikerjakan: 'rgb(217, 119, 6)', selesai: 'rgb(22, 163, 74)' };
   assert.equal(tone.cards.terbuka, want.terbuka);
   assert.equal(tone.cards.dikerjakan, want.dikerjakan);
   assert.equal(tone.cards.selesai, want.selesai);
@@ -223,7 +482,9 @@ test('REP-09: pratinjau mengisi panel, margin file 64 px, dan warna lencana meng
 });
 
 test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak menulis log email kedua', async () => {
+  await trackRequests();
   await page.eval(() => {
+    window.rpMailControls = ['#rpTitle', '#rpTo', '#rpGroup', '#rpAttach', '#rpPreview', '#rpSend'].map((s) => [s, document.querySelector(s)]);
     const original = window.atlasApi;
     window.mailCalls = [];
     window.atlasApi = (...args) => {
@@ -240,6 +501,8 @@ test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak 
   await page.waitFor(() => window.mailCalls.includes('send_email'));
   await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   assert.deepEqual(await page.eval(() => window.mailCalls), ['send_email']);
+  assert.equal(await page.eval(() => window.rpMailControls.every(([s, el]) => document.querySelector(s) === el) && document.querySelector('#rpTo').value === 'reader@example.test' && !document.querySelector('#rpAttach').checked), true);
+  await expectGets(['docs', 'log']);
   await page.eval(() => {
     const original = window.atlasApi;
     window.atlasApi = (...args) => args[0] === 'reportController.php?what=templates' ? Promise.resolve({ status: 'error', message: 'Laporan uji gagal dimuat' }) : original(...args);

@@ -5,10 +5,10 @@ if (PHP_SAPI !== 'cli') {
 }
 
 // Mengisi database uji dari tests/fixtures/demo-data.json (data contoh prototipe).
-// Usage: ATLAS_DB_PATH=/path/db.sqlite ATLAS_DB_JOURNAL=delete \
-//        php tests/fixtures/seed_demo.php /path/app
+// Usage: php tests/fixtures/seed_demo.php /path/scratch/app
+// Requires ATLAS_DB_NAME and ATLAS_TEST_DB_OWNER_FILE from mysql_test_database.php create.
 //
-// Skema dibuat oleh getDBConnection() milik salinan aplikasi. Panorama kalibrasi
+// Skema MySQL diimpor hanya pada database milik harness. Panorama kalibrasi
 // dan datasheet contoh disalin ke uploads/ salinan itu, lalu path di database
 // diarahkan ke uploads/ agar cocok dengan cara aplikasi menyajikan berkas.
 
@@ -18,7 +18,9 @@ if ($app === '' || !is_file($app . '/databaseConnection.php')) {
     exit(2);
 }
 
-require $app . '/databaseConnection.php';
+require_once __DIR__ . '/mysql_test_database.php';
+// Validate ownership before reading fixtures or writing any upload files.
+$pdo = atlasTestDBInitialize($app);
 
 function atlasFindProtoDir(string $root): ?string {
     $candidates = ['.proto-review', '.prototype', 'prototype'];
@@ -54,10 +56,9 @@ function atlasCopyUpload(string $stored, string $protoDir, string $app, string $
 function atlasTableColumns(PDO $pdo, string $table): array {
     static $cache = [];
     if (!isset($cache[$table])) {
-        $cache[$table] = array_column(
-            $pdo->query('PRAGMA table_info("' . $table . '")')->fetchAll(PDO::FETCH_ASSOC),
-            'name'
-        );
+        $stmt = $pdo->prepare('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION');
+        $stmt->execute([$table]);
+        $cache[$table] = $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
     return $cache[$table];
 }
@@ -65,9 +66,14 @@ function atlasTableColumns(PDO $pdo, string $table): array {
 function atlasInsert(PDO $pdo, string $table, array $row, bool $replace = false): void {
     $cols = array_values(array_intersect(array_keys($row), atlasTableColumns($pdo, $table)));
     if (!$cols) return;
-    $sql = ($replace ? 'INSERT OR REPLACE' : 'INSERT') . ' INTO "' . $table . '" ('
-        . implode(', ', array_map(fn($c) => '"' . $c . '"', $cols)) . ') VALUES ('
+    $sql = 'INSERT INTO ' . atlasTestDBIdentifier($table) . ' ('
+        . implode(', ', array_map('atlasTestDBIdentifier', $cols)) . ') VALUES ('
         . implode(', ', array_fill(0, count($cols), '?')) . ')';
+    if ($replace) {
+        $sql .= ' ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(
+            fn($c) => atlasTestDBIdentifier($c) . ' = VALUES(' . atlasTestDBIdentifier($c) . ')', $cols
+        ));
+    }
     $pdo->prepare($sql)->execute(array_map(fn($c) => $row[$c], $cols));
 }
 
@@ -84,7 +90,6 @@ if (!is_array($data)) {
     exit(4);
 }
 
-$pdo = getDBConnection();
 $tables = 0;
 $rows = 0;
 

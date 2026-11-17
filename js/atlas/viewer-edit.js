@@ -144,7 +144,7 @@
   }
   const posText = EF.posText;
   // Balasan gagal: pesan di formulir; toast juga, kecuali gagal unggah file.
-  const failed = (form, id, r) => { const err = form.querySelector('#' + id + '-err'); err.textContent = r.message; err.hidden = false; if (!r.upload) atlasToast.respond(r); };
+  const failed = (form, id, r) => { const err = form.querySelector('#' + id + '-err'); err.textContent = atlasErrText(r); err.hidden = false; if (!r.upload) atlasToast.respond(r); };
 
   function tagForm(t, pos) {
     const sceneId = t ? t.scene_id : V.state.scene.id;
@@ -167,6 +167,7 @@
     const media = o && o.media ? o.media.slice() : [];
     V.setInspector(async (el) => {
       el.innerHTML = formShell(o ? 'Ubah temuan' : 'Temuan baru', posText(pos), EF.obsFields(o), 'obsForm');
+      atlasWireIconSelects(el);
       const form = wireForm(el, 'obsForm', async (form) => {
         form.querySelector('#obsForm-err').hidden = true;
         const r = await EF.saveObs(form, o, sceneId, pos, media);

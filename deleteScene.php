@@ -6,6 +6,7 @@ header('Content-Type: application/json; charset=utf-8');
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/uploadMaintenance.php';
+require_once __DIR__ . '/activityLog.php';
 
 // Menghapus scene juga menghapus file panoramanya, jadi wajib admin/contributor.
 if (!isset($_SESSION['user'])) {
@@ -31,7 +32,7 @@ try {
         }
 
         // Ambil path file sebelum baris database dihapus.
-        $stmtSelect = $pdo->prepare("SELECT panorama FROM scenes WHERE id = ?");
+        $stmtSelect = $pdo->prepare("SELECT panorama, scene_id, title FROM scenes WHERE id = ?");
         $stmtSelect->execute([$id]);
         $scene = $stmtSelect->fetch(PDO::FETCH_ASSOC);
 
@@ -79,9 +80,15 @@ try {
         // File baru dihapus setelah database benar-benar tersimpan, sehingga
         // kegagalan DELETE tidak lagi meninggalkan scene tanpa panorama.
         $paths = array_merge([(string) ($scene['panorama'] ?? '')], $attachmentPaths, $datasheetPaths);
-        foreach (array_unique($paths) as $path) {
-            uploadDeleteUnreferenced($pdo, (string) $path);
-        }
+        uploadDeleteUnreferencedMany($pdo, $paths);
+
+        activityLog($pdo, 'scene', 'scene.delete',
+            "Menghapus scene '{$scene['scene_id']}' ({$scene['title']}) beserta tautan, tag, dan temuannya.",
+            ['scene_id' => $scene['scene_id'], 'title' => $scene['title']], [
+                'severity' => 'warning',
+                'entity' => 'scene',
+                'entity_id' => (string) $scene['scene_id'],
+            ]);
 
         echo json_encode([
             'status' => 'success',
@@ -92,17 +99,17 @@ try {
 } catch (PDOException $e) {
     error_log('[deleteScene] ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode([
+    echo json_encode(atlasWithErrorCode([
         'status' => 'error',
         'message' => 'Terjadi kesalahan pada database.'
-    ]);
+    ]));
 } catch (Exception $e) {
     $code = http_response_code();
     if ($code === 200) $code = 400;
     http_response_code($code);
-    echo json_encode([
+    echo json_encode(atlasWithErrorCode([
         'status' => 'error',
         'message' => $e->getMessage()
-    ]);
+    ]));
 }
 exit;

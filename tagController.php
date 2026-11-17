@@ -12,6 +12,7 @@ require_once __DIR__ . '/databaseConnection.php';
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/uploadMaintenance.php';
+require_once __DIR__ . '/activityLog.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -123,6 +124,9 @@ try {
             tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat mengubah tag.'], 403);
         }
 
+        // Unggah datasheet bisa lama; lepas lock sesi agar tab lain tidak tertahan.
+        session_write_close();
+
         // --- Unggah datasheet PDF (dipanggil sebelum save tag) ---
         if (($_POST['action'] ?? '') === 'upload_datasheet') {
             $file = $_FILES['datasheet'] ?? null;
@@ -163,6 +167,9 @@ try {
             $updates = $payload['updates'] ?? [];
             if (!is_array($updates) || !count($updates)) {
                 tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.'], 422);
+            }
+            if (count($updates) > 500) {
+                tagRespond(['status' => 'error', 'message' => 'Maksimal 500 tag per penyimpanan massal.'], 422);
             }
 
             $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
@@ -218,7 +225,12 @@ try {
                 $saved += $stmt->rowCount();
             }
             $pdo->commit();
-            foreach (array_unique($oldDatasheets) as $path) uploadDeleteUnreferenced($pdo, $path);
+            uploadDeleteUnreferencedMany($pdo, $oldDatasheets);
+
+            activityLog($pdo, 'tag', 'tag.bulk_update', "Memperbarui $saved tag peralatan sekaligus.", [
+                'rows' => $saved,
+                'ids' => array_slice(array_filter(array_map(fn($p) => (int) ($p['id'] ?? 0), $updates)), 0, 100),
+            ], ['entity' => 'tag']);
 
             // Kembalikan data terbaru agar frontend sinkron
             $ids = array_filter(array_map(fn($p) => intval($p['id'] ?? 0), $updates));
@@ -305,6 +317,10 @@ try {
                 }
             }
             uploadDeleteUnreferenced($pdo, $oldDatasheet);
+            activityLog($pdo, 'tag', 'tag.update', "Memperbarui tag '$label'.", [
+                'label' => $label,
+                'scene_id' => $sceneId,
+            ], ['entity' => 'tag', 'entity_id' => (string) $id]);
             tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui.']);
         } else {
             $cols = array_merge(['scene_id', 'label', 'pitch', 'yaw'], array_keys($fields));
@@ -314,7 +330,12 @@ try {
 
             $stmt = $pdo->prepare('INSERT INTO tags (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $placeholders) . ')');
             $stmt->execute($params);
-            tagRespond(['status' => 'success', 'message' => 'Tag berhasil ditambahkan.', 'id' => $pdo->lastInsertId()]);
+            $newId = (int) $pdo->lastInsertId();
+            activityLog($pdo, 'tag', 'tag.create', "Menambahkan tag '$label'.", [
+                'label' => $label,
+                'scene_id' => $sceneId,
+            ], ['entity' => 'tag', 'entity_id' => (string) $newId]);
+            tagRespond(['status' => 'success', 'message' => 'Tag berhasil ditambahkan.', 'id' => $newId]);
         }
     }
 
@@ -332,15 +353,20 @@ try {
             tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.'], 422);
         }
 
-        $old = $pdo->prepare('SELECT datasheet_url FROM tags WHERE id = ?');
+        $old = $pdo->prepare('SELECT datasheet_url, label, scene_id FROM tags WHERE id = ?');
         $old->execute([$id]);
-        $oldDatasheet = (string) $old->fetchColumn();
+        $deleted = $old->fetch(PDO::FETCH_ASSOC) ?: null;
+        $oldDatasheet = (string) ($deleted['datasheet_url'] ?? '');
         $stmt = $pdo->prepare('DELETE FROM tags WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
             tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
         }
         uploadDeleteUnreferenced($pdo, $oldDatasheet);
+        activityLog($pdo, 'tag', 'tag.delete', "Menghapus tag '{$deleted['label']}'.", [
+            'label' => $deleted['label'] ?? null,
+            'scene_id' => $deleted['scene_id'] ?? null,
+        ], ['severity' => 'warning', 'entity' => 'tag', 'entity_id' => (string) $id]);
         tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus.']);
     }
 

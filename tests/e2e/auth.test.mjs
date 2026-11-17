@@ -26,7 +26,7 @@ async function visit(route) {
 }
 async function visitBlocked(route) {
   await page.eval((r) => { location.hash = '#' + r; }, route);
-  await page.eval(() => new Promise((r) => setTimeout(r, 400)));
+  await page.waitFor(() => document.getElementById('appSheet')?.dataset.route === 'ringkasan', { timeout: 10000 });
   assert.equal(await page.eval(() => document.getElementById('appSheet')?.dataset.route), 'ringkasan', `rute #${route} harus dialihkan`);
 }
 
@@ -150,15 +150,15 @@ test('menu dan skrip admin mencakup halaman admin', async () => {
   await fresh(page, server, { as: 'admin' });
 
   assert.deepEqual(await routes(), [
-    'ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur', 'pengguna', 'pengaturan',
+    'ringkasan', 'viewer', 'temuan', 'tag', 'tautan', 'scene', 'laporan', 'prosedur', 'pengguna', 'log', 'pengaturan',
   ]);
   const initial = await scripts();
-  for (const name of ['users-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'reports-page.js', 'procedures-page.js']) {
+  for (const name of ['users-page.js', 'activity-log-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'reports-page.js', 'procedures-page.js']) {
     assert.ok(!initial.includes(name), `${name} tidak boleh dimuat saat startup`);
   }
-  for (const route of ['scene', 'tag', 'tautan', 'pengguna', 'pengaturan']) await visit(route);
+  for (const route of ['scene', 'tag', 'tautan', 'pengguna', 'log', 'pengaturan']) await visit(route);
   const loaded = await scripts();
-  for (const name of ['users-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js']) {
+  for (const name of ['users-page.js', 'activity-log-page.js', 'settings-page.js', 'tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js']) {
     assert.ok(loaded.includes(name), `${name} harus dimuat untuk admin saat halamannya dibuka`);
   }
   assert.deepEqual(appErrors(), []);

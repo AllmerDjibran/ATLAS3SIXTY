@@ -16,12 +16,12 @@ function atlasMaxTexture() {
 // Memeriksa dan menyiapkan file panorama. Melempar Error dengan pesan untuk pengguna.
 async function atlasPreparePanorama(file) {
   const ext = String(file.name || '').toLowerCase().split('.').pop();
-  if (!['jpg', 'jpeg', 'png'].includes(ext) || (file.type && !/^image\/(jpeg|png)$/.test(file.type))) throw new Error('Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.');
-  if (file.size > 50 * 1024 * 1024) throw new Error('Ukuran file panorama maksimal 50 MB.');
+  if (!['jpg', 'jpeg', 'png'].includes(ext) || (file.type && !/^image\/(jpeg|png)$/.test(file.type))) throw new Error('Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG. (Kode E-008)');
+  if (file.size > 50 * 1024 * 1024) throw new Error('Ukuran file panorama maksimal 50 MB. (Kode E-008)');
   let bmp;
-  try { bmp = await createImageBitmap(file); } catch (e) { throw new Error('File ini tidak bisa dibaca sebagai gambar. Pilih foto JPG atau PNG.'); }
+  try { bmp = await createImageBitmap(file); } catch (e) { throw new Error('File ini tidak bisa dibaca sebagai gambar. Pilih foto JPG atau PNG. (Kode E-008)'); }
   const width = bmp.width, height = bmp.height;
-  if (Math.abs(width / height - 2) > 0.02) { bmp.close(); throw new Error(`Foto harus panorama 360° equirectangular dengan rasio 2:1. Foto ini ${width} × ${height}.`); }
+  if (Math.abs(width / height - 2) > 0.02) { bmp.close(); throw new Error(`Foto harus panorama 360° equirectangular dengan rasio 2:1. Foto ini ${width} × ${height}. (Kode E-008)`); }
   const max = atlasMaxTexture();
   if (width <= max) { bmp.close(); return { blob: file, width, height, downscaled: false, originalWidth: width, originalHeight: height }; }
   const w = max, h = Math.round(max / 2);
@@ -102,7 +102,7 @@ async function atlasPreparePanorama(file) {
         <td><span class="cell-truncate">${escapeHtml(t.label)}</span>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
         <td>${t.pi_tag ? `<span class="id">${escapeHtml(t.pi_tag)}</span>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'Belum ada tag di scene ini.')
       + sec('seObs', 'obs', 'seObsNew', 'Temuan di scene ini', 'Tambah temuan', obs.length ? `<table class="data"><thead><tr><th>Temuan</th><th>Status</th><th class="num">Tenggat</th><th class="num"><span class="sr">Aksi</span></th></tr></thead><tbody>${obs.map((o) => `<tr>
-        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${escapeHtml(ATLAS_OBS_TYPE_LABEL[o.type] || o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></td>
+        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></td>
         <td><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span></td>
         <td class="num">${o.due_date ? escapeHtml(atlasFmt.dateShort(o.due_date)) : '<span class="dash">-</span>'}</td>${acts('obs', o, o.title)}</tr>`).join('')}</tbody></table>` : '', 'Belum ada temuan di scene ini.')
       + sec('seLinks', 'link', 'seLinkNew', 'Tautan dari scene ini', 'Tambah tautan', links.length ? `<table class="data"><thead><tr><th>Tujuan</th><th>Label panah</th><th class="num">Yaw</th><th class="num"><span class="sr">Aksi</span></th></tr></thead><tbody>${links.map((l) => `<tr>
@@ -124,12 +124,12 @@ async function atlasPreparePanorama(file) {
       <div class="pano-preview" id="sfPreview">${isNew ? '<p class="preview-empty">Pratinjau panorama muncul setelah foto dipilih.</p>' : '<img alt="" id="sfPreviewImg">'}</div>
       <div class="file-row">
         <span class="id" id="sfFileInfo">${isNew ? '' : escapeHtml(String(s.panorama).startsWith('idb:') ? 'Foto yang diunggah di prototipe' : String(s.panorama).split('/').pop())}</span>
-        <label class="btn sm file-btn" for="sf-file">${isNew ? 'Pilih foto 360°' : 'Ganti foto'}</label>
+        <label class="btn sm file-btn" for="sf-file">${isNew ? 'Pilih foto 360° <span class="req" aria-hidden="true">*</span>' : 'Ganti foto'}</label>
         <input type="file" id="sf-file" accept="image/jpeg,image/png" class="sr" aria-describedby="sf-file-h">
         <span class="sr" id="sf-file-h">Foto equirectangular rasio 2:1, JPG atau PNG, maksimal 50 MB.</span>
       </div>
       <div class="form-grid" style="margin-top:20px">
-        ${field('sf-sceneId', 'ID scene', s ? s.scene_id : '', 'autocomplete="off" placeholder="mis. TK-04"')}
+        ${field('sf-sceneId', 'ID scene <span class="req" aria-hidden="true">*</span>', s ? s.scene_id : '', 'autocomplete="off" placeholder="mis. TK-04" aria-required="true"')}
         <div class="field"><label for="sf-area">Area</label><input class="input" id="sf-area" list="sfAreas" value="${escapeHtml(s ? s.area || '' : '')}" autocomplete="off"><datalist id="sfAreas">${areas.map((a) => `<option value="${escapeHtml(a)}"></option>`).join('')}</datalist></div>
         <div class="field full"><label for="sf-title">Judul</label><input class="input" id="sf-title" value="${escapeHtml(s ? s.title : '')}" autocomplete="off"></div>
         ${field('sf-latitude', 'Latitude', s ? n(s.latitude) : '', 'inputmode="decimal"')}
@@ -177,19 +177,55 @@ async function atlasPreparePanorama(file) {
     const loaded = await load();
     if (token !== generation || !sheet.isConnected) return;
     data = loaded;
-    if (sel !== 'new' && !data.scenes.some((s) => String(s.id) === String(sel))) sel = data.scenes.length ? data.scenes[0].id : 'new';
-    const s = sel === 'new' ? null : data.scenes.find((x) => String(x.id) === String(sel));
-    if (sceneDraft?.id !== sel) sceneDraft = null;
-    prepared = sceneDraft?.prepared || null; lastFile = sceneDraft?.lastFile || null; pendingExif = null; readToken++;
-    destroyPicker();
     sheet.innerHTML = `<div class="view scene-view"><div class="scene-editor">
       <nav aria-label="Daftar scene"><div class="list-head"><span class="section-title" style="margin:0">Scene</span><button type="button" class="btn sm" id="sceneNew" data-requires="write">Scene baru</button></div>
-        ${data.scenes.length ? `<div class="filter scene-q">${atlasIcon('cari')}<label class="sr" for="sceneQ">Cari scene</label><input id="sceneQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(sq)}" autocomplete="off"></div>` : ''}
-        <div class="scene-list">${data.scenes.length ? listHtml() : '<p class="muted small">Belum ada scene.</p>'}</div></nav>
-      <div class="scene-config">${formHtml(s)}<div class="scene-entities" id="seWrap">${entitiesHtml(s)}</div></div>
+        <div class="filter scene-q" ${data.scenes.length ? '' : 'hidden'}>${atlasIcon('cari')}<label class="sr" for="sceneQ">Cari scene</label><input id="sceneQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(sq)}" autocomplete="off"></div>
+        <div class="scene-list"></div></nav>
+      <div class="scene-config"></div>
     </div></div>`;
+    sheet.querySelector('.scene-list').onclick = (e) => {
+      const picked = e.target.closest('[data-pick]');
+      if (picked) {
+        e.preventDefault();
+        if (String(sel) === picked.dataset.pick) return;
+        sel = Number(picked.dataset.pick); sceneDraft = null;
+        paintScene(sheet);
+      } else if (e.target.closest('#sceneQClear')) {
+        sq = ''; sheet.querySelector('#sceneQ').value = '';
+        redrawList(sheet); sheet.querySelector('#sceneQ').focus();
+      }
+    };
+    sheet.querySelector('#sceneQ').oninput = (e) => { sq = e.target.value; redrawList(sheet); };
+    sheet.querySelector('#sceneNew').onclick = () => { if (sel !== 'new') { sel = 'new'; sceneDraft = null; paintScene(sheet); } };
+    redrawList(sheet);
+    paintScene(sheet);
+  }
+
+  function redrawList(sheet) {
+    sheet.querySelector('.scene-q').hidden = !data.scenes.length;
+    sheet.querySelector('.scene-list').innerHTML = data.scenes.length ? listHtml() : '<p class="muted small">Belum ada scene.</p>';
+  }
+
+  function releaseForm() {
+    rememberDraft = null; generation++; fileToken++; readToken++;
+    exifController?.abort(); exifController = null;
+    revokePreview(); horizonRef?.destroy(); horizonRef = null;
+    destroyPicker();
+  }
+
+  function paintScene(sheet) {
+    if (!sheet.isConnected) return;
+    releaseForm();
+    if (sel !== 'new' && !data.scenes.some((s) => String(s.id) === String(sel))) sel = data.scenes[0]?.id ?? 'new';
+    const s = sel === 'new' ? null : data.scenes.find((x) => String(x.id) === String(sel));
+    if (sceneDraft?.id !== sel) sceneDraft = null;
+    prepared = sceneDraft?.prepared || null; lastFile = sceneDraft?.lastFile || null; pendingExif = null;
     if (entityDraft && (!s || entityDraft.sceneId !== s.id)) entityDraft = null;
+    sheet.querySelectorAll('[data-pick]').forEach((a) => a.setAttribute('aria-current', String(a.dataset.pick === String(sel))));
+    const config = sheet.querySelector('.scene-config'), top = config.scrollTop;
+    config.innerHTML = `${formHtml(s)}<div class="scene-entities" id="seWrap">${entitiesHtml(s)}</div>`;
     wire(sheet, s);
+    config.scrollTop = top;
     if (flashHint) { setHint(sheet, flashHint.text, flashHint.bad); flashHint = null; }
   }
 
@@ -207,23 +243,25 @@ async function atlasPreparePanorama(file) {
     const form = sheet.querySelector('#sceneForm');
     const err = form.querySelector('#sceneForm-err');
     const showErr = (m) => { err.textContent = m; err.hidden = false; };
-    // Daftar scene digambar ulang sendiri saat mencari, supaya isian formulir di kanan tidak hilang.
-    const wireList = () => {
-      sheet.querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); sel = Number(a.dataset.pick); AtlasShell.refresh(); }));
-      const clr = sheet.querySelector('#sceneQClear');
-      if (clr) clr.addEventListener('click', () => { sq = ''; sheet.querySelector('#sceneQ').value = ''; redrawList(); sheet.querySelector('#sceneQ').focus(); });
+    const token = generation;
+    const isCurrent = () => token === generation && form.isConnected;
+    const showStored = () => {
+      atlasFileUrl(s.panorama).then((url) => {
+        if (!isCurrent() || !url || prepared) return;
+        const preview = form.querySelector('#sfPreview');
+        if (!preview.querySelector('img')) preview.innerHTML = '<img alt="" id="sfPreviewImg">';
+        const img = preview.querySelector('img'), info = form.querySelector('#sfFileInfo');
+        info.textContent = String(s.panorama).split('/').pop();
+        img.onload = () => { if (isCurrent() && !prepared) info.textContent = `${String(s.panorama).split('/').pop()} · ${img.naturalWidth} × ${img.naturalHeight}`; };
+        img.src = url;
+      });
     };
-    const redrawList = () => { sheet.querySelector('.scene-list').innerHTML = listHtml(); wireList(); };
-    wireList();
-    const sqi = sheet.querySelector('#sceneQ');
-    if (sqi) sqi.addEventListener('input', () => { sq = sqi.value; redrawList(); });
-    sheet.querySelector('#sceneNew').addEventListener('click', () => { sel = 'new'; AtlasShell.refresh(); });
     if (s) {
-      atlasFileUrl(s.panorama).then((url) => { const img = sheet.querySelector('#sfPreviewImg'); if (sheet.isConnected && img && url && !prepared) { img.src = url; img.onload = () => { const info = sheet.querySelector('#sfFileInfo'); if (info && !prepared) info.textContent += ` · ${img.naturalWidth} × ${img.naturalHeight}`; }; } });
+      showStored();
       sheet.querySelector('#sceneOpenViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; });
       sheet.querySelector('#sfFromViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; atlasToast.info('Putar panorama, lalu klik "Jadikan pandangan awal".'); });
       sheet.querySelector('#sfNorthViewer').addEventListener('click', () => { AtlasViewer.queue({ sceneId: s.id }); location.hash = '#viewer'; atlasToast.info('Putar panorama ke arah utara, lalu klik "Arah ini utara".'); });
-      sheet.querySelector('#sceneDelete').addEventListener('click', () => removeScene(s));
+      sheet.querySelector('#sceneDelete').addEventListener('click', () => removeScene(sheet, s));
     }
     const horizon = horizonRef = atlasHorizon(sheet.querySelector('#sfHorizon'), { marks: marksFor(s), fov: { yaw: Number(s ? s.default_yaw || 0 : 0), width: 90 }, northOffset: s ? s.north_offset : null, big: true, label: 'Pandangan awal scene' });
     const syncHorizon = () => {
@@ -233,9 +271,9 @@ async function atlasPreparePanorama(file) {
     form.querySelector('#sf-north').addEventListener('input', syncHorizon);
     form.querySelector('#sf-yaw').addEventListener('input', syncHorizon);
 
-    const base = atlasSnapshot(form);
+    let base = atlasSnapshot(form);
     const fields = [...form.querySelectorAll('input:not([type=file])')];
-    const original = Object.fromEntries(fields.map((el) => [el.id, el.value]));
+    let original = Object.fromEntries(fields.map((el) => [el.id, el.value]));
     rememberDraft = () => {
       sceneDraft = { id: sel, prepared, lastFile, values: Object.fromEntries(fields.filter((el) => el.value !== original[el.id]).map((el) => [el.id, el.value])) };
     };
@@ -243,7 +281,7 @@ async function atlasPreparePanorama(file) {
     syncHorizon();
     const cancelBtn = form.querySelector('#sceneCancel');
     form.addEventListener('input', () => { if (s) cancelBtn.disabled = !atlasIsDirty(form, base) && !prepared; });
-    cancelBtn.addEventListener('click', () => { if (sel === 'new') sel = data.scenes.length ? data.scenes[0].id : 'new'; AtlasShell.refresh(); });
+    cancelBtn.addEventListener('click', () => { if (sel === 'new') sel = data.scenes[0]?.id ?? 'new'; sceneDraft = null; paintScene(sheet); });
 
     // ---------- peta pemilih koordinat (setara map-picker.js aplikasi) ----------
     const latEl = form.querySelector('#sf-latitude'), lngEl = form.querySelector('#sf-longitude'), capEl = form.querySelector('#sf-capture');
@@ -317,7 +355,7 @@ async function atlasPreparePanorama(file) {
           if (e.captureDate) parts.push(`Tanggal ${e.captureDate.replace('T', ' ')}`);
           hint(`EXIF terbaca: ${parts.join(' | ')}. Tekan "Gunakan koordinat & tanggal gambar" untuk menerapkannya.`);
         } catch (e) {
-          if (token === readToken && sheet.isConnected && e.name !== 'AbortError') noExif(e.message || 'Foto tersimpan gagal dibaca. Coba lagi.');
+          if (token === readToken && sheet.isConnected && e.name !== 'AbortError') noExif(`${e.message || 'Foto tersimpan gagal dibaca. Coba lagi.'} (Kode E-008)`);
         } finally {
           if (token === readToken) { exifRead = null; readBtn.disabled = false; exifController = null; }
         }
@@ -341,7 +379,7 @@ async function atlasPreparePanorama(file) {
       if (!prepared && !atlasIsDirty(form, base)) { hint('Tidak ada perubahan untuk disimpan.'); return; }
       hint('Menyimpan scene dengan data gambar...');
       const r = await save({ flash: 'Tersimpan: scene kini memakai koordinat & tanggal gambar.' });
-      if (r.status !== 'success') hint(r.message || 'Scene gagal disimpan.', true);
+      if (r.status !== 'success') hint(atlasErrText(r, 'Scene gagal disimpan.'), true);
     }
     useBtn.addEventListener('click', () => {
       if (!pendingExif) return;
@@ -431,25 +469,49 @@ async function atlasPreparePanorama(file) {
     });
 
     async function save({ flash = null } = {}) {
-      if (preparing) { showErr('Tunggu sampai foto selesai diperiksa.'); return { status: 'error', message: 'Foto masih diperiksa.' }; }
-      if (!sheet.isConnected || form.querySelector('button[type=submit]').disabled) return { status: 'error', message: 'Penyimpanan sedang berlangsung.' };
+      if (preparing) { showErr('Tunggu sampai foto selesai diperiksa. (Kode E-006)'); return { status: 'error', code: 'E-006', message: 'Foto masih diperiksa.' }; }
+      if (!isCurrent() || form.querySelector('button[type=submit]').disabled) return { status: 'error', code: 'E-006', message: 'Penyimpanan sedang berlangsung.' };
       err.hidden = true;
       const v = (id) => form.querySelector(id).value;
       const payload = {
         id: s ? String(s.id) : '', sceneId: v('#sf-sceneId'), title: v('#sf-title'), area: v('#sf-area'), latitude: v('#sf-latitude'), longitude: v('#sf-longitude'),
         captureDateTime: v('#sf-capture'), hfov: v('#sf-hfov'), cfgNorthOffset: v('#sf-north'), default_yaw: v('#sf-yaw'), default_pitch: v('#sf-pitch'),
       };
+      const submitted = atlasSnapshot(form), values = Object.fromEntries(fields.map((el) => [el.id, el.value])), savedFile = prepared;
       const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
-      const r = await atlasApi('configFormController.php', { method: 'POST', form: payload, files: prepared ? { panoramaUpload: prepared.blob } : {} });
+      const r = await atlasApi('configFormController.php', { method: 'POST', form: payload, files: savedFile ? { panoramaUpload: savedFile.blob } : {} });
       btn.disabled = false;
-      if (r.status !== 'success') { showErr(r.message); atlasToast.respond(r); return r; }
+      if (r.status !== 'success') { if (isCurrent()) showErr(atlasErrText(r)); atlasToast.respond(r); return r; }
       atlasToast.respond(r);
-      if (!sheet.isConnected) { await AtlasShell.dataChanged(); return r; }
-      sceneDraft = null; rememberDraft = null;
-      sel = r.id;
-      if (flash) flashHint = { text: flash };
+      if (sheet.isConnected) {
+        data.scenes = data.scenes.filter((x) => x.id !== r.data.id).concat(r.data).sort((a, b) => a.id - b.id);
+        for (const row of [...data.tags, ...data.obs, ...data.links]) {
+          if (row.scene_id === r.data.id) Object.assign(row, { scene_code: r.data.scene_id, scene_title: r.data.title, scene_area: r.data.area });
+        }
+        for (const link of data.links) {
+          if (link.target_scene_id === r.data.id) Object.assign(link, { target_scene_name: r.data.scene_id, target_scene_title: r.data.title });
+        }
+        redrawList(sheet);
+      }
+      if (isCurrent()) {
+        sceneDraft = null;
+        if (prepared === savedFile) { prepared = null; lastFile = null; revokePreview(); form.querySelector('#sf-file').value = ''; }
+        if (!s) {
+          sel = r.id;
+          if (flash) flashHint = { text: flash };
+          paintScene(sheet);
+        } else {
+          Object.assign(s, r.data); base = submitted; original = values;
+          form.querySelector('h1').textContent = `${s.scene_id} · ${s.title}`;
+          form.querySelector('.crumb span:last-child').textContent = s.area || 'Tanpa area';
+          form.querySelector('#sfSub').innerHTML = subHtml(s);
+          form.querySelector('#sfAreas').innerHTML = [...new Set(data.scenes.map((x) => x.area).filter(Boolean))].map((a) => `<option value="${escapeHtml(a)}"></option>`).join('');
+          cancelBtn.disabled = !prepared && !atlasIsDirty(form, base);
+          if (savedFile && !prepared) showStored();
+          if (flash) setHint(sheet, flash);
+        }
+      }
       await AtlasShell.dataChanged();
-      AtlasShell.refresh();
       return r;
     }
     form.addEventListener('submit', async (e) => {
@@ -477,20 +539,25 @@ async function atlasPreparePanorama(file) {
     const wrap = sheet.querySelector('#seWrap');
     const find = (key) => { const [kind, id] = key.split(':'); return { kind, item: ENTITY[kind].list().find((x) => x.id === Number(id)) }; };
     const wireRows = () => {
-      wrap.querySelector('#seTagNew').addEventListener('click', () => open({ kind: 'tag', item: null }));
-      wrap.querySelector('#seObsNew').addEventListener('click', () => open({ kind: 'obs', item: null }));
-      wrap.querySelector('#seLinkNew').addEventListener('click', () => open({ kind: 'link', item: null }));
-      wrap.querySelectorAll('[data-se-edit]').forEach((b) => b.addEventListener('click', () => { const f = find(b.dataset.seEdit); if (f.item) open(f); }));
-      wrap.querySelectorAll('[data-se-del]').forEach((b) => b.addEventListener('click', () => { const f = find(b.dataset.seDel); if (f.item) del(f.kind, f.item); }));
+      wrap.querySelector('#seTagNew').onclick = () => open({ kind: 'tag', item: null });
+      wrap.querySelector('#seObsNew').onclick = () => open({ kind: 'obs', item: null });
+      wrap.querySelector('#seLinkNew').onclick = () => open({ kind: 'link', item: null });
+      wrap.querySelectorAll('[data-se-edit]').forEach((b) => { b.onclick = () => { const f = find(b.dataset.seEdit); if (f.item) open(f); }; });
+      wrap.querySelectorAll('[data-se-del]').forEach((b) => { b.onclick = () => { const f = find(b.dataset.seDel); if (f.item) del(f.kind, f.item); }; });
     };
-    // Menggambar ulang seksi ini saja, supaya isian formulir scene yang belum disimpan tetap ada.
-    async function redraw() {
-      let loaded;
-      try { loaded = await load(); } catch (e) { if (sheet.isConnected) atlasToast.error(e.message); return; }
-      if (!sheet.isConnected) return;
-      data = loaded;
+    const pending = {};
+    async function redraw(kind) {
+      const token = pending[kind] = (pending[kind] || 0) + 1;
+      const [key, url, section] = { tag: ['tags', 'tagController.php?all=1', '#seTags'], obs: ['obs', 'observationController.php', '#seObs'], link: ['links', 'navLinkController.php?all=1', '#seLinks'] }[kind];
+      let rows;
+      try { rows = atlasRequire(await atlasApi(url)); } catch (e) { if (wrap.isConnected) atlasToast.error(e.atlasCode ? e.message : `${e.message} (Kode E-006)`); return; }
+      if (!wrap.isConnected || token !== pending[kind]) return;
+      data[key] = rows;
       const cur = data.scenes.find((x) => x.id === s.id) || s;
-      wrap.innerHTML = entitiesHtml(cur);
+      const next = document.createElement('template'); next.innerHTML = entitiesHtml(cur);
+      const target = wrap.querySelector(section), source = next.content.querySelector(section);
+      if (entityDraft?.kind === kind) source.querySelector('.se-slot').replaceWith(target.querySelector('.se-slot'));
+      target.replaceWith(source);
       const sub = sheet.querySelector('#sfSub'); if (sub) sub.innerHTML = subHtml(cur);
       if (horizonRef) horizonRef.update({ marks: marksFor(cur) });
       wireRows();
@@ -500,7 +567,7 @@ async function atlasPreparePanorama(file) {
       if (!r || !atlasToast.respond(r)) return;
       if (entityDraft && entityDraft.kind === kind && entityDraft.item && entityDraft.item.id === item.id) entityDraft = null;
       await AtlasShell.dataChanged();
-      await redraw();
+      await redraw(kind);
     }
 
     // st = { kind, item, values?, pos?, media?, dirty? }
@@ -517,7 +584,7 @@ async function atlasPreparePanorama(file) {
       const slot = wrap.querySelector(`[data-slot="${st.kind}"]`);
       slot.innerHTML = `<form id="${cfg.formId}" class="edit-form se-form" novalidate>
         <h3 class="sel-title">${escapeHtml(cfg.title(item))}</h3>
-        <div class="entity-pos"><span class="label">Posisi di panorama</span><span class="num" id="se-pos">${EF.posText(st.pos)}</span>
+        <div class="entity-pos"><span class="label">Posisi di panorama <span class="req" aria-hidden="true">*</span></span><span class="num" id="se-pos">${EF.posText(st.pos)}</span>
           <button type="button" class="btn sm" id="sePlace">${EF.hasPos(st.pos) ? 'Pindahkan di panorama' : 'Tempatkan di panorama'}</button></div>
         ${body}
         <span class="err" id="${cfg.formId}-err" role="alert" hidden></span>
@@ -528,6 +595,7 @@ async function atlasPreparePanorama(file) {
       const showErr = (m) => { err.textContent = m; err.hidden = false; };
       const base = atlasSnapshot(form);
       if (st.values) EF.restore(form, st.values);
+      atlasWireIconSelects(form);
       if (st.kind === 'obs') EF.wireObsMedia(form, st.media, () => { st.dirty = true; });
       if (st.kind === 'link') EF.wireLinkTarget(form, data.scenes);
       form.querySelector('[data-form-cancel]').addEventListener('click', () => { entityDraft = null; slot.innerHTML = ''; });
@@ -565,11 +633,11 @@ async function atlasPreparePanorama(file) {
             : st.kind === 'obs' ? await EF.saveObs(form, item, s.id, st.pos, st.media)
             : await EF.saveLink(form, d, st.pos);
         } finally { btn.disabled = false; }
-        if (r.status !== 'success') { showErr(r.message); if (!r.upload) atlasToast.respond(r); return; }
+        if (r.status !== 'success') { showErr(atlasErrText(r)); if (!r.upload) atlasToast.respond(r); return; }
         atlasToast.respond(r);
-        entityDraft = null;
+        if (entityDraft === st) entityDraft = null;
         await AtlasShell.dataChanged();
-        await redraw();
+        await redraw(st.kind);
       });
       const first = st.values ? form.querySelector('#sePlace') : form.querySelector('input:not([type=hidden]), select, textarea');
       if (first) first.focus({ preventScroll: true });
@@ -580,24 +648,26 @@ async function atlasPreparePanorama(file) {
     if (entityDraft && entityDraft.sceneId === s.id) open(entityDraft);
   }
 
-  async function removeScene(s) {
+  async function removeScene(sheet, s) {
     const c = counts(s.id);
     const ok = await atlasConfirm({ title: `Hapus scene ${s.scene_id}?`, message: `${s.scene_id} ${s.title} dihapus beserta ${c.tags} tag, ${c.links} tautan, dan ${c.obs} temuan. Foto panoramanya ikut terhapus.`, confirmText: 'Hapus scene', danger: true });
     if (!ok) return;
     const r = await atlasApi('deleteScene.php', { method: 'POST', form: { id: String(s.id) } });
     if (!atlasToast.respond(r)) return;
-    sel = null;
+    if (sheet.isConnected) {
+      data.scenes = data.scenes.filter((x) => x.id !== s.id);
+      data.tags = data.tags.filter((x) => x.scene_id !== s.id);
+      data.obs = data.obs.filter((x) => x.scene_id !== s.id);
+      data.links = data.links.filter((x) => x.scene_id !== s.id && x.target_scene_id !== s.id);
+      redrawList(sheet);
+      if (String(sel) === String(s.id)) { sel = null; sceneDraft = null; paintScene(sheet); }
+    }
     await AtlasShell.dataChanged();
-    AtlasShell.refresh();
   }
 
   AtlasShell.register('scene', { render, unmount() {
     if (location.hash === '#viewer' && rememberDraft) rememberDraft(); else sceneDraft = null;
-    rememberDraft = null; generation++; fileToken++; readToken++;
-    if (exifController) exifController.abort();
-    exifController = null; revokePreview();
-    if (horizonRef) horizonRef.destroy();
-    horizonRef = null; destroyPicker();
+    releaseForm();
   } });
   window.AtlasScenePage = {
     select(id) { sel = id; },

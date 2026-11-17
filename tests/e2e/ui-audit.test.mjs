@@ -239,6 +239,59 @@ test('BUG-17: pencarian lokal mempertahankan input, caret, dan draf tanpa memuat
   assert.deepEqual(errors(), []);
 });
 
+test('Tautan: pemilihan dan pencarian mempertahankan tabel tanpa memuat daftar ulang', async () => {
+  await route('tautan');
+  const result = await page.eval(() => {
+    const selectors = ['#appSheet', '.page-head', '#linkQ', '#linkArea', '.links-table', '#linkTable'];
+    const refs = selectors.map((s) => document.querySelector(s));
+    const rows = [...document.querySelectorAll('#linkTable [data-sel]')];
+    const original = window.atlasApi, calls = [];
+    window.atlasApi = (...args) => { calls.push(args[0]); return original(...args); };
+    const table = document.querySelector('.links-table');
+    table.scrollTop = 100;
+    const top = table.scrollTop;
+    rows[1].click(); rows[2].click(); rows[1].click();
+    const sameRows = rows.every((row, i) => row === document.querySelectorAll('#linkTable [data-sel]')[i]);
+    const selected = rows[1].getAttribute('aria-selected');
+    const scroll = table.scrollTop === top;
+    const input = document.querySelector('#linkQ');
+    input.focus(); input.value = 'zzx'; input.setSelectionRange(1, 1); input.dispatchEvent(new Event('input'));
+    const focus = document.activeElement === input && input.selectionStart === 1;
+    const empty = !document.querySelector('#linkNoMatch').hidden;
+    input.value = ''; input.dispatchEvent(new Event('input'));
+    window.atlasApi = original;
+    return { same: selectors.every((s, i) => refs[i] === document.querySelector(s)), sameRows, selected, scroll, focus, empty, calls };
+  });
+  assert.deepEqual(result, { same: true, sameRows: true, selected: 'true', scroll: true, focus: true, empty: true, calls: [] });
+  assert.deepEqual(errors(), []);
+});
+
+test('Tautan: gagal hapus mempertahankan detail dan berhasil hapus memperbarui data setempat', async () => {
+  await route('tautan');
+  await page.eval(() => {
+    [...document.querySelectorAll('#linkTable [data-sel]')].find((row) => Number(row.querySelectorAll('td')[1].textContent) > 0).click();
+    window.linkRefs = ['#appSheet', '.page-head', '#linkQ', '.links-table', '#linkTable', '.links-split .detail'].map((s) => document.querySelector(s));
+    window.linkToDelete = document.querySelector('[data-del-link]').dataset.delLink;
+    window.linkOriginalApi = window.atlasApi;
+    window.linkCalls = [];
+    window.linkFail = true;
+    atlasDialog.open = async () => true;
+    window.atlasApi = (...args) => {
+      window.linkCalls.push(args[0]);
+      if (args[0] === 'navLinkController.php' && args[1]?.method === 'DELETE' && window.linkFail) return Promise.resolve({ status: 'error', code: 'E-006', message: 'Penghapusan uji gagal' });
+      return window.linkOriginalApi(...args);
+    };
+    document.querySelector('[data-del-link]').click();
+  });
+  await page.waitFor(() => document.body.textContent.includes('Penghapusan uji gagal'));
+  assert.equal(await page.eval(() => !!document.querySelector(`[data-del-link="${window.linkToDelete}"]`)), true);
+  await page.eval(() => { window.linkFail = false; document.querySelector(`[data-del-link="${window.linkToDelete}"]`).click(); });
+  await page.waitFor(() => !document.querySelector(`[data-del-link="${window.linkToDelete}"]`));
+  assert.equal(await page.eval(() => ['#appSheet', '.page-head', '#linkQ', '.links-table', '#linkTable', '.links-split .detail'].every((s, i) => document.querySelector(s) === window.linkRefs[i])), true);
+  assert.deepEqual(await page.eval(() => window.linkCalls.filter((url) => ['navLinkController.php?all=1', 'tagController.php?all=1', 'observationController.php'].includes(url))), []);
+  assert.deepEqual(errors(), []);
+});
+
 test('BUG-24: Ringkasan tidak overflow pada empat lebar layar', async () => {
   for (const width of [1440, 1024, 768, 390]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });

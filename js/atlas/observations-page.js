@@ -28,7 +28,10 @@ const AtlasObservations = (() => {
     await paint(sheet, atlasRequire(r), atlasRequire(sc).slice().sort((a, b) => a.id - b.id));
   }
 
+  let qTimer = null;
+
   async function paint(sheet, obs, scenes, partial = false) {
+    if (!sheet.isConnected) return;
     const areaOf = (id) => (scenes.find((s) => s.id === id) || {}).area || '';
     const areas = [...new Set(scenes.map((s) => s.area).filter(Boolean))];
     if (fScene && fArea && areaOf(Number(fScene)) !== fArea) fScene = '';
@@ -52,14 +55,14 @@ const AtlasObservations = (() => {
           <div class="filter">${atlasIcon('cari')}<label class="sr" for="obsQ">Cari temuan</label><input id="obsQ" placeholder="Cari judul, ID, scene, atau PIC" value="${escapeHtml(q)}" autocomplete="off"></div>
           <label class="sr" for="obsArea">Area</label><select class="select sm" id="obsArea"><option value="">Semua area</option>${areas.map((a) => `<option value="${escapeHtml(a)}" ${a === fArea ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
           <label class="sr" for="obsScene">Scene</label><select class="select sm" id="obsScene"><option value="">Semua scene</option>${scenes.filter((s) => !fArea || s.area === fArea).map((s) => `<option value="${s.id}" ${String(s.id) === fScene ? 'selected' : ''}>${escapeHtml(s.scene_id)} ${escapeHtml(s.title || '')}</option>`).join('')}</select>
-          <label class="sr" for="obsType">Jenis</label><select class="select sm" id="obsType"><option value="">Semua jenis</option>${Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => `<option value="${escapeHtml(v)}" ${v === fType ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>
+          <label class="sr" for="obsType-btn">Jenis</label>${atlasIconSelectHtml('obsType', [['', 'Semua jenis', ''], ...Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => [v, l, ATLAS_OBS_TYPE_ICON[v]])], fType, { className: 'select', listLabel: 'Jenis temuan' })}
           <span class="grow"></span><span class="count">${rows.length} temuan</span></div>` : ''}
       </section>
       ${obs.length ? `<div class="split pane-split">
         <section class="obs-list">
           ${rows.length ? `<section class="page-table"><table class="data" id="obsTable"><thead><tr><th>Temuan</th><th>Scene</th><th>Status</th><th class="num">Tenggat</th></tr></thead><tbody>
             ${rows.map((x) => { const d = atlasFmt.relativeDue(x.due_date); return `<tr class="row-link" tabindex="0" data-sel="${x.id}" aria-selected="${x.id === sel}">
-              <td><span class="cell-truncate">${escapeHtml(x.title)}</span><span class="line2">${escapeHtml(ATLAS_OBS_TYPE_LABEL[x.type] || x.type)}${x.pic ? ' · ' + escapeHtml(x.pic) : ''}</span></td>
+              <td><span class="cell-truncate">${escapeHtml(x.title)}</span><span class="line2">${atlasObsTypeHtml(x.type)}${x.pic ? ' · ' + escapeHtml(x.pic) : ''}</span></td>
               <td><span class="plate">${escapeHtml(x.scene_code)}</span></td>
               <td><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span></td>
               <td class="num">${x.status === 'Closed' ? `Selesai ${escapeHtml(atlasFmt.dateShort(atlasUtcLocal(x.status_changed_at)))}` : d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span class="line2">${escapeHtml(atlasFmt.dateShort(x.due_date))}</span>` : '<span class="dash">Tanpa tenggat</span>'}</td></tr>`; }).join('')}
@@ -84,7 +87,7 @@ const AtlasObservations = (() => {
     const h = await atlasApi(`observationController.php?id=${o.id}`);
     if (!el.isConnected) return;
     if (h.status !== 'success') {
-      el.innerHTML = `<div class="error-box" role="alert"><span class="grow">${escapeHtml(h.message || 'Detail temuan tidak bisa dimuat.')}</span><button class="btn sm" type="button" data-retry>Coba lagi</button></div>`;
+      el.innerHTML = `<div class="error-box" role="alert"><span class="grow">${escapeHtml(atlasErrText(h, 'Detail temuan tidak bisa dimuat.'))}</span><button class="btn sm" type="button" data-retry>Coba lagi</button></div>`;
       el.querySelector('[data-retry]').onclick = () => detail(el, o);
       return;
     }
@@ -98,7 +101,7 @@ const AtlasObservations = (() => {
         <h2 id="h-det">${escapeHtml(o.title)}</h2>
         <dl class="kv">
           <dt>Scene</dt><dd><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)}<br><a class="link small" href="#viewer" id="detViewer">Lihat di Viewer</a></dd>
-          <dt>Jenis</dt><dd>${escapeHtml(ATLAS_OBS_TYPE_LABEL[o.type] || o.type)}</dd>
+          <dt>Jenis</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd>
           <dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
           <dt>Tenggat</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` · <span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">Tanpa tenggat</span>'}</dd>
           <dt>Dicatat</dt><dd>${o.created_by ? `${escapeHtml(o.created_by)}, ` : ''}${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.created_at)))}</dd>
@@ -136,6 +139,7 @@ const AtlasObservations = (() => {
   }
 
   function wire(sheet, obs, rows, redraw) {
+    atlasWireIconSelects(sheet);
     sheet.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; redraw(); }));
     sheet.querySelectorAll('tr[data-sel]').forEach((tr) => {
       const go = () => { sel = Number(tr.dataset.sel); redraw(); };
@@ -143,11 +147,17 @@ const AtlasObservations = (() => {
       tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
     const qi = sheet.querySelector('#obsQ');
-    if (qi) qi.oninput = () => { q = qi.value; redraw(); };
+    if (qi) qi.oninput = () => {
+      q = qi.value;
+      // Daftar bisa berisi ratusan baris; jangan menggambar ulang tiap ketukan.
+      clearTimeout(qTimer);
+      qTimer = setTimeout(redraw, 200);
+    };
     const clear = sheet.querySelector('#obsClear');
     if (clear) clear.onclick = () => {
       q = ''; fArea = ''; fScene = ''; fType = '';
       for (const id of ['#obsQ', '#obsArea', '#obsScene', '#obsType']) sheet.querySelector(id).value = '';
+      atlasSyncIconSelects(sheet);
       redraw();
     };
     const onSel = (id, set) => { const el = sheet.querySelector(id); if (el) el.onchange = () => { set(el.value); redraw(); }; };

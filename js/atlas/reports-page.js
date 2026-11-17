@@ -41,7 +41,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
   const obs = data.observations.filter((o) => inScope(o.scene_id));
   const status = (s) => (window.atlasStatusLabel || {})[s] || s;
   const overdue = (o) => o.status !== 'Closed' && !!atlasFmt.relativeDue(o.due_date)?.overdue;
-  const TONE = { Open: ['#1a5276', '#e9f1f7'], 'In Progress': ['#b07800', '#fbf0dc'], Closed: ['#1e7b4f', '#e4f3ec'] };
+  const TONE = { Open: ['#2563eb', '#e8f0fd'], 'In Progress': ['#d97706', '#fbf0dc'], Closed: ['#16a34a', '#e4f3ec'] };
   const badge = (s) => { const [c, bg] = TONE[s] || [MUTED, '#f2f3f4']; return `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${bg};color:${c};font-size:11px;line-height:16px;font-weight:600;white-space:nowrap">${esc(status(s))}</span>`; };
   const table = (cols, rows) => `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:2px 0 0"><colgroup>${cols.map((c) => `<col style="width:${c.w || (100 / cols.length).toFixed(2) + '%'}">`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th style="${th}${c.num ? ';text-align:right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const empty = (t) => `<p style="color:${MUTED};margin:0">${esc(t)}</p>`;
@@ -50,7 +50,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
     switch (snip.widgetType) {
       case 'obs_stats': {
         const rows = obs.filter((o) => !snip.filterScene || String(o.scene_id) === String(snip.filterScene));
-        const figs = [[rows.length, 'total', '#52606b', '#eef1f4'], [rows.filter((o) => o.status === 'Open').length, 'terbuka', '#1a5276', '#e9f1f7'], [rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan', '#b07800', '#fbf0dc'], [rows.filter((o) => o.status === 'Closed').length, 'selesai', '#1e7b4f', '#e4f3ec'], [rows.filter(overdue).length, 'lewat tenggat', '#b83a3a', '#fbe9e9']];
+        const figs = [[rows.length, 'total', '#64748b', '#eef1f4'], [rows.filter((o) => o.status === 'Open').length, 'terbuka', '#2563eb', '#e8f0fd'], [rows.filter((o) => o.status === 'In Progress').length, 'dikerjakan', '#d97706', '#fbf0dc'], [rows.filter((o) => o.status === 'Closed').length, 'selesai', '#16a34a', '#e4f3ec'], [rows.filter(overdue).length, 'lewat tenggat', '#dc2626', '#fbe9e9']];
         const fig = ([n, label, color, tint], i) => {
           const pad = i === 0 ? '0 4px 0 0' : i === figs.length - 1 ? '0 0 0 4px' : '0 4px';
           return `<td style="width:20%;vertical-align:top;padding:${pad}"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:#3f4245;margin-top:4px">${esc(label)}</div></div></td>`;
@@ -64,7 +64,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
         return table([{ label: 'Scene', w: '17%' }, { label: 'Temuan', w: '26%' }, { label: 'Jenis', w: '15%' }, { label: 'Status', w: '14%' }, { label: 'Tenggat', w: '15%' }, { label: 'PIC', w: '13%' }], rows.map((o, i) => {
           const due = atlasFmt.relativeDue(o.due_date), cell = td + zebra(i);
           return `<tr><td style="${cell};white-space:nowrap">${esc(o.scene_code || '')}</td><td style="${cell}">${esc(o.title)}</td><td style="${cell}">${esc(ATLAS_OBS_TYPE_LABEL[o.type] || o.type || '-')}</td>
-            <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#b83a3a">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
+            <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#dc2626">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
         })) + `<p style="color:${MUTED};margin:8px 0 0">${rows.length} temuan</p>`;
       }
       case 'tag_summary': {
@@ -375,7 +375,50 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
 (() => {
   const API = 'reportController.php';
   const st = { tab: 'susun', tpl: null, grp: null, title: null, to: null, attach: true, edit: null, out: null };
-  let data = null, previewTimer = 0;
+  let data = null, previewTimer = 0, page = null;
+  const current = (p) => page === p && p?.sheet.isConnected;
+  const viewCurrent = (p, version) => current(p) && p.view === version;
+  const reportError = (error) => atlasToast.error(error.message || 'Laporan gagal diperbarui. (Kode E-006)');
+  const listKinds = { templates: 'tpl', snippets: 'snip', groups: 'grp' };
+  const listNames = { tpl: 'templates', snip: 'snippets', grp: 'groups' };
+
+  // Simpan filter/posisi hanya untuk panel yang dilepas; kontrol panel lain tidak disentuh.
+  function remember(root) {
+    const controls = [...root.querySelectorAll('#rpTplQ, #rpSnipQ, #rpGrpQ, #docQ, #logQ, #logDay, #logMonth, #logYear, #logSort')];
+    return { values: controls.map((el) => [el.id, el.value]), scroll: [...root.querySelectorAll('[id]')].map((el) => [el.id, el.scrollTop, el.scrollLeft]) };
+  }
+  function restore(root, state) {
+    if (!state) return;
+    state.values.forEach(([id, value]) => {
+      const el = root.querySelector('#' + id);
+      if (el) { el.value = value; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input')); }
+    });
+    state.scroll.forEach(([id, top, left]) => { const el = root.querySelector('#' + id); if (el) { el.scrollTop = top; el.scrollLeft = left; } });
+  }
+
+  // Muat daftar terkait bersama; kegagalan tidak menghapus cache/isi yang masih valid.
+  async function reloadLists(p, names) {
+    if (!current(p)) return false;
+    const tickets = names.map((name) => p.requests[name] = (p.requests[name] || 0) + 1);
+    try {
+      const results = await Promise.all(names.map(async (name) => atlasRequire(await atlasApi(`${API}?what=${name}`))));
+      if (!current(p)) return false;
+      const latest = names.filter((name, i) => p.requests[name] === tickets[i]);
+      if (!latest.length) return false;
+      data = { ...data, ...Object.fromEntries(names.flatMap((name, i) => latest.includes(name) ? [[name, results[i]]] : [])) };
+      reconcileOptions();
+      patchAffected(p, latest);
+      return true;
+    } catch (error) {
+      if (current(p) && names.every((name, i) => p.requests[name] === tickets[i])) reportError(error);
+      return false;
+    }
+  }
+
+  function reconcileOptions() {
+    if (!data.templates.some((t) => t.id === st.tpl)) { st.tpl = data.templates[0]?.id ?? null; st.title = null; }
+    if (st.grp !== '' && !data.groups.some((g) => g.id === st.grp)) { st.grp = data.groups[0]?.id ?? ''; st.to = null; }
+  }
   const esc = escapeHtml;
   const LOG_LABEL = { email: 'Dikirim', email_failed: 'Gagal dikirim', save: 'Disimpan', print: 'Dicetak atau diunduh' };
   const splitEmails = (s) => String(s || '').split(/[,;\n]/).map((e) => e.trim()).filter(Boolean);
@@ -397,44 +440,138 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   const toNow = () => st.to ?? (grpOf()?.emails || []).join(', ');
   const opts = () => ({ templateId: st.tpl, groupId: st.grp, title: titleNow(), by: AtlasSession.current()?.username || '-', now: atlasLocalIso(AtlasClock.now()) });
 
-  async function render(sheet) {
-    const loaded = await load();
-    if (!sheet.isConnected) return;
-    data = loaded;
-    const write = AtlasShell.canWrite(), admin = AtlasShell.isAdmin();
-    if (!data.templates.some((t) => t.id === st.tpl)) { st.tpl = data.templates[0]?.id ?? null; st.title = null; }
-    if (st.grp !== '' && !data.groups.some((g) => g.id === st.grp)) { st.grp = data.groups[0]?.id ?? ''; st.to = null; }
-    if (!admin && st.tab === 'kelola') { st.tab = 'susun'; st.edit = null; }
+  function subtitle(admin) {
     const lastMail = data.log.find((l) => l.action === 'email');
-    const sub = lastMail
+    return lastMail
       ? `Laporan terakhir dikirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))} ${admin && lastMail.recipients ? `ke ${esc(lastMail.recipients)}` : `oleh ${esc(lastMail.user)}`}.`
       : 'Belum ada laporan yang dikirim.';
+  }
+
+  async function render(sheet) {
+    const p = page = { sheet, view: 0, requests: {}, ui: {}, editorList: null, busy: false };
+    const loaded = await load();
+    if (!current(p)) return;
+    data = loaded;
+    const admin = AtlasShell.isAdmin();
+    reconcileOptions();
+    if (!admin && st.tab === 'kelola') { st.tab = 'susun'; st.edit = null; }
+    const sub = p.subtitle = subtitle(admin);
     const tabs = [['susun', 'Susun laporan', null]];
     if (admin) tabs.push(['kelola', 'Kelola', null]);
     tabs.push(['pustaka', 'Pustaka dokumen', data.docs.length], ['riwayat', 'Riwayat', data.log.length]);
     sheet.innerHTML = `<div class="view">
       <section class="page-head rp-head"><div class="title-row"><div><h1>Laporan</h1><p class="sub">${sub}</p></div></div></section>
       <div class="tabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" data-rtab="${id}" aria-selected="${st.tab === id}">${l}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
-      <div id="rpBody">${st.tab === 'susun' ? composeHtml(write, admin) : st.tab === 'kelola' ? kelolaHtml() : st.tab === 'pustaka' ? docsHtml(write, admin) : logHtml(admin)}</div>
+      <div id="rpBody"></div>
     </div>`;
-    sheet.querySelectorAll('[data-rtab]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.rtab; st.edit = null; AtlasShell.refresh(); }));
-    sheet.querySelectorAll('[data-rtab-go]').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.rtabGo; st.edit = null; AtlasShell.refresh(); }));
-    if (st.tab === 'susun') wireCompose(sheet, write);
-    else if (st.tab === 'kelola') wireEditors(sheet);
-    else if (st.tab === 'pustaka') wireDocs(sheet);
-    else wireLog(sheet);
+    sheet.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rtab], [data-rtab-go]');
+      if (!b || !current(p)) return;
+      const tab = b.dataset.rtab || b.dataset.rtabGo;
+      if (tab === st.tab || (tab === 'kelola' && !AtlasShell.isAdmin())) return;
+      const body = sheet.querySelector('#rpBody');
+      if (st.edit) closeEditor(p);
+      p.ui[st.tab] = remember(body);
+      st.tab = tab;
+      renderBody(p);
+    });
+    renderBody(p);
+  }
+
+  function updateCounts(p) {
+    p.sheet.querySelectorAll('[data-rtab]').forEach((b) => {
+      b.setAttribute('aria-selected', String(b.dataset.rtab === st.tab));
+      const count = b.querySelector('.n');
+      if (count) count.textContent = b.dataset.rtab === 'pustaka' ? data.docs.length : data.log.length;
+    });
+    const sub = subtitle(AtlasShell.isAdmin());
+    if (p.subtitle !== sub) { p.sheet.querySelector('.rp-head .sub').innerHTML = sub; p.subtitle = sub; }
+  }
+
+  function renderBody(p) {
+    if (!current(p)) return;
+    cleanupPreview();
+    p.view++;
+    const sheet = p.sheet, body = sheet.querySelector('#rpBody');
+    const write = AtlasShell.canWrite(), admin = AtlasShell.isAdmin();
+    body.innerHTML = st.tab === 'susun' ? composeHtml(write, admin) : st.tab === 'kelola' ? kelolaHtml() : st.tab === 'pustaka' ? docsHtml(write, admin) : logHtml(admin);
+    updateCounts(p);
+    if (st.tab === 'susun') { wireCompose(sheet, write); setBusy(sheet, p.busy ? 'Laporan sedang diproses...' : ''); }
+    else if (st.tab === 'kelola') wireEditors(body);
+    else if (st.tab === 'pustaka') wireDocs(body);
+    else wireLog(body);
+    restore(body, p.ui[st.tab]);
+  }
+
+  function patchAffected(p, names) {
+    updateCounts(p);
+    if (st.tab === 'kelola') {
+      const kinds = new Set(names.map((name) => listKinds[name]).filter(Boolean));
+      if (names.includes('templates')) kinds.add('snip'); // jumlah pemakaian bagian
+      kinds.forEach((kind) => { if (st.edit?.kind !== kind) patchEditorList(p, kind); });
+      if (st.edit?.kind === 'tpl' && names.includes('snippets')) {
+        const choices = p.sheet.querySelector('#tplForm fieldset');
+        choices.querySelectorAll('[name="snip"]').forEach((input) => {
+          const sn = data.snippets.find((s) => s.id === input.value);
+          if (!sn) input.closest('label').remove();
+          else input.nextElementSibling.innerHTML = `${esc(sn.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)}</span>`;
+        });
+        const present = new Set([...choices.querySelectorAll('[name="snip"]')].map((input) => input.value));
+        data.snippets.filter((sn) => !present.has(sn.id)).forEach((sn) => choices.insertAdjacentHTML('beforeend', `<label class="check"><input type="checkbox" name="snip" id="tf-s-${esc(sn.id)}" value="${esc(sn.id)}"><span>${esc(sn.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)}</span></span></label>`));
+      }
+    } else if (st.tab === 'pustaka' && names.includes('docs')) patchDocs(p);
+    else if (st.tab === 'riwayat' && names.includes('log')) patchLog(p);
+    else if (st.tab === 'susun' && names.some((name) => listKinds[name])) {
+      // A mutation started on another tab may finish after returning to compose.
+      const body = p.sheet.querySelector('#rpBody'), fresh = document.createElement('div');
+      fresh.innerHTML = composeHtml(AtlasShell.canWrite(), AtlasShell.isAdmin());
+      if (names.includes('templates')) {
+        body.querySelector('.rp-left').replaceChildren(...fresh.querySelector('.rp-left').childNodes);
+        wireTemplateSelection(p.sheet);
+      }
+      if (names.includes('groups')) {
+        const select = body.querySelector('#rpGroup');
+        select.innerHTML = fresh.querySelector('#rpGroup').innerHTML;
+        select.value = st.grp;
+        const to = body.querySelector('#rpTo'); if (to) to.value = toNow();
+      }
+      if (!!body.querySelector('#rpPreview') !== !!tplOf()) {
+        cleanupPreview();
+        body.querySelector('.paper-wrap').replaceChildren(...fresh.querySelector('.paper-wrap').childNodes);
+      }
+      updateTemplate(p.sheet);
+      setBusy(p.sheet, p.busy ? 'Laporan sedang diproses...' : '');
+    }
   }
 
   // ---------- Susun laporan ----------
+  function partsHtml() {
+    const snips = atlasReportOrderSnippets((tplOf()?.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean));
+    return snips.length ? `<ol class="rp-parts" id="rpParts">${snips.map((s) => `<li>${esc(s.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[s.widgetType] || s.widgetType)}</span></li>`).join('')}</ol>` : '<p class="muted small" id="rpParts">Template ini belum punya bagian.</p>';
+  }
+  function updateTemplate(sheet) {
+    sheet.querySelectorAll('[data-tpl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tpl === st.tpl)));
+    const parts = sheet.querySelector('#rpParts');
+    if (parts) parts.outerHTML = partsHtml();
+    const title = sheet.querySelector('#rpTitle');
+    if (title.value !== titleNow()) title.value = titleNow();
+    showPreview();
+  }
+  function wireTemplateSelection(sheet) {
+    sheet.querySelectorAll('[data-tpl]').forEach((b) => { b.onclick = () => {
+      if (st.tpl === b.dataset.tpl) return;
+      st.tpl = b.dataset.tpl; st.title = null;
+      updateTemplate(sheet);
+    }; });
+  }
   function composeHtml(write, admin) {
     const tpl = tplOf();
-    const snips = tpl ? atlasReportOrderSnippets((tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean)) : [];
     const left = `
-      <div class="rp-sec-head"><h2 class="section-title">Template</h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div>
+      <div class="rp-sec-head"><h2 class="section-title">Template <span class="req" aria-hidden="true">*</span></h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div>
       ${data.templates.length ? `<div class="tpl-list" id="rpTplList">${data.templates.map((t) => `<button type="button" data-tpl="${esc(t.id)}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}<span>${(t.snippetIds || []).length} bagian</span></button>`).join('')}</div>`
         : `<p class="muted small">Belum ada template.</p>`}
       ${tpl ? `<h2 class="section-title rp-gap">Isi template</h2>
-        ${snips.length ? `<ol class="rp-parts">${snips.map((s) => `<li>${esc(s.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[s.widgetType] || s.widgetType)}</span></li>`).join('')}</ol>` : '<p class="muted small">Template ini belum punya bagian.</p>'}` : ''}`;
+        ${partsHtml()}` : ''}`;
     const grpOptions = data.groups.length
       ? data.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === st.grp ? 'selected' : ''}>${esc(g.name)} (${sceneCount(g)})</option>`).join('')
       : '<option value="">Semua scene</option>';
@@ -445,7 +582,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         <h2 class="section-title">Kirim dan simpan</h2>
         <div class="field"><label for="rpTitle">Judul dokumen</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
         <div class="field"><div class="rp-sec-head"><label for="rpGroup">Grup cakupan</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Kelola</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
-        ${write ? `<div class="field"><label for="rpTo">Penerima</label><textarea class="input" id="rpTo" rows="3">${esc(toNow())}</textarea><span class="hint">Pisahkan alamat dengan koma.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
+        ${write ? `<div class="field"><label for="rpTo">Penerima <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="rpTo" rows="3" aria-required="true">${esc(toNow())}</textarea><span class="hint">Pisahkan alamat dengan koma.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
           <label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Lampirkan PDF</b><p class="small">PDF laporan ikut terlampir dan tersimpan di Pustaka dokumen.</p></span></label>
           <button type="button" class="btn primary block" id="rpSend" ${tpl ? '' : 'disabled'}>Kirim email</button>` : ''}
         <div class="rp-btns">${admin ? `<button type="button" class="btn" id="rpSave" ${tpl ? '' : 'disabled'}>Simpan ke pustaka</button>` : ''}<button type="button" class="btn" id="rpPdf" ${tpl ? '' : 'disabled'}>Unduh PDF</button><button type="button" class="btn" id="rpPrint" ${tpl ? '' : 'disabled'}>Cetak</button></div>
@@ -456,7 +593,18 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
 
   // Tinggi iframe mengikuti isi dokumen (juga setelah font selesai dimuat), supaya pratinjau tidak bergulir sendiri.
   // Zoom dihitung ulang saat lebar iframe berubah (mis. scrollbar halaman utama muncul), agar tepi kiri-kanan tetap sama.
-  let previewObserver = null, previewFrameObserver = null, previewResolve = null, previewVersion = 0;
+  let previewObserver = null, previewFrameObserver = null, previewResolve = null, previewVersion = 0, previewFrame = null;
+  function cleanupPreview() {
+    clearTimeout(previewTimer);
+    previewVersion++;
+    previewResolve?.(false);
+    previewResolve = null;
+    previewObserver?.disconnect();
+    previewFrameObserver?.disconnect();
+    previewObserver = previewFrameObserver = null;
+    if (previewFrame) previewFrame.onload = null;
+    previewFrame = null;
+  }
   function fitFrame(frame, min) {
     const doc = frame.contentDocument, box = doc && doc.querySelector('.doc, body > div');
     if (!box) return false;
@@ -478,27 +626,30 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     return true;
   }
   function showPreview() {
-    clearTimeout(previewTimer);
-    previewResolve?.(false);
-    previewObserver?.disconnect();
-    previewFrameObserver?.disconnect();
-    const version = ++previewVersion, frame = document.getElementById('rpPreview'), o = opts();
-    if (!frame) return Promise.resolve(false);
+    cleanupPreview();
+    const p = page, version = previewVersion, frame = p?.sheet.querySelector('#rpPreview'), o = opts();
+    if (!current(p) || st.tab !== 'susun' || !frame) return Promise.resolve(false);
+    previewFrame = frame;
     frame.dataset.ready = '0';
     return new Promise((resolve) => {
       previewResolve = resolve;
       frame.onload = async () => {
         const doc = frame.contentDocument;
-        await doc.fonts.ready;
-        if (version !== previewVersion || !frame.isConnected) { resolve(false); return; }
         try {
+          await doc.fonts.ready;
+          if (version !== previewVersion || !current(p) || !frame.isConnected || doc !== frame.contentDocument) { resolve(false); return; }
           atlasPaginateReport(doc, o);
           if (fitFrame(frame, 480)) frame.dataset.ready = '1';
           resolve(frame.dataset.ready === '1');
         } catch (error) {
-          doc.querySelector('.doc').textContent = error.message;
-          atlasToast.error(error.message);
+          if (version === previewVersion && current(p) && frame.isConnected) {
+            const msg = error.atlasCode ? error.message : `${error.message || 'Laporan gagal disusun.'} (Kode E-006)`;
+            const box = doc?.querySelector('.doc'); if (box) box.textContent = msg;
+            atlasToast.error(msg);
+          }
           resolve(false);
+        } finally {
+          if (version === previewVersion) { previewResolve = null; frame.onload = null; }
         }
       };
       frame.srcdoc = atlasBuildReportHtml(data, o);
@@ -506,11 +657,26 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   }
 
   function setBusy(sheet, text) {
-    sheet.querySelectorAll('#rpSend, #rpSave, #rpPdf, #rpPrint').forEach((b) => { b.disabled = !!text; });
+    if (!sheet.isConnected) return;
+    sheet.querySelectorAll('#rpSend, #rpSave, #rpPdf, #rpPrint').forEach((b) => { b.disabled = !!text || !tplOf(); });
     const s = sheet.querySelector('#rpStatus'); if (s) s.textContent = text || '';
   }
 
-  const logAction = (action, fileName, recipients = []) => (AtlasShell.canWrite() ? post({ action: 'log', entry: { action, reportTitle: titleNow(), recipients, fileName } }) : null);
+  const logAction = (action, fileName, reportTitle) => (AtlasShell.canWrite() ? post({ action: 'log', entry: { action, reportTitle, recipients: [], fileName } }) : null);
+  async function composeAction(p, work) {
+    if (!current(p) || p.busy || !tplOf()) return;
+    p.busy = true;
+    const version = p.view, changed = new Set();
+    const live = () => viewCurrent(p, version);
+    const status = (text) => { if (live()) setBusy(p.sheet, text); };
+    try { await work({ live, status, changed }); }
+    catch (error) { if (live()) reportError(error); }
+    finally {
+      if (changed.size) await reloadLists(p, [...changed]);
+      p.busy = false;
+      if (current(p)) setBusy(p.sheet, '');
+    }
+  }
   const pdfFile = (pdf) => new File([pdf.blob], pdf.filename, { type: 'application/pdf' });
 
   // Mengembalikan pesan error untuk daftar alamat, atau '' bila valid.
@@ -521,8 +687,9 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   }
 
   function wireCompose(sheet, write) {
+    const p = page;
     showPreview();
-    sheet.querySelectorAll('[data-tpl]').forEach((b) => b.addEventListener('click', () => { st.tpl = b.dataset.tpl; st.title = null; AtlasShell.refresh(); }));
+    wireTemplateSelection(sheet);
     sheet.querySelector('#rpTitle').addEventListener('input', (e) => { st.title = e.target.value; clearTimeout(previewTimer); previewTimer = setTimeout(showPreview, 300); });
     sheet.querySelector('#rpGroup').addEventListener('change', (e) => {
       st.grp = e.target.value; st.to = null;
@@ -536,64 +703,74 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       sheet.querySelector('#rpAttach').addEventListener('change', (e) => { st.attach = e.target.checked; });
     }
 
-    sheet.querySelector('#rpSend')?.addEventListener('click', async () => {
+    sheet.querySelector('#rpSend')?.addEventListener('click', () => {
+      if (!write) return;
       const to = splitEmails(toEl.value), msg = recipientError(to);
       if (msg) { toErr.textContent = msg; toErr.hidden = false; toEl.focus(); return; }
       toErr.hidden = true;
-      const o = opts(), reportData = data;
-      let attachment = null, pdfName = '', shareUrl = '';
-      try {
-        if (st.attach) {
-          setBusy(sheet, 'Membuat PDF...');
+      const o = opts(), reportData = data, attach = st.attach;
+      return composeAction(p, async ({ live, status, changed }) => {
+        let attachment = null, pdfName = '', shareUrl = '';
+        if (attach) {
+          status('Membuat PDF...');
           const pdf = await atlasReportPdf(reportData, o);
-          setBusy(sheet, 'Menyiapkan lampiran PDF...');
+          if (!live()) return;
+          status('Menyiapkan lampiran PDF...');
           const up = await atlasApi(API, { method: 'POST', form: { action: 'save_report_pdf', folder: pdf.folder, display_name: pdf.filename }, files: { file: pdfFile(pdf) } });
-          if (up.status !== 'success') { atlasToast.respond(up); return; }
+          if (up.status !== 'success') { if (live()) atlasToast.respond(up); return; }
+          changed.add('docs');
           attachment = { name: up.data.name, folder: up.data.folder, display_name: up.data.display_name };
           pdfName = up.data.display_name;
           shareUrl = up.data.download_url || '';
         }
-        setBusy(sheet, 'Mengirim email...');
+        if (!live()) return;
+        status('Mengirim email...');
         const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl), attachment });
-        if (atlasToast.respond(r) && sheet.isConnected) AtlasShell.refresh();
-      } catch (e) {
-        console.error(e); atlasToast.error('PDF gagal dibuat. Coba lagi.');
-      } finally { setBusy(sheet, ''); }
+        if (live()) atlasToast.respond(r);
+        // Server mencatat email berhasil maupun gagal; jangan menulis log email kedua.
+        changed.add('docs'); changed.add('log');
+      });
     });
 
-    sheet.querySelector('#rpSave')?.addEventListener('click', async () => {
-      try {
-        setBusy(sheet, 'Membuat PDF...');
-        const pdf = await atlasReportPdf(data, opts());
-        setBusy(sheet, 'Menyimpan ke pustaka...');
+    sheet.querySelector('#rpSave')?.addEventListener('click', () => {
+      const o = opts(), reportData = data;
+      return composeAction(p, async ({ live, status, changed }) => {
+        status('Membuat PDF...');
+        const pdf = await atlasReportPdf(reportData, o);
+        if (!live()) return;
+        status('Menyimpan ke pustaka...');
         const r = await atlasApi(API, { method: 'POST', form: { action: 'upload_doc', folder: pdf.folder }, files: { file: pdfFile(pdf) } });
-        if (atlasToast.respond(r)) { await logAction('save', pdf.filename); AtlasShell.refresh(); }
-      } catch (e) {
-        console.error(e); atlasToast.error('PDF gagal dibuat. Coba lagi.');
-      } finally { setBusy(sheet, ''); }
+        if (live()) atlasToast.respond(r);
+        if (r.status === 'success') {
+          changed.add('docs'); changed.add('log');
+          const logged = await logAction('save', pdf.filename, o.title);
+          if (live() && logged) atlasRequire(logged);
+        }
+      });
     });
 
-    sheet.querySelector('#rpPdf')?.addEventListener('click', async () => {
-      try {
-        setBusy(sheet, 'Membuat PDF...');
-        const pdf = await atlasReportPdf(data, opts());
+    sheet.querySelector('#rpPdf')?.addEventListener('click', () => {
+      const o = opts(), reportData = data;
+      return composeAction(p, async ({ live, status, changed }) => {
+        status('Membuat PDF...');
+        const pdf = await atlasReportPdf(reportData, o);
+        if (!live()) return;
         atlasDownload(pdf.filename, pdf.blob);
         atlasToast.success('PDF laporan berhasil diunduh.');
-        await logAction('print', pdf.filename);
-      } catch (e) {
-        console.error(e); atlasToast.error('PDF gagal dibuat. Coba lagi.');
-      } finally { setBusy(sheet, ''); }
+        if (write) { changed.add('log'); atlasRequire(await logAction('print', pdf.filename, o.title)); }
+      });
     });
 
-    sheet.querySelector('#rpPrint')?.addEventListener('click', async () => {
-      setBusy(sheet, 'Menyiapkan cetak...');
-      try {
-        if (!(await showPreview()) || !sheet.isConnected) return;
+    sheet.querySelector('#rpPrint')?.addEventListener('click', () => {
+      const o = opts();
+      return composeAction(p, async ({ live, status, changed }) => {
+        status('Menyiapkan cetak...');
+        if (!(await showPreview()) || !live()) return;
         const frame = sheet.querySelector('#rpPreview');
         frame.contentWindow.focus();
         frame.contentWindow.print();
-        await logAction('print', '');
-      } finally { setBusy(sheet, ''); }
+        if (write) { changed.add('log'); atlasRequire(await logAction('print', '', o.title)); }
+      });
     });
   }
 
@@ -637,27 +814,87 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function wireSearch(sheet, qSel, rowsSel, noresSel) {
     const q = sheet.querySelector(qSel), nores = sheet.querySelector(noresSel);
     if (!q || !nores) return;
-    const rows = [...sheet.querySelectorAll(`${rowsSel} > li`)];
-    q.addEventListener('input', () => {
+    q.oninput = () => {
       const needle = q.value.trim().toLowerCase();
       let shown = 0;
-      rows.forEach((li) => {
+      sheet.querySelectorAll(`${rowsSel} > li`).forEach((li) => {
         const ok = !needle || (li.querySelector('.rp-row-main')?.textContent || '').toLowerCase().includes(needle);
         li.hidden = !ok;
         if (ok) shown++;
       });
       nores.hidden = shown > 0 || !needle;
-    });
+    };
+    q.oninput();
   }
 
+  function cardHtml(kind) {
+    const editing = st.edit?.kind === kind;
+    const [label, plural, form, list] = {
+      tpl: ['template', 'Template laporan', tplFormHtml, tplListHtml],
+      snip: ['bagian', 'Bagian laporan', snipFormHtml, snipListHtml],
+      grp: ['grup', 'Grup cakupan', grpFormHtml, grpListHtml],
+    }[kind];
+    const title = editing ? (st.edit.item ? 'Ubah ' + label : label[0].toUpperCase() + label.slice(1) + ' baru') : plural;
+    return `<h2 class="section-title">${title}</h2>${editing ? form() : list()}`;
+  }
   function kelolaHtml() {
-    const editing = (kind) => st.edit?.kind === kind;
-    const card = (title, body) => `<section class="rp-card"><h2 class="section-title">${title}</h2>${body}</section>`;
-    return `<div class="rp-kelola">
-      ${card(editing('tpl') ? (st.edit.item ? 'Ubah template' : 'Template baru') : 'Template laporan', editing('tpl') ? tplFormHtml() : tplListHtml())}
-      ${card(editing('snip') ? (st.edit.item ? 'Ubah bagian' : 'Bagian baru') : 'Bagian laporan', editing('snip') ? snipFormHtml() : snipListHtml())}
-      ${card(editing('grp') ? (st.edit.item ? 'Ubah grup' : 'Grup baru') : 'Grup cakupan', editing('grp') ? grpFormHtml() : grpListHtml())}
-    </div>`;
+    return `<div class="rp-kelola">${['tpl', 'snip', 'grp'].map((kind) => `<section class="rp-card" data-rp-card="${kind}">${cardHtml(kind)}</section>`).join('')}</div>`;
+  }
+  function patchEditorList(p, kind) {
+    const card = p.sheet.querySelector(`[data-rp-card="${kind}"]`);
+    if (!card || st.edit?.kind === kind) return;
+    const oldRows = card.querySelector('.rp-rows'), fresh = document.createElement('div');
+    fresh.innerHTML = cardHtml(kind);
+    const rows = fresh.querySelector('.rp-rows');
+    if (oldRows) {
+      const top = oldRows.scrollTop;
+      oldRows.replaceChildren(...(rows ? [...rows.childNodes] : []));
+      wireEditors(card);
+      oldRows.scrollTop = top;
+    } else {
+      card.replaceChildren(...fresh.childNodes);
+      wireEditors(card);
+    }
+  }
+  function closeEditor(p) {
+    if (!st.edit) return;
+    const kind = st.edit.kind, cached = p.editorList;
+    st.edit = null; p.editorList = null;
+    const card = p.sheet.querySelector(`[data-rp-card="${kind}"]`);
+    if (!card) return;
+    const restoreFocus = card.contains(document.activeElement);
+    if (cached?.kind === kind) {
+      card.replaceChildren(cached.nodes);
+      if (cached.list !== data[listNames[kind]] || (kind === 'snip' && cached.templates !== data.templates)) patchEditorList(p, kind);
+      restore(card, cached.ui);
+      if (restoreFocus && cached.focus?.isConnected) cached.focus.focus({ preventScroll: true });
+    } else {
+      card.innerHTML = cardHtml(kind);
+      wireEditors(card);
+    }
+  }
+  function openEditor(p, kind, item) {
+    if (!current(p) || !AtlasShell.isAdmin()) return;
+    closeEditor(p);
+    const card = p.sheet.querySelector(`[data-rp-card="${kind}"]`), nodes = document.createDocumentFragment();
+    p.editorList = { kind, nodes, list: data[listNames[kind]], templates: data.templates, ui: remember(card), focus: document.activeElement };
+    nodes.append(...card.childNodes);
+    st.edit = { kind, item: item || null, id: item?.id || kind + '_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join('') };
+    card.innerHTML = cardHtml(kind);
+    wireEditors(card);
+  }
+
+  async function deleteItem(p, button, confirmation, payload, names) {
+    if (!current(p) || button.disabled || !AtlasShell.isAdmin()) return;
+    const version = p.view;
+    button.disabled = true;
+    try {
+      if (!(await atlasConfirm(confirmation)) || !viewCurrent(p, version) || !button.isConnected) return;
+      const response = await post(payload);
+      if (viewCurrent(p, version)) atlasToast.respond(response);
+      if (response.status === 'success') await reloadLists(p, names);
+    } catch (error) { if (viewCurrent(p, version)) reportError(error); }
+    finally { button.disabled = false; }
   }
 
   // ---------- Template dan grup (admin) ----------
@@ -666,7 +903,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const ordered = [...(t?.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean),
       ...data.snippets.filter((s) => !(t?.snippetIds || []).includes(s.id))];
     return `<form id="tplForm" class="rp-form" novalidate>
-      <div class="field"><label for="tf-name">Nama template</label><input class="input" id="tf-name" value="${esc(t?.name || '')}"><span class="err" id="tfErr" role="alert" hidden></span></div>
+      <div class="field"><label for="tf-name">Nama template <span class="req" aria-hidden="true">*</span></label><input class="input" id="tf-name" value="${esc(t?.name || '')}" aria-required="true"><span class="err" id="tfErr" role="alert" hidden></span></div>
       <div class="field"><label for="tf-desc">Keterangan</label><input class="input" id="tf-desc" value="${esc(t?.description || '')}"><span class="hint">Tampil di bawah judul laporan.</span></div>
       <fieldset class="rp-checks"><legend class="label">Bagian laporan</legend>
         ${ordered.map((s) => `<label class="check"><input type="checkbox" name="snip" id="tf-s-${esc(s.id)}" value="${esc(s.id)}" ${(t?.snippetIds || []).includes(s.id) ? 'checked' : ''}><span>${esc(s.title)}<span class="small muted">${esc(ATLAS_RP_WIDGET_LABEL[s.widgetType] || s.widgetType)}</span></span></label>`).join('')}
@@ -679,7 +916,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const g = st.edit.item;
     const missing = (g?.sceneIds || []).filter((id) => !data.scenes.some((s) => String(s.id) === String(id)));
     return `<form id="grpForm" class="rp-form" novalidate>
-      <div class="field"><label for="gf-name">Nama grup</label><input class="input" id="gf-name" value="${esc(g?.name || '')}"></div>
+      <div class="field"><label for="gf-name">Nama grup <span class="req" aria-hidden="true">*</span></label><input class="input" id="gf-name" value="${esc(g?.name || '')}" aria-required="true"></div>
       <label class="check"><input type="checkbox" id="gf-all" ${g && atlasReportAllScenes(g) ? 'checked' : ''}><span>Semua scene, termasuk scene yang ditambahkan nanti</span></label>
       <fieldset class="rp-checks" id="gf-scenes" aria-describedby="gf-scene-h"><legend class="label">Scene dalam grup</legend><span class="hint" id="gf-scene-h">Pilih minimal satu scene untuk membatasi cakupan.</span>
         ${data.scenes.map((s) => `<label class="check"><input type="checkbox" name="scene" id="gf-s-${s.id}" value="${s.id}" ${(g?.sceneIds || []).map(String).includes(String(s.id)) ? 'checked' : ''}><span><span class="plate">${esc(s.scene_id)}</span> ${esc(s.title || '')}</span></label>`).join('')}
@@ -695,7 +932,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const sn = st.edit.item, type = sn?.widgetType || 'obs_stats';
     const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(label)}</option>`;
     return `<form id="snipForm" class="rp-form" novalidate>
-      <div class="field"><label for="sn-title">Judul bagian</label><input class="input" id="sn-title" value="${esc(sn?.title || '')}" autocomplete="off"><span class="err" id="snErr" role="alert" hidden></span></div>
+      <div class="field"><label for="sn-title">Judul bagian <span class="req" aria-hidden="true">*</span></label><input class="input" id="sn-title" value="${esc(sn?.title || '')}" autocomplete="off" aria-required="true"><span class="err" id="snErr" role="alert" hidden></span></div>
       <div class="field"><label for="sn-type">Jenis</label><select class="input" id="sn-type">${Object.entries(ATLAS_RP_WIDGET_LABEL).map(([v, l]) => opt(v, type, l)).join('')}</select></div>
       <div class="field" data-for="obs_stats obs_list tag_summary"><label for="sn-scene">Scene</label><select class="input" id="sn-scene">${opt('', sn?.filterScene, 'Semua scene')}${data.scenes.map((x) => opt(x.id, sn?.filterScene, `${x.scene_id} ${x.title || ''}`)).join('')}</select></div>
       <div class="field" data-for="obs_list"><label for="sn-status">Status temuan</label><select class="input" id="sn-status">${opt('', sn?.filterStatus, 'Semua status')}${['Open', 'In Progress', 'Closed'].map((v) => opt(v, sn?.filterStatus, (window.atlasStatusLabel || {})[v] || v)).join('')}</select></div>
@@ -707,18 +944,19 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
 
   async function saveEditor(form, action, payload, saved, confirmAll = false) {
     if (!form.isConnected || form.dataset.saving === '1') return;
-    const edit = st.edit, buttons = [...form.querySelectorAll('button')];
+    const p = page, edit = st.edit, buttons = [...form.querySelectorAll('button')];
     form.dataset.saving = '1';
     buttons.forEach((b) => { b.disabled = true; });
     try {
       if (confirmAll && !(await atlasConfirm({ title: 'Cakup semua scene?', message: 'Laporan grup ini akan mencakup semua scene saat ini dan yang ditambahkan nanti.', confirmText: 'Semua scene' }))) return;
       if (!form.isConnected || st.edit !== edit) return;
       const response = await post({ action, payload });
-      if (form.isConnected && st.edit === edit && atlasToast.respond(response)) {
-        st.edit = null;
-        saved();
-        AtlasShell.refresh();
+      if (current(p) && form.isConnected && st.edit === edit) atlasToast.respond(response);
+      if (response.status === 'success' && await reloadLists(p, [listNames[edit.kind]])) {
+        if (current(p) && form.isConnected && st.edit === edit) { saved(); closeEditor(p); }
       }
+    } catch (error) {
+      if (current(p) && form.isConnected && st.edit === edit) reportError(error);
     } finally {
       form.dataset.saving = '0';
       buttons.forEach((b) => { b.disabled = false; });
@@ -726,44 +964,38 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   }
 
   function wireEditors(sheet) {
-    const open = (kind, item) => {
-      st.edit = { kind, item: item || null, id: item?.id || kind + '_' + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join('') };
-      AtlasShell.refresh();
-    };
-    sheet.querySelector('#rpTplNew')?.addEventListener('click', () => open('tpl'));
-    sheet.querySelector('#rpGrpNew')?.addEventListener('click', () => open('grp'));
-    sheet.querySelector('#rpSnipNew')?.addEventListener('click', () => open('snip'));
+    const p = page, open = (kind, item) => openEditor(p, kind, item);
+    const click = (selector, handler) => sheet.querySelectorAll(selector).forEach((b) => { b.onclick = () => handler(b); });
+    click('#rpTplNew', () => open('tpl'));
+    click('#rpGrpNew', () => open('grp'));
+    click('#rpSnipNew', () => open('snip'));
     wireSearch(sheet, '#rpTplQ', '#rpTplRows', '#rpTplNores');
     wireSearch(sheet, '#rpSnipQ', '#rpSnipRows', '#rpSnipNores');
     wireSearch(sheet, '#rpGrpQ', '#rpGrpRows', '#rpGrpNores');
-    sheet.querySelectorAll('[data-tpl-edit]').forEach((b) => b.addEventListener('click', () => open('tpl', data.templates.find((x) => x.id === b.dataset.tplEdit))));
-    sheet.querySelectorAll('[data-snip-edit]').forEach((b) => b.addEventListener('click', () => open('snip', data.snippets.find((x) => x.id === b.dataset.snipEdit))));
-    sheet.querySelectorAll('[data-snip-del]').forEach((b) => b.addEventListener('click', async () => {
+    click('[data-tpl-edit]', (b) => open('tpl', data.templates.find((x) => x.id === b.dataset.tplEdit)));
+    click('[data-snip-edit]', (b) => open('snip', data.snippets.find((x) => x.id === b.dataset.snipEdit)));
+    click('[data-grp-edit]', (b) => open('grp', data.groups.find((g) => g.id === b.dataset.grpEdit)));
+    click('[data-snip-del]', (b) => {
       const sn = data.snippets.find((x) => x.id === b.dataset.snipDel);
       const users = data.templates.filter((t) => (t.snippetIds || []).includes(sn.id));
       const msg = users.length ? `Bagian "${sn.title}" dihapus. Bagian ini dipakai ${users.length} template dan akan dikeluarkan dari template tersebut.` : `Bagian "${sn.title}" dihapus.`;
-      if (!(await atlasConfirm({ title: 'Hapus bagian?', message: msg, confirmText: 'Hapus bagian', danger: true }))) return;
-      if (atlasToast.respond(await post({ action: 'delete_snippet', payload: { id: sn.id } }))) AtlasShell.refresh();
-    }));
-    sheet.querySelectorAll('[data-grp-edit]').forEach((b) => b.addEventListener('click', () => open('grp', data.groups.find((g) => g.id === b.dataset.grpEdit))));
-
-    sheet.querySelectorAll('[data-tpl-del]').forEach((b) => b.addEventListener('click', async () => {
+      return deleteItem(p, b, { title: 'Hapus bagian?', message: msg, confirmText: 'Hapus bagian', danger: true }, { action: 'delete_snippet', payload: { id: sn.id } }, ['snippets', 'templates']);
+    });
+    click('[data-tpl-del]', (b) => {
       const t = data.templates.find((x) => x.id === b.dataset.tplDel);
-      if (!(await atlasConfirm({ title: 'Hapus template?', message: `Template "${t.name}" dihapus. Dokumen yang sudah tersimpan di pustaka tidak ikut terhapus.`, confirmText: 'Hapus template', danger: true }))) return;
-      if (atlasToast.respond(await post({ action: 'delete_template', payload: { id: t.id } }))) { if (st.tpl === t.id) { st.tpl = null; st.title = null; } AtlasShell.refresh(); }
-    }));
-    sheet.querySelectorAll('[data-grp-del]').forEach((b) => b.addEventListener('click', async () => {
+      return deleteItem(p, b, { title: 'Hapus template?', message: `Template "${t.name}" dihapus. Dokumen yang sudah tersimpan di pustaka tidak ikut terhapus.`, confirmText: 'Hapus template', danger: true }, { action: 'delete_template', payload: { id: t.id } }, ['templates']);
+    });
+    click('[data-grp-del]', (b) => {
       const g = data.groups.find((x) => x.id === b.dataset.grpDel);
-      if (!(await atlasConfirm({ title: 'Hapus grup?', message: `Grup "${g.name}" dihapus. Scene di dalamnya tidak ikut terhapus.`, confirmText: 'Hapus grup', danger: true }))) return;
-      if (atlasToast.respond(await post({ action: 'delete_group', payload: { id: g.id } }))) { if (st.grp === g.id) { st.grp = null; st.to = null; } AtlasShell.refresh(); }
-    }));
+      return deleteItem(p, b, { title: 'Hapus grup?', message: `Grup "${g.name}" dihapus. Scene di dalamnya tidak ikut terhapus.`, confirmText: 'Hapus grup', danger: true }, { action: 'delete_group', payload: { id: g.id } }, ['groups']);
+    });
 
     const tf = sheet.querySelector('#tplForm');
     if (tf) {
       const base = atlasSnapshot(tf), err = tf.querySelector('#tfErr'), name = tf.querySelector('#tf-name');
       name.focus();
       name.addEventListener('input', () => { if (name.value.trim()) err.hidden = true; });
-      tf.querySelector('#tfCancel').addEventListener('click', () => { st.edit = null; AtlasShell.refresh(); });
+      tf.querySelector('#tfCancel').addEventListener('click', () => closeEditor(p));
       tf.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!name.value.trim()) { err.textContent = 'Nama template wajib diisi.'; err.hidden = false; name.focus(); return; }
@@ -784,7 +1016,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       type.addEventListener('change', toggle);
       title.focus();
       title.addEventListener('input', () => { if (title.value.trim()) err.hidden = true; });
-      sf.querySelector('#snCancel').addEventListener('click', () => { st.edit = null; AtlasShell.refresh(); });
+      sf.querySelector('#snCancel').addEventListener('click', () => closeEditor(p));
       sf.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!title.value.trim()) { err.textContent = 'Judul bagian wajib diisi.'; err.hidden = false; title.focus(); return; }
@@ -812,7 +1044,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         return bad.length ? 'Alamat tidak valid: ' + bad.join(', ') : '';
       };
       gf.addEventListener('input', () => { if (!err.hidden && !problem()) err.hidden = true; });
-      gf.querySelector('#gfCancel').addEventListener('click', () => { st.edit = null; AtlasShell.refresh(); });
+      gf.querySelector('#gfCancel').addEventListener('click', () => closeEditor(p));
       gf.addEventListener('submit', async (e) => {
         e.preventDefault();
         const m = problem();
@@ -853,36 +1085,72 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     </tbody></table>`;
   }
 
+  function patchDocs(p) {
+    const fresh = document.createElement('div'), section = p.sheet.querySelector('.rp-docs');
+    fresh.innerHTML = docsHtml(AtlasShell.canWrite(), AtlasShell.isAdmin());
+    const next = fresh.querySelector('.rp-docs'), table = section.querySelector('#docTable');
+    const nextTable = next.querySelector('#docTable');
+    if (table && nextTable) table.tBodies[0].replaceChildren(...nextTable.tBodies[0].childNodes);
+    else {
+      // Pertahankan pencarian juga setelah dokumen terakhir dihapus.
+      const toolbar = section.querySelector('.toolbar');
+      section.replaceChildren(...next.childNodes);
+      if (toolbar) { section.querySelector('.toolbar')?.remove(); section.prepend(toolbar); }
+    }
+    const folders = p.sheet.querySelector('#docFolders');
+    if (folders) folders.replaceChildren(...fresh.querySelector('#docFolders').childNodes);
+    wireDocs(p.sheet.querySelector('#rpBody'));
+  }
   function wireDocs(sheet) {
-    sheet.querySelectorAll('[data-doc-dl]').forEach(async (a) => { const u = await atlasFileUrl(a.dataset.file); if (u) a.href = u; });
-    const q = sheet.querySelector('#docQ');
-    if (q) q.addEventListener('input', () => {
-      const needle = q.value.trim().toLowerCase();
-      sheet.querySelectorAll('#docTable tbody tr').forEach((tr) => { tr.hidden = !!needle && !tr.textContent.toLowerCase().includes(needle); });
+    const p = page, version = p.view;
+    sheet.querySelectorAll('[data-doc-dl]').forEach(async (a) => {
+      if (a.getAttribute('href')) return;
+      try {
+        const u = await atlasFileUrl(a.dataset.file);
+        if (u && viewCurrent(p, version) && a.isConnected) a.href = u;
+      } catch (error) { if (viewCurrent(p, version) && a.isConnected) reportError(error); }
     });
+    const q = sheet.querySelector('#docQ');
+    if (q) {
+      q.oninput = () => {
+        const needle = q.value.trim().toLowerCase();
+        sheet.querySelectorAll('#docTable tbody tr').forEach((tr) => { tr.hidden = !!needle && !tr.textContent.toLowerCase().includes(needle); });
+      };
+      q.oninput();
+    }
     const drop = sheet.querySelector('#docDrop');
-    if (drop) {
+    if (drop && !drop.dataset.wired) {
+      drop.dataset.wired = '1';
       const folderEl = sheet.querySelector('#docFolder');
       folderEl.addEventListener('input', () => { st.docFolder = folderEl.value; });
-      // Satu berkas per permintaan upload_doc, seperti rpUploadDocs aplikasi; pesan server ditampilkan per berkas.
+      // Satu berkas per permintaan, lalu muat ulang hanya daftar dokumen.
       const upload = async (files) => {
+        if (drop.dataset.uploading === '1') return;
+        drop.dataset.uploading = '1';
+        const folder = folderEl.value.trim();
         let ok = 0;
-        for (const file of files) {
-          const r = await atlasApi(API, { method: 'POST', form: { action: 'upload_doc', folder: folderEl.value.trim() }, files: { file } });
-          if (atlasToast.respond(r)) ok++;
+        try {
+          for (const file of files) {
+            if (!viewCurrent(p, version)) break;
+            const r = await atlasApi(API, { method: 'POST', form: { action: 'upload_doc', folder }, files: { file } });
+            if (viewCurrent(p, version)) atlasToast.respond(r);
+            if (r.status === 'success') ok++;
+          }
+        } catch (error) { if (viewCurrent(p, version)) reportError(error); }
+        finally {
+          if (ok) await reloadLists(p, ['docs']);
+          drop.dataset.uploading = '0';
         }
-        if (ok) AtlasShell.refresh();
       };
       sheet.querySelector('#docFile').addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) upload(files); });
       drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
       drop.addEventListener('dragleave', () => drop.classList.remove('over'));
       drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const files = [...(e.dataTransfer?.files || [])]; if (files.length) upload(files); });
     }
-    sheet.querySelectorAll('[data-doc-del]').forEach((b) => b.addEventListener('click', async () => {
+    sheet.querySelectorAll('[data-doc-del]').forEach((b) => { b.onclick = () => {
       const d = data.docs[Number(b.dataset.docDel)];
-      if (!(await atlasConfirm({ title: 'Hapus dokumen?', message: `"${d.display_name || d.name}" dihapus dari pustaka. Email yang sudah terkirim tidak berubah.`, confirmText: 'Hapus dokumen', danger: true }))) return;
-      if (atlasToast.respond(await post({ action: 'delete_doc', name: d.name, folder: d.folder }))) AtlasShell.refresh();
-    }));
+      return deleteItem(p, b, { title: 'Hapus dokumen?', message: `"${d.display_name || d.name}" dihapus dari pustaka. Email yang sudah terkirim tidak berubah.`, confirmText: 'Hapus dokumen', danger: true }, { action: 'delete_doc', name: d.name, folder: d.folder }, ['docs']);
+    }; });
   }
 
   // ---------- Riwayat ----------
@@ -913,6 +1181,19 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     </section>`;
   }
 
+  function patchLog(p) {
+    const body = p.sheet.querySelector('#rpBody'), oldRows = body.querySelector('#logBody');
+    const fresh = document.createElement('div');
+    fresh.innerHTML = logHtml(AtlasShell.isAdmin());
+    if (oldRows) {
+      oldRows.replaceChildren(...(fresh.querySelector('#logBody')?.childNodes || []));
+      const year = body.querySelector('#logYear'), value = year.value;
+      const nextYear = fresh.querySelector('#logYear');
+      if (nextYear) { year.replaceChildren(...nextYear.childNodes); year.value = value; }
+    } else body.replaceChildren(...fresh.childNodes);
+    wireLog(body);
+  }
+
   function wireLog(sheet) {
     const body = sheet.querySelector('#logBody');
     if (!body) return;
@@ -935,11 +1216,15 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       empty.hidden = shown > 0;
       count.textContent = shown === rows.length ? `${rows.length} riwayat` : `${shown} dari ${rows.length} riwayat`;
     };
-    q.addEventListener('input', apply);
-    [day, month, year, sort].forEach((el) => el.addEventListener('change', apply));
+    q.oninput = apply;
+    [day, month, year, sort].forEach((el) => { el.onchange = apply; });
     apply();
   }
 
-  // refresh() juga memanggil unmount; formulir template/grup hanya ditutup saat pengguna pindah layar.
-  AtlasShell.register('laporan', { render, unmount() { clearTimeout(previewTimer); previewVersion++; previewResolve?.(false); previewResolve = null; if (location.hash !== '#laporan') st.docFolder = ''; if (previewObserver) previewObserver.disconnect(); if (location.hash !== '#laporan') st.edit = null; } });
+  AtlasShell.register('laporan', { render, unmount() {
+    cleanupPreview();
+    page = null;
+    data = null;
+    if (location.hash !== '#laporan') { st.docFolder = ''; st.edit = null; }
+  } });
 })();

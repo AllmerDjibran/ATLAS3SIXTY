@@ -16,7 +16,7 @@
     const admin = AtlasShell.isAdmin();
     const [db, ob] = await Promise.all([atlasApi('dashboardController.php'), atlasApi('observationController.php')]);
     if (db.status !== 'success') {
-      sheet.innerHTML = `<div class="view"><div class="title-row"><div><h1>Ringkasan</h1></div></div><div class="error-box" role="alert"><span class="grow">Gagal memuat ringkasan: ${escapeHtml(db.message || 'galat tidak dikenal')}.</span><button type="button" class="btn sm" id="dashReload">Coba lagi</button></div></div>`;
+      sheet.innerHTML = `<div class="view"><div class="title-row"><div><h1>Ringkasan</h1></div></div><div class="error-box" role="alert"><span class="grow">Gagal memuat ringkasan: ${escapeHtml(atlasErrText(db, 'galat tidak dikenal'))}.</span><button type="button" class="btn sm" id="dashReload">Coba lagi</button></div></div>`;
       sheet.querySelector('#dashReload').addEventListener('click', () => AtlasShell.refresh());
       return;
     }
@@ -31,7 +31,7 @@
       const d = atlasFmt.relativeDue(o.due_date);
       return `<div class="queue-row">
         <span>${plate(o.scene_code)}</span>
-        <span class="what"><a class="qlink" href="#viewer" data-obs="${o.id}" data-scene="${o.scene_id}">${escapeHtml(o.title)}</a><span>${escapeHtml(ATLAS_OBS_TYPE_LABEL[o.type] || o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></span>
+        <span class="what"><a class="qlink" href="#viewer" data-obs="${o.id}" data-scene="${o.scene_id}">${escapeHtml(o.title)}</a><span>${atlasObsTypeHtml(o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></span>
         <span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span>
         <span class="due">${d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span>${escapeHtml(atlasFmt.dateShort(o.due_date))}</span>` : '<span class="dash">Tanpa tenggat</span>'}</span>
       </div>`;

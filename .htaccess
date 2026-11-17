@@ -4,7 +4,16 @@ RedirectMatch 403 "(?i)(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)"
 RedirectMatch 403 "(^|/)\."
 RedirectMatch 403 "(?i)\.(db|sqlite|sqlite3|md|log|bak)$"
 RedirectMatch 403 "(?i)(^|/)uploads/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$"
-RedirectMatch 403 "(?i)(^|/)(tests|tools)/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh)$"
+# Folder uji/alat bantu hanya untuk CLI; kecualikan tile peta untuk e2e.
+RedirectMatch 403 "(?i)^/(?!tests/fixtures/tile\.png$)(tests|tools)(/|$)"
+
+# Media unggahan tidak boleh disajikan sebagai file statis. Semua permintaan
+# /uploads/ diteruskan ke serveUpload.php yang memeriksa sesi dan status akun.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^uploads/?$ serveUpload.php [L,QSA]
+    RewriteRule ^uploads/(.+)$ serveUpload.php?f=$1 [L,QSA]
+</IfModule>
 
 # Respons JSON/JS/CSS bisa sangat besar (daftar observation puluhan MB); kompres bila
 # mod_deflate tersedia. Bila AllowOverride None, blok ini diabaikan diam-diam.

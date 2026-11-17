@@ -8,6 +8,8 @@
 //   diakhiri dan pengguna harus masuk lagi. Logout server dijalankan begitu
 //   koneksi kembali; penanda di localStorage memaksa logout pada kunjungan
 //   berikutnya bila tab ditutup saat masih offline.
+// - Timeout sesaat karena server sibuk (mis. unggah/PI/email) tidak langsung
+//   mengakhiri sesi; perlu beberapa polling gagal berturut-turut.
 // Depends on: index.php (window.ATLAS_SESSION.id > 0 untuk sesi login)
 // ==========================================
 
@@ -86,6 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     let pollInFlight = false;
+    let pollFailures = 0;
     const poll = async () => {
         // Tab tersembunyi tidak perlu menanyakan sesi; request juga tidak ditumpuk.
         if (ended || document.hidden || pollInFlight) return;
@@ -97,13 +100,22 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 res = await fetch('auth.php?action=session_check', { cache: 'no-store', signal: controller ? controller.signal : undefined });
             } catch (e) {
-                endForConnection(); // offline, server mati, atau melewati batas waktu
+                // Satu timeout bukan bukti koneksi putus: request berat di tab lain
+                // bisa membuat server lambat menjawab. Akhiri sesi hanya bila
+                // perangkat benar-benar offline atau beberapa polling gagal.
+                if (!navigator.onLine) {
+                    endForConnection();
+                    return;
+                }
+                pollFailures += 1;
+                if (pollFailures >= 3) endForConnection();
                 return;
             }
             if (!res.ok) return; // server menjawab tetapi bermasalah: bukan bukti sesi berakhir
 
             const data = await res.json().catch(() => null);
             if (!data) return;
+            pollFailures = 0;
             if (!data.valid) {
                 ended = true;
                 window.location.href = 'index.php';

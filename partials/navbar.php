@@ -27,6 +27,7 @@ if ($isLoggedIn):
         ]],
         ['Admin', [
             ['pengguna', 'Pengguna', 'users', ['admin']],
+            ['log', 'Log aktivitas', 'activity', ['admin']],
             ['pengaturan', 'Pengaturan', 'settings', ['admin']],
         ]],
     ];

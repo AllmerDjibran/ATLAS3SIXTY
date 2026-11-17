@@ -5,8 +5,12 @@ produksi.
 
 ## Menjalankan
 
-Prasyarat: PHP 8.x dengan ekstensi `pdo_sqlite`, Node.js 18+, `curl`, dan Bash
-(Git Bash di Windows).
+Prasyarat: PHP 8.x dengan ekstensi `pdo_mysql`, MySQL/MariaDB aktif, Node.js 18+
+(Node.js 22+ untuk e2e), `curl`, dan Bash (Git Bash di Windows). Akun database
+harus dapat membuat/menghapus skema `atlas_test_*` serta tabel dan trigger di dalamnya.
+Koneksi memakai `ATLAS_DB_HOST` (default `127.0.0.1`), `ATLAS_DB_PORT` (`3306`),
+`ATLAS_DB_USER` (`root`), dan `ATLAS_DB_PASSWORD` (kosong). `ATLAS_DB_NAME` warisan
+selalu diganti nama acak milik harness; MySQL tidak tersedia berarti tes gagal.
 
 ```bash
 bash tests/run.sh
@@ -30,15 +34,19 @@ Screenshot rute: `node tests/e2e/lib/shot.mjs <folder> <as|-> <rute,...> [tema]`
 
 ## Isolasi data
 
-`tests/api.sh` menyalin file aplikasi ke folder sementara, membuat database
-SQLite baru di folder itu, dan memakai `uploads/` kosong di dalam salinan.
-Server uji berjalan di `127.0.0.1` pada port terpisah dari aplikasi live, lalu
-seluruh folder sementara dihapus saat tes selesai (termasuk bila gagal).
+`tests/api.sh` dan server e2e menyalin aplikasi ke folder sementara, membuat
+skema baru `atlas_test_<32 digit hex>` dari `database/schema_mysql.sql`, dan
+memakai `uploads/` terpisah. Reset e2e mengosongkan tabel, menghapus trigger uji,
+dan mengulang seed (termasuk ID awal). Helper menolak nama di luar pola itu dan
+hanya menghapus skema dengan receipt kepemilikan dari proses pembuatan harness.
+Server uji berjalan di `127.0.0.1` pada port terpisah dari aplikasi live; skema
+serta folder sementara dihapus saat tes selesai (termasuk bila gagal). Jika
+penghapusan database gagal, receipt dan folder dipertahankan untuk pemulihan.
 
 Konsekuensinya:
 
-- `database/database.db` dan `uploads/` milik aplikasi asli tidak pernah dibaca
-  atau diubah.
+- Skema live `atlas_3sixty`, `database/database.db`, dan `uploads/` milik aplikasi
+  asli tidak pernah dibaca atau diubah.
 - Tidak ada koneksi ke instans aplikasi yang sedang berjalan di port lain.
 - Akun uji (`admin`, `contributor`, `visitor`, `pending`) hanya dibuat di
   database sementara dengan password `TestPass#2026`.
@@ -72,5 +80,9 @@ Konsekuensinya:
 - Tes API membutuhkan port yang bebas. Jika `8099` dipakai proses lain,
   jalankan dengan `ATLAS_TEST_PORT` lain.
 - Kegagalan server ditampilkan bersama log PHP dari folder sementara.
-- Suite ini tidak menguji tampilan browser; untuk itu gunakan checklist manual
-  di `TESTING_REPORT.md`.
+- Tes API tidak menguji tampilan browser; suite `tests/e2e/` membuka Chrome/Edge
+  sungguhan untuk memeriksa alur dan tata letak aplikasi.
+- Regresi MySQL mencakup native prepared statements, waktu UTC, UPDATE tanpa
+  perubahan, sudut tujuan pecahan, agregasi lampiran panjang, ID case-sensitive,
+  hitungan prosedur di atas 127, dan metadata nama dokumen panjang. Tiga kasus
+  terakhir memerlukan skema terbaru atau migrasi kompatibilitas pada database uji.

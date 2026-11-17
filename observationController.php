@@ -11,12 +11,13 @@ require_once __DIR__ . '/databaseConnection.php';
 // Sesi + CSRF + sinkron role/status user (lihat sessionBootstrap.php)
 require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/uploadMaintenance.php';
+require_once __DIR__ . '/activityLog.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
 const OBS_STATUSES = ['Open', 'In Progress', 'Closed'];
 
-// Tipe harus sama dengan CHECK(type) pada tabel observations di databaseConnection.php
+// Tipe harus sama dengan CHECK(type) pada tabel observations di database/schema_mysql.sql.
 const OBS_TYPES = [
     'Asset Integrity Issue' => '#b9791f',
     'Scaffolding'           => '#5b8db8',
@@ -37,6 +38,21 @@ const OBS_MAX_MEDIA       = 5;
 const OBS_VIDEO_EXTS      = ['mp4', 'webm', 'mov', 'm4v'];
 const OBS_PHOTO_DIR       = 'uploads/observations/';
 
+// Lampiran diagregasi sekali (satu pemindaian tabel), bukan tiga subquery
+// berkorelasi per baris. Foto terbaru = path foto dengan id terbesar.
+const OBS_MEDIA_JOIN = "LEFT JOIN (
+        SELECT oa.observation_id,
+               COUNT(*) AS media_count,
+               GROUP_CONCAT(oa.file_path ORDER BY oa.id SEPARATOR 0x1f) AS media_paths,
+               SUBSTRING_INDEX(GROUP_CONCAT(
+                   CASE WHEN LOWER(oa.file_path) LIKE '%.jpg' OR LOWER(oa.file_path) LIKE '%.jpeg'
+                          OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp'
+                        THEN oa.file_path END
+                   ORDER BY oa.id DESC SEPARATOR 0x1f), 0x1f, 1) AS photo
+        FROM observation_attachments oa
+        GROUP BY oa.observation_id
+    ) oa ON oa.observation_id = o.observation_id";
+
 // Alias kolom dibuat agar frontend tetap memakai nama field form (pic, description, dst.)
 const OBS_SELECT = "SELECT o.*,
         o.person_in_charge     AS pic,
@@ -46,17 +62,10 @@ const OBS_SELECT = "SELECT o.*,
         s.scene_id             AS scene_code,
         s.title                AS scene_title,
         s.area                 AS scene_area,
-        (SELECT oa.file_path FROM observation_attachments oa
-         WHERE oa.observation_id = o.observation_id
-           AND (LOWER(oa.file_path) LIKE '%.jpg' OR LOWER(oa.file_path) LIKE '%.jpeg'
-                OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
-          ORDER BY oa.id DESC LIMIT 1) AS photo,
-        (SELECT COUNT(*) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_count,
-        (SELECT GROUP_CONCAT(oa.file_path, char(31)) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_paths
+        oa.photo, oa.media_count, oa.media_paths
     FROM observations o
-    JOIN scenes s ON s.id = o.scene_id";
+    JOIN scenes s ON s.id = o.scene_id
+    " . OBS_MEDIA_JOIN;
 
 // Versi ringkas untuk tabel Data Manager: kolom yang tidak dipakai tabel
 // (title_or_description, created_at/updated_at, created_by, duplikat alias)
@@ -68,17 +77,10 @@ const OBS_SELECT_COMPACT = "SELECT o.id, o.observation_id, o.scene_id, o.status,
         s.scene_id             AS scene_code,
         s.title                AS scene_title,
         s.area                 AS scene_area,
-        (SELECT oa.file_path FROM observation_attachments oa
-         WHERE oa.observation_id = o.observation_id
-           AND (LOWER(oa.file_path) LIKE '%.jpg' OR LOWER(oa.file_path) LIKE '%.jpeg'
-                OR LOWER(oa.file_path) LIKE '%.png' OR LOWER(oa.file_path) LIKE '%.webp')
-          ORDER BY oa.id DESC LIMIT 1) AS photo,
-        (SELECT COUNT(*) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_count,
-        (SELECT GROUP_CONCAT(oa.file_path, char(31)) FROM observation_attachments oa
-          WHERE oa.observation_id = o.observation_id) AS media_paths
+        oa.photo, oa.media_count, oa.media_paths
     FROM observations o
-    JOIN scenes s ON s.id = o.scene_id";
+    JOIN scenes s ON s.id = o.scene_id
+    " . OBS_MEDIA_JOIN;
 
 // Error karena input user (ditampilkan apa adanya ke user)
 class ObsInputException extends Exception {}
@@ -606,6 +608,21 @@ function obsActionSave(PDO $pdo) {
     }
 
     foreach ($removedMedia as $path) obsDeletePhoto($path, $pdo);
+
+    activityLog($pdo, 'observation', $old ? 'observation.update' : 'observation.create',
+        ($old ? 'Memperbarui' : 'Menambahkan') . " temuan '{$input['title']}'.",
+        [
+            'title' => $input['title'],
+            'scene_id' => $input['scene_id'],
+            'type' => $input['type'],
+            'status' => $input['status'],
+            'pic' => $input['pic'],
+        ], [
+            'severity' => ($old && $old['status'] !== $input['status']) ? 'warning' : 'info',
+            'entity' => 'temuan',
+            'entity_id' => (string) $observationId,
+        ]);
+
     obsRespond([
         'status'  => 'success',
         'message' => $message,
@@ -632,6 +649,14 @@ function obsActionSetStatus(PDO $pdo) {
         $stmt = $pdo->prepare('UPDATE observations SET status = ?, status_change_date = ?, updated_at = ? WHERE id = ?');
         $stmt->execute([$status, $now, $now, $id]);
         obsLogStatus($pdo, $old['observation_id'], $status, $now);
+
+        activityLog($pdo, 'observation', 'observation.status',
+            "Mengubah status temuan '{$old['observation_id']}' menjadi $status.",
+            ['from' => $old['status'], 'to' => $status], [
+                'severity' => 'warning',
+                'entity' => 'temuan',
+                'entity_id' => (string) $old['observation_id'],
+            ]);
     }
 
     obsRespond([
@@ -644,12 +669,13 @@ function obsActionSetStatus(PDO $pdo) {
 function obsActionDelete(PDO $pdo) {
     $id = (int)($_POST['id'] ?? 0);
 
-    $stmt = $pdo->prepare('SELECT observation_id FROM observations WHERE id = ?');
+    $stmt = $pdo->prepare('SELECT observation_id, title FROM observations WHERE id = ?');
     $stmt->execute([$id]);
-    $observationId = $stmt->fetchColumn();
-    if ($observationId === false) {
+    $deletedObs = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$deletedObs) {
         throw new ObsInputException('Observation tidak ditemukan.', 404);
     }
+    $observationId = $deletedObs['observation_id'];
 
     // Ambil path foto sebelum barisnya dihapus (CASCADE menghapus barisan attachment)
     $stmt = $pdo->prepare('SELECT file_path FROM observation_attachments WHERE observation_id = ?');
@@ -661,6 +687,14 @@ function obsActionDelete(PDO $pdo) {
     foreach ($photoPaths as $path) {
         obsDeletePhoto($path, $pdo);
     }
+
+    activityLog($pdo, 'observation', 'observation.delete',
+        "Menghapus temuan '{$deletedObs['title']}'.",
+        ['title' => $deletedObs['title']], [
+            'severity' => 'warning',
+            'entity' => 'temuan',
+            'entity_id' => (string) $observationId,
+        ]);
 
     obsRespond([
         'status'  => 'success',
@@ -678,6 +712,9 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
     $updates = is_array($payload['updates'] ?? null) ? $payload['updates'] : [];
     if (!count($updates)) {
         throw new ObsInputException('Tidak ada perubahan untuk disimpan.', 422);
+    }
+    if (count($updates) > 500) {
+        throw new ObsInputException('Maksimal 500 temuan per penyimpanan massal.', 422);
     }
 
     $saved = 0;
@@ -797,6 +834,16 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
         throw $e;
     }
 
+    activityLog($pdo, 'observation', 'observation.bulk_update',
+        "Memperbarui $saved temuan sekaligus.",
+        [
+            'rows' => $saved,
+            'ids' => array_slice(array_values(array_unique(array_filter(array_map(
+                fn($id) => $oldById[$id]['observation_id'] ?? null,
+                $savedIds
+            )))), 0, 100),
+        ], ['entity' => 'temuan']);
+
     // Ambil hasil akhir sekaligus, bukan satu query per baris.
     $rows = [];
     if ($savedIds) {
@@ -856,6 +903,9 @@ try {
         if (!obsCanWrite()) {
             obsRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat mengubah observation.'], 403);
         }
+
+        // Unggah media bisa lama; lepas lock sesi agar tab lain tidak tertahan.
+        session_write_close();
 
         // Permintaan JSON (Data Manager bulk save)
         if (strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {

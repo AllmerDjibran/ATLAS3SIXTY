@@ -64,14 +64,14 @@ function uploadCleanupDue(PDO $pdo, int $minIntervalSeconds = 3600): bool
 {
     $now = time();
     try {
-        $stmt = $pdo->prepare("SELECT value FROM settings WHERE key = 'last_orphan_cleanup'");
+        $stmt = $pdo->prepare("SELECT value FROM settings WHERE `key` = 'last_orphan_cleanup'");
         $stmt->execute();
         $last = (int) $stmt->fetchColumn();
         if ($last > 0 && $now - $last < $minIntervalSeconds) {
             return false;
         }
-        $stmt = $pdo->prepare("INSERT INTO settings (key, value) VALUES ('last_orphan_cleanup', :v)
-            ON CONFLICT(key) DO UPDATE SET value = :v");
+        $stmt = $pdo->prepare("INSERT INTO settings (`key`, value) VALUES ('last_orphan_cleanup', :v)
+            ON DUPLICATE KEY UPDATE value = VALUES(value)");
         $stmt->execute([':v' => (string) $now]);
         return true;
     } catch (Throwable $e) {
@@ -79,19 +79,27 @@ function uploadCleanupDue(PDO $pdo, int $minIntervalSeconds = 3600): bool
     }
 }
 
-/** Verifikasi tipe MIME sebenarnya. True bila fileinfo tidak tersedia (validasi lain tetap berlaku). */
+/**
+ * Verifikasi tipe MIME sebenarnya. Gagal-tertutup: bila tidak ada alat pengenal
+ * MIME sama sekali, unggahan ditolak karena ekstensi saja mudah dipalsukan.
+ */
 function uploadVerifyMime(string $tmpPath, array $allowedMimes): bool
 {
-    if (!function_exists('finfo_open')) {
-        return true;
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $mime = (string) finfo_file($finfo, $tmpPath);
+            finfo_close($finfo);
+        }
     }
-    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-    if ($finfo === false) {
-        return true;
+    if ($mime === '' && function_exists('mime_content_type')) {
+        $mime = (string) mime_content_type($tmpPath);
     }
-    $mime = finfo_file($finfo, $tmpPath);
-    finfo_close($finfo);
-    return in_array(strtolower((string) $mime), $allowedMimes, true);
+    if ($mime === '') {
+        return false;
+    }
+    return in_array(strtolower($mime), $allowedMimes, true);
 }
 
 function uploadReferencedPaths(PDO $pdo): array
@@ -115,27 +123,58 @@ function uploadReferencedPaths(PDO $pdo): array
     return $refs;
 }
 
-function uploadDeleteUnreferenced(PDO $pdo, string $path): bool
+/**
+ * Hapus banyak file sekaligus dengan satu pemindaian referensi. Daftar referensi
+ * dibaca sekali agar pembersihan ratusan lampiran tidak menjadi O(n²).
+ * Mengembalikan daftar path yang benar-benar terhapus.
+ */
+function uploadDeleteUnreferencedMany(PDO $pdo, array $paths): array
 {
-    if ($pdo->inTransaction() || preg_match('#^(?:[a-z][a-z0-9+.-]*:|[/\\\\])#i', $path)) return false;
-    $real = realpath(__DIR__ . '/' . $path);
-    if ($real === false || !is_file($real)) return false;
-    $allowed = false;
+    $deleted = [];
+    if ($pdo->inTransaction()) return $deleted;
+
+    $refs = uploadReferencedPaths($pdo);
+    $refReal = [];
+    foreach ($refs as $ref => $_) {
+        $real = realpath(__DIR__ . '/' . $ref);
+        if ($real !== false) $refReal[$real] = true;
+    }
+
+    $roots = [];
     foreach (uploadRootDirs() as $dir) {
         $base = realpath($dir);
-        if ($base !== false && strpos($real, $base . DIRECTORY_SEPARATOR) === 0) $allowed = true;
+        if ($base !== false) $roots[] = $base . DIRECTORY_SEPARATOR;
     }
-    if (!$allowed) return false;
-    foreach (uploadReferencedPaths($pdo) as $ref => $_) {
-        if (uploadNormalizePath($path) === $ref || realpath(__DIR__ . '/' . $ref) === $real) return false;
+
+    foreach (array_unique($paths) as $path) {
+        $path = (string) $path;
+        if ($path === '' || preg_match('#^(?:[a-z][a-z0-9+.-]*:|[/\\\\])#i', $path)) continue;
+        $real = realpath(__DIR__ . '/' . $path);
+        if ($real === false || !is_file($real)) continue;
+
+        $allowed = false;
+        foreach ($roots as $base) {
+            if (strpos($real, $base) === 0) { $allowed = true; break; }
+        }
+        if (!$allowed) continue;
+
+        if (isset($refs[uploadNormalizePath($path)]) || isset($refReal[$real])) continue;
+
+        $bytes = filesize($real);
+        if (!@unlink($real)) {
+            error_log('[uploadMaintenance] Gagal menghapus file: ' . $path);
+            continue;
+        }
+        uploadLogEvent($pdo, 'delete', $path, $bytes);
+        $deleted[] = $path;
     }
-    $bytes = filesize($real);
-    if (!@unlink($real)) {
-        error_log('[uploadMaintenance] Gagal menghapus file: ' . $path);
-        return false;
-    }
-    uploadLogEvent($pdo, 'delete', $path, $bytes);
-    return true;
+
+    return $deleted;
+}
+
+function uploadDeleteUnreferenced(PDO $pdo, string $path): bool
+{
+    return uploadDeleteUnreferencedMany($pdo, [$path]) !== [];
 }
 
 // Daftar file lokal tanpa referensi panorama, lampiran, atau datasheet.
@@ -181,15 +220,9 @@ function uploadOrphanFiles(PDO $pdo, int $olderThanSeconds = 0, ?int $now = null
 
 function uploadDeleteOrphanFiles(PDO $pdo, int $olderThanSeconds = 0): array
 {
-    $deleted = [];
-
-    foreach (uploadOrphanFiles($pdo, $olderThanSeconds) as $orphan) {
-        if (uploadDeleteUnreferenced($pdo, $orphan['path'])) {
-            $deleted[] = $orphan;
-        }
-    }
-
-    return $deleted;
+    $orphans = uploadOrphanFiles($pdo, $olderThanSeconds);
+    $deletedPaths = array_flip(uploadDeleteUnreferencedMany($pdo, array_column($orphans, 'path')));
+    return array_values(array_filter($orphans, fn($o) => isset($deletedPaths[$o['path']])));
 }
 
 function uploadStorageBytes(): int
@@ -221,8 +254,18 @@ function uploadQuotaBytes(): int
 
 function uploadQuotaExceeded(int $incomingBytes): bool
 {
+    static $used = null;
     if ($incomingBytes <= 0) {
         return false;
     }
-    return uploadStorageBytes() + $incomingBytes > uploadQuotaBytes();
+    if ($used === null) {
+        $used = uploadStorageBytes();
+    }
+    if ($used + $incomingBytes > uploadQuotaBytes()) {
+        return true;
+    }
+    // Anggap file tersimpan agar beberapa unggahan dalam satu request tetap
+    // dihitung walau folder belum dipindai ulang (arah aman: bisa overestimasi).
+    $used += $incomingBytes;
+    return false;
 }

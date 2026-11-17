@@ -26,7 +26,8 @@ pada suite regresi. Perubahan yang paling terasa:
 
 Rincian per temuan, bukti uji, batasan, dan perintah migrasi ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md). Hasil regresi
-terakhir: 18 unit JS, 370 pemeriksaan API, dan 51 uji browser — semuanya lulus.
+terakhir: 23 unit JS, 412 pemeriksaan API, dan 60 uji e2e (browser/backend) — semuanya
+lulus pada database MySQL uji dengan skema terbaru.
 
 ---
 
@@ -35,7 +36,7 @@ terakhir: 18 unit JS, 370 pemeriksaan API, dan 51 uji browser — semuanya lulus
 | Lapisan | Teknologi |
 | --- | --- |
 | Backend | PHP 8.2, endpoint per fitur berbentuk controller JSON (tanpa framework) |
-| Database | SQLite lewat PDO (`database/database.db`), foreign key diaktifkan |
+| Database | MySQL/MariaDB lewat PDO MySQL, InnoDB, `utf8mb4`; database bawaan `atlas_3sixty` |
 | Frontend | Vanilla JS (tanpa build step), dimuat sebagai script biasa |
 | Panorama | Pannellum (lokal di `lib/`) |
 | Peta | Leaflet (lokal di `lib/`) + tile OpenStreetMap |
@@ -43,7 +44,7 @@ terakhir: 18 unit JS, 370 pemeriksaan API, dan 51 uji browser — semuanya lulus
 | PDF laporan | jsPDF (lokal di `lib/`) + font IBM Plex Sans tertanam di `assets/fonts/` untuk teks vektor per halaman A4, tanpa gambar raster dan tanpa pengaturan DPI |
 | Data industri | PI Web API lewat curl (`piController.php`) |
 
-Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
+Tidak ada Composer maupun `npm install`. Nyalakan server MySQL/MariaDB dan PHP dengan ekstensi `pdo_mysql`.
 
 ---
 
@@ -60,10 +61,11 @@ Tidak ada Composer maupun `npm install`. Menjalankan = nyalakan server PHP.
 | **Laporan** | Snippet, template, grup cakupan, susun laporan, pratinjau/cetak, PDF, pustaka dokumen, riwayat, email |
 | **Prosedur** | Skenario dan langkah, simulasi dengan penilaian server, riwayat run + PDF, enrollment peserta |
 | **Pengguna** | Khusus admin: daftar akun, tambah akun, ubah role/status, reset password, hapus akun |
+| **Log aktivitas** | Khusus admin: jejak audit masuk/sesi, perubahan data, dan pengaturan; filter, detail, ekspor CSV; tidak bisa dihapus |
 | **Pengaturan** | Khusus admin: PI Web API (termasuk ambang stale) dan SMTP laporan |
 
 Navigasi memakai hash route (`#ringkasan`, `#viewer`, `#temuan`, `#tag`, `#tautan`,
-`#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#pengaturan`); tiap halaman
+`#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#log`, `#pengaturan`); tiap halaman
 didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 
 ---
@@ -76,7 +78,10 @@ ATLAS 3SIXTY/
 ├── auth.php                  login, register, logout (termasuk reason=offline), session_check
 ├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
 ├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
-├── databaseConnection.php    koneksi SQLite + pembuatan skema + index + migrasi
+├── errorCodes.php            registri kode error E-### per modul + penyisip field "code"
+├── activityLog.php           penulisan log aktivitas terpusat (best-effort, tanpa sandi/token)
+├── activityLogController.php endpoint baca log + ekspor CSV (khusus admin, tanpa hapus)
+├── databaseConnection.php    koneksi PDO MySQL (konfigurasi environment, waktu UTC)
 ├── uploadMaintenance.php     referensi uploads + kuota + pembersihan orphan
 ├── router.php                penjaga path untuk server bawaan PHP
 ├── .htaccess                 padanan router.php untuk Apache
@@ -94,7 +99,7 @@ ATLAS 3SIXTY/
 ├── css/                      style.css (token) + atlas-pages.css + atlas-shell.css
 ├── lib/                      Pannellum, Leaflet, PHPMailer, html2canvas, jsPDF
 ├── data/reports/             dokumen laporan (jangan diakses lewat HTTP)
-├── database/                 database.db (jangan diakses lewat HTTP)
+├── database/                 schema_mysql.sql, dump SQL, arsip database.db (tertutup HTTP)
 └── uploads/                  panos/, observations/, datasheets/
 ```
 
@@ -103,6 +108,26 @@ ATLAS 3SIXTY/
 ## Menjalankan
 
 ### Development (server bawaan PHP)
+
+Nyalakan **MySQL** di XAMPP. Konfigurasi bawaan: `127.0.0.1:3306`, database
+`atlas_3sixty`, user `root`, password kosong (khusus pengembangan lokal).
+Untuk instalasi dengan data lama, impor `database/database_mysql.sql` **sekali** ke
+MySQL yang kosong. Jangan impor ulang bila data sudah tersedia. Untuk instalasi
+kosong tanpa data, buat database `utf8mb4`, lalu impor `database/schema_mysql.sql`.
+Koneksi aplikasi tidak membuat tabel atau mengimpor data secara otomatis.
+
+Jika memakai dump MySQL versi awal, tersedia
+[`database/migrate_mysql_compatibility.sql`](database/migrate_mysql_compatibility.sql)
+untuk memperlebar sudut tujuan tautan, hitungan salah urutan prosedur, dan kunci
+metadata dokumen, serta mempertahankan perbedaan huruf besar/kecil pada ID.
+**Penerapan pada database aktif harus disetujui administrator dan didahului backup**;
+DDL MySQL melakukan commit otomatis. Skrip ini tidak menghapus/mengimpor ulang data
+dan tidak memulihkan pecahan sudut yang sudah terpotong saat impor lama.
+Pada instalasi saat ini hanya perbaikan sudut yang sudah diterapkan; koreksi kolom
+lainnya masih menunggu persetujuan. Jangan mengimpor ulang dump penuh untuk itu.
+
+File SQLite `database/database.db` tetap disimpan sebagai arsip; aplikasi tidak lagi
+membaca atau menulisnya. Perubahan data MySQL tidak disinkronkan kembali ke SQLite.
 
 `router.php` **wajib** disertakan, kalau tidak maka `database/` dan file `.md`
 terbuka lewat HTTP:
@@ -120,14 +145,16 @@ Buka `http://localhost:8000/`.
 bash tests/run.sh
 ```
 
-`tests/api.sh` menyalin aplikasi, database, dan folder uploads ke folder sementara,
-lalu menjalankan server di port terpisah (default `8099`). Data asli dan instans yang
-sedang berjalan tidak disentuh. Saat ini suite berisi **18 unit test JS** dan **367
+`tests/api.sh` menyalin aplikasi ke folder sementara, menyiapkan database MySQL
+uji bernama acak `atlas_test_*`, lalu menjalankan server di port terpisah (default
+`8099`). MySQL harus aktif; akun pengujian memerlukan izin membuat dan menghapus
+database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **23 unit test JS** dan **412
 pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
 user management, PI/dashboard, Laporan (CRUD snippet/template/group, dokumen, email
 config, lampiran), Prosedur (skor kanonis, snapshot, identitas run), kuota/keamanan
-unggahan, blokir router, serta tools audit uploads.
+unggahan, blokir router, tools audit uploads, serta log aktivitas (hak akses, filter,
+ekspor CSV, dan penyaringan data sensitif).
 
 Uji browser memakai Chrome/Edge lewat `tests/e2e/` (tanpa dependensi npm) dan
 menjalankan aplikasi pada salinan terisolasi dengan database fixture:
@@ -140,17 +167,34 @@ node --test tests/e2e/ui-audit.test.mjs
 node --test tests/e2e/backend-audit.test.mjs
 node --test tests/e2e/reports-audit.test.mjs
 node --test tests/e2e/procedures-audit.test.mjs
+node --test tests/e2e/activity-log.test.mjs
 ```
 
-Ketujuh berkas e2e saat ini berisi **51 uji** (login/pending/menu per peran, layout
-Scene, alur UI dan backend audit, laporan, prosedur, serta smoke test). Ringkasan
-temuan dan status perbaikannya ada di
-[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md); checklist manual
-tambahan ada di `TESTING_REPORT.md`. Buku panduan pengguna (untuk Admin,
-Kontributor, dan Pengunjung, ditulis tanpa istilah teknis) ada di
-[`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md); versi Word untuk dibaca di laptop
-atau ponsel ada di
-[`docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx).
+Kedelapan berkas e2e saat ini berisi **80 uji** (login/pending/menu per peran, layout
+Scene desktop/ponsel, pembaruan setempat tanpa mengganti bingkai atau memuat ulang daftar,
+alur UI dan backend audit, regresi MySQL, laporan, prosedur, log aktivitas, serta smoke test).
+Ringkasan temuan dan status perbaikannya ada di
+[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md).
+Buku panduan ditulis tanpa istilah teknis dan dipisah
+per peran: [`docs/MANUAL_ADMIN.md`](docs/MANUAL_ADMIN.md) dengan
+[`docs/Buku_Panduan_Admin_ATLAS_3SIXTY_baru.docx`](docs/Buku_Panduan_Admin_ATLAS_3SIXTY_baru.docx)
+(salinan terbaru karena berkas Admin sebelumnya sedang terbuka di Word),
+[`docs/MANUAL_KONTRIBUTOR.md`](docs/MANUAL_KONTRIBUTOR.md) dengan
+[`docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx),
+serta [`docs/MANUAL_PENGGUNJUNG.md`](docs/MANUAL_PENGGUNJUNG.md) dengan
+[`docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx).
+Setiap buku diawali **Daftar Isi** bertaut dan hanya berisi empat bagian — **Pengantar**,
+**Penjelasan**, **Tutorial** langkah demi langkah, dan **Bantuan dan Penanganan Masalah**.
+Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus diselesaikan lebih
+dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Empat buku
+dihasilkan: **Admin**, **Kontributor**, **Pengunjung**, dan **Universal**. Buku universal
+untuk semua peran ada di
+[`docs/MANUAL_UNIVERSAL.md`](docs/MANUAL_UNIVERSAL.md) dan
+[`docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx).
+Buku disusun dari master [`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md) dengan
+`python docs/tools/build_manual_books.py` (butuh `python-docx`); penanda `<!-- role:... -->`,
+`<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
+setiap buku.
 
 ### Akses dari perangkat lain di jaringan lokal
 
@@ -187,27 +231,33 @@ php -d zend_extension=php_opcache.dll -d opcache.enable=1 -d opcache.enable_cli=
 
 | Nama | Fungsi |
 | --- | --- |
-| `ATLAS_DB_PATH` | Pindahkan `database.db` ke luar web root, mis. `F:/atlas-data/database.db` |
-| `ATLAS_DB_JOURNAL` | `delete` memaksa journal mode DELETE (untuk DB di share jaringan); default WAL |
+| `ATLAS_DB_HOST` | Host MySQL; default `127.0.0.1` |
+| `ATLAS_DB_PORT` | Port MySQL; default `3306` |
+| `ATLAS_DB_NAME` | Nama database; default `atlas_3sixty` |
+| `ATLAS_DB_USER` | Username MySQL; default `root` untuk XAMPP lokal |
+| `ATLAS_DB_PASSWORD` | Password MySQL; default kosong untuk XAMPP lokal |
 | `ATLAS_PI_PASSWORD` | Password PI Historian diambil dari environment, bukan dari tabel `settings` |
 | `ATLAS_UPLOAD_QUOTA_MB` | Batas total penyimpanan `uploads/` dalam MB (default `2048`) |
 
-Skema dan tabel dibuat otomatis saat koneksi pertama, jadi folder kosong pun langsung jalan.
+Atur environment pada proses PHP/Apache sebelum server dimulai; file `.env` tidak
+dibaca otomatis. Untuk produksi, gunakan akun MySQL khusus aplikasi dengan password,
+bukan `root` tanpa password. Kredensial tidak perlu ditulis ke kode.
 
-### Backup database (WAL)
+### Backup database MySQL
 
-Mode default sekarang **WAL** agar pembaca dan penulis tidak saling mengunci. Saat WAL aktif,
-perubahan terbaru bisa berada di `database.db-wal`, jadi **jangan hanya menyalin `database.db`**.
-Gunakan salah satu cara berikut saat aplikasi berhenti atau dalam jendela tenang:
+Gunakan **Export** phpMyAdmin atau `mysqldump`/`mariadb-dump` saat tidak ada perubahan
+skema. Simpan backup di luar web root dan sertakan salinan `uploads/` serta
+`data/reports/` secara terpisah.
 
 ```bash
-sqlite3 database/database.db "VACUUM INTO 'database/database_backup.db'"
+mysqldump -h 127.0.0.1 -P 3306 -u root -p --single-transaction --hex-blob atlas_3sixty > atlas_3sixty_backup.sql
 ```
 
-atau `sqlite3 database/database.db ".backup 'database/database_backup.db'"`.
-Kedua perintah menghasilkan satu file konsisten; file `-wal`/`-shm` tidak perlu disalin.
-Jika database diletakkan di share jaringan yang tidak mendukung WAL, set
-`ATLAS_DB_JOURNAL=delete` dan kembali ke prosedur salin file biasa saat aplikasi berhenti.
+Menyalin file SQLite lama **bukan** backup data aplikasi MySQL saat ini. Migrasi
+aditif Prosedur untuk database MySQL lama dapat dijalankan dengan
+`php tools/migrate_procedures.php --db=atlas_3sixty --backup=path/backup-baru.sql`.
+Tool menyelesaikan backup SQL sebelum menjalankan DDL; perubahan skema MySQL tidak
+bisa di-rollback sebagai satu transaksi.
 
 ---
 
@@ -311,6 +361,11 @@ sekarang memuat data per halaman dan tetap memakai optimasi server yang sama.
 - **Halaman dimuat saat rute dibuka** — `js/atlas/router.js` hanya merender halaman yang
   aktif, sehingga data Viewer, Tag, Tautan, Temuan, dan Laporan tidak diminta bersamaan
   saat aplikasi pertama tampil.
+- **Pembaruan setempat** — Tautan scene, Scene, Laporan, dan Prosedur mempertahankan
+  bingkai halaman saat memilih data, mencari, mengganti tab, atau menyimpan perubahan.
+  Hanya daftar/detail/pratinjau yang berkaitan diperbarui; pemilihan memakai data yang
+  sudah dimuat, sedangkan hasil simpan/hapus memperbarui cache atau daftar terkait.
+  Pencarian, posisi gulir, dan draf pada bagian yang tidak diganti tetap dipertahankan.
 - **Cache panorama client-side** — panorama disimpan sebagai Blob di memori dan
   IndexedDB setelah dibuka sekali, sehingga perpindahan scene berikutnya (bahkan setelah
   reload) tidak mengunduh ulang; unduhan pertama menampilkan progress bar, scene ter-cache
@@ -396,6 +451,13 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 - **Security header**: `X-Content-Type-Options`, `X-Frame-Options: DENY`,
   `Referrer-Policy`, `Content-Security-Policy: frame-ancestors 'none'`; header
   `X-Powered-By` dihapus agar versi PHP tidak terbaca dari respons.
+- **Jejak audit admin**: `activityLog.php` mencatat login/gagal login/lockout/logout,
+  perubahan akun, scene, tautan, tag, temuan, laporan, prosedur, serta pengaturan ke
+  tabel `activity_log` (waktu UTC, pengguna, IP, perangkat, ringkasan, detail JSON).
+  Pencatatan best-effort sehingga kegagalan log tidak membatalkan aksi utama; kata
+  sandi, token, CSRF, cookie, dan header otorisasi tidak pernah disimpan. Halaman
+  **Log aktivitas** hanya bisa dibaca admin (401/403), tidak menyediakan hapus/ubah,
+  dan ekspor CSV dilindungi dari formula injection.
 - **Skrip bantu hanya lewat CLI**: `tools/` dan `tests/fixtures/` menolak eksekusi
   HTTP (404) dan diblokir `router.php`/`.htaccess`, sehingga pesan error atau path
   absolut server tidak bocor.
@@ -443,6 +505,7 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 | Laporan: membuat dan mengirim email | ✘ | ✔ | ✔ |
 | Hasil simulasi Prosedur | ✔ milik sendiri | ✔ | ✔ |
 | Halaman Pengguna (daftar, tambah, reset, hapus) | ✘ | ✘ | ✔ |
+| Halaman Log aktivitas (baca + ekspor CSV) | ✘ | ✘ | ✔ |
 | Halaman Pengaturan (PI, SMTP) | ✘ | ✘ | ✔ |
 
 ---
@@ -461,6 +524,20 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   `:root` / `html[data-theme="dark"]` pada `css/style.css` — jangan menambah hex warna baru
   di file CSS/JS lain; warna status (`--amber`/`--danger`/`--success`/`--info`) dan penanda
   posisi (`--accent`) sengaja dipertahankan agar maknanya tidak ikut berubah.
+- Setiap jenis temuan punya ikon outline 16×16 dari registri bersama (`partials/icons.php`
+  dan `js/frontend/icons.js`). Pemetaan jenis → ikon ada di `ATLAS_OBS_TYPE_ICON`
+  (`js/atlas/utils.js`) dan dirender lewat `atlasObsTypeHtml()`; jangan menulis ulang label
+  jenis secara manual agar ikon tetap muncul di daftar, detail, Ringkasan, Scene, dan Viewer.
+- Warna ikon jenis temuan memakai token `--obs-icon-*` di blok tema `css/style.css` (terang dan
+  gelap). Elemen `.obs-type` membawa `data-obs-icon` dan warnanya diatur CSS, bukan inline, agar
+  berganti otomatis saat tema berganti; jangan memakai tint/shade dari warna yang sama untuk
+  jenis berbeda.
+- Formulir dan filter memakai dropdown berikon `atlasIconSelectHtml()` + `atlasWireIconSelects()`
+  (`js/atlas/utils.js`): tombol `role="combobox"` dengan daftar `role="listbox"` berisi SVG dan
+  `<input type="hidden">` bermuatan nilai asli, sehingga snapshot/restore formulir serta filter
+  tetap membaca `#of-type` / `#obsType` seperti `<select>` biasa. Menu diposisikan `fixed` agar
+  tidak terklip panel yang bisa digulir; tutup saat klik di luar, gulir di luar menu, atau
+  ubah ukuran jendela.
 
 ---
 
@@ -886,3 +963,104 @@ version 15.7.1
 - **state awal yang konsisten**: `partials/head.php` kini menetapkan tema efektif sebelum CSS dicat — tema tersimpan pengguna, atau preferensi sistem bila belum pernah memilih — sehingga sakelar, warna halaman, dan knop tampil sesuai sejak muat pertama; `role="switch"` + `aria-checked` diperbarui setiap kali tema berganti
 - **panduan pengguna**: tabel “Mengenal layar dan menu” menjelaskan sakelar tema beserta ikon matahari/bulan; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
 - verifikasi: `node --check` dan `php -l` bersih; e2e `smoke` lulus **2/2**, `ui-audit` **13/13**, dan `auth` **8/8**; tangkapan layar Chrome headless pada 1440 px dan 390 px (target sentuh): posisi kenop, warna ikon, `aria-checked`, dan persistensi setelah muat ulang benar, tanpa error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.7.2
+- **ikon outline per jenis temuan**: setiap jenis temuan kini punya ikon outline sendiri di depan namanya, mengikuti ikon aplikasi lama tetapi digambar ulang dalam gaya 16×16 stroke `currentColor` agar seragam dengan ikon aplikasi. Pemetaannya: Integritas aset = mur, Scaffolding = perancah, Kontrol akses = pagar, Bahaya keselamatan = segitiga peringatan, Lingkungan = daun, Korosi = gelas laboratorium, Bocor/tumpahan = tetes air, Kerusakan peralatan = kunci pas, Housekeeping = kilau, Izin kerja = papan klip bertanda centang, Lainnya = papan klip
+- **tampil seragam di seluruh layar**: ikon dirender oleh satu helper `atlasObsTypeHtml()` di `js/atlas/utils.js`, sehingga tampil sama di daftar **Temuan**, panel detail, **Ringkasan**, daftar temuan halaman **Scene**, dan panel temuan **Viewer**; ekspor CSV dan laporan cetak tidak berubah
+- **dropdown jenis berikon di formulir dan filter**: elemen `<select>` bawaan tidak bisa memuat SVG, jadi isian **Jenis** pada formulir (Temuan, Scene, dan Viewer) serta filter jenis di halaman **Temuan** kini memakai dropdown kustom `atlasIconSelectHtml()` — tombol `role="combobox"` dengan daftar `role="listbox"` yang tiap opsinya memuat ikon outline. Nilai tetap dibawa `<input type="hidden">` dengan id yang sama, sehingga simpan, snapshot/restore, dan filter tidak berubah; navigasi panah/Home/End/Enter/Esc, penutupan saat klik di luar atau gulir, dan posisi menu `fixed` yang tidak terklip panel scroll sudah diuji
+- **ikon baru di registri bersama**: delapan ikon outline ditambahkan ke `partials/icons.php` dan `js/frontend/icons.js` (mur, perancah, pagar, daun, tetes air, kunci pas, kilau, izin); tiga lainnya memakai ikon yang sudah ada (peringatan, gelas laboratorium, papan klip)
+- **panduan pengguna**: bagian Temuan menjelaskan bahwa setiap jenis punya ikon outline dan di layar mana saja ikon itu muncul; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` dan `php -l` bersih; e2e `smoke` lulus **2/2**, `ui-audit` **13/13**, dan `scene-layout` **4/4**; tangkapan layar Chrome headless 1440 px tema terang/gelap menunjukkan 11 dari 11 baris daftar dan panel detail memuat ikon SVG-nya, pratinjau 11 jenis pada ukuran 13/14/16 px terbaca tanpa tabrakan, 390 px tetap rapi, tanpa error konsol. Dropdown diuji pada formulir Scene, panel Viewer, dan filter Temuan: 11/11 opsi terbaca tanpa gulir (12/12 pada filter), pilih via klik dan keyboard benar, `aria-expanded`/`aria-selected` sinkron, menu `fixed` tetap di dalam viewport 390×844, dan nol error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.7.3
+- **warna berbeda per jenis temuan**: setiap ikon jenis kini punya warna sendiri yang berasal dari keluarga warna berbeda, bukan tint/shade dari warna yang sama — biru (Integritas aset), jingga (Scaffolding), ungu (Kontrol akses), emas (Bahaya keselamatan), hijau (Lingkungan), hijau kebiruan (Korosi), biru muda (Bocor/tumpahan), merah (Kerusakan peralatan), hijau limau (Housekeeping), merah muda (Izin kerja), dan abu-abu (Lainnya)
+- **token tema, bukan warna inline**: sebelas token `--obs-icon-*` ditambahkan di blok `:root` dan `html[data-theme="dark"]` (`css/style.css`); elemen `.obs-type` membawa `data-obs-icon` dan CSS memilih warnanya, sehingga warna ikut berganti otomatis saat tema berganti tanpa render ulang. Nilai tema gelap memakai versi lebih terang agar kontras di permukaan gelap
+- **seragam di semua tampilan**: karena warna dipasang pada `.obs-type`, warna ikut muncul di daftar Temuan, panel detail, Ringkasan, halaman Scene, Viewer, serta tombol dan menu dropdown **Jenis** pada formulir dan filter; teks label tetap memakai warna teks biasa agar keterbacaan tidak berubah
+- **panduan pengguna**: bagian Temuan menyebut warna tiap jenis; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; 11 warna unik terukur dari `getComputedStyle` di tema terang dan gelap pada daftar, detail, dan menu filter; e2e `smoke` **2/2**, `ui-audit` **13/13**, dan `scene-layout` **4/4**; nol error konsol; tangkapan layar 1440 px tema terang/gelap diperiksa. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.7.4
+- **warna status lebih terang di Laporan**: seluruh palet angka ringkasan dan lencana status diganti ke versi lebih terang, dipimpin biru **terbuka** `#2563eb` (dari `#1a5276`): **dikerjakan** `#d97706` (dari `#b07800`), **selesai** `#16a34a` (dari `#1e7b4f`), **lewat tenggat** `#dc2626` (dari `#b83a3a`), dan **total** `#64748b` (dari `#52606b`). Teks lewat tenggat di kolom Tenggat ikut memakai `#dc2626`
+- **satu sumber warna**: `TONE` dan kartu statistik di `js/atlas/reports-page.js` memakai nilai yang sama, sehingga pratinjau, cetak, PDF, dan email tetap identik
+- **panduan pengguna**: bagian Laporan menjelaskan warna ringkasan yang lebih cerah; `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- verifikasi: `node --check` bersih; warna terukur `rgb(37, 99, 235)`, `rgb(217, 119, 6)`, dan `rgb(22, 163, 74)` pada kartu statistik dan lencana status di pratinjau; e2e `reports-audit` lulus; nol error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.7.5
+- **Tautan scene terbuka langsung tanpa error**: peta dependensi pemuat malas di `js/atlas/bridge.js` untuk rute `tautan` kini memuat `js/atlas/horizon.js` sebelum `js/atlas/links-page.js`. Sebelumnya grafik horizon belum tersedia bila halaman dibuka langsung atau dimuat ulang, sehingga muncul pesan “atlasHorizon is not defined”; halaman hanya tampil normal setelah mampir ke Scene/Viewer/Prosedur yang lebih dulu memuat `horizon.js`
+- **tombol Coba lagi ikut pulih**: tombol pada kotak galat memanggil ulang render rute, tetapi modul halaman sudah di-cache pemuat malas sehingga dependensi yang hilang tidak pernah dimuat. Dengan urutan dependensi yang benar, render rute normal dan retry kembali berfungsi seperti biasa (alur retry router tidak diubah)
+- verifikasi: `node --check` bersih; uji terisolasi: muat langsung `#tautan`, muat ulang penuh, dan skenario render gagal lalu **Coba lagi** memulihkan halaman — 3/3 lulus; e2e `smoke` **2/2** dan `ui-audit` **13/13** (termasuk uji retry kegagalan muat Scene); nol error konsol. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.8.1
+- **buku panduan ditulis ulang per peran**: `docs/MANUAL_BOOK.md` kini hanya empat bagian — **Pengantar**, **Penjelasan**, **Tutorial**, dan **Bantuan dan Penanganan Masalah** — dengan tutorial langkah demi langkah memakai label tombol yang sama seperti aplikasi. Tiga buku mandiri dihasilkan ulang: **Admin 19 halaman**, **Kontributor 16**, **Pengunjung 13**. Versi manual naik ke **4.1**
+- **buku universal**: edisi baru `docs/MANUAL_UNIVERSAL.md` + `docs/Buku_Panduan_Universal_ATLAS_3SIXTY.docx` (20 halaman) memuat seluruh materi Admin, Kontributor, dan Pengunjung dalam satu buku. Edisi gabungan lama `Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` dan cadangan Admin lama dihapus
+- **prasyarat bernomor**: setiap tutorial (17 bagian) diawali **Prasyarat** yang menunjuk nomor bab/subbab, misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene, sedangkan pembuatan tag memerlukan scene lebih dulu. Rujukan ditulis sebagai token `{{ref:...}}` di master lalu diterjemahkan ke nomor yang benar untuk setiap buku; bila bagian itu hanya ada di buku lain, teks prasyarat mengarahkan ke buku Admin/Kontributor
+- **daftar isi bertaut**: setiap buku diawali halaman **Daftar Isi** berisi seluruh bab dan subbab; tautan internalnya langsung menuju bagian yang dituju (Admin 38 tautan, Kontributor 34, Pengunjung 31, Universal 40) dan diverifikasi tanpa tujuan hilang
+- **istilah seragam**: kata “galat” diganti “error” di seluruh isi manual, termasuk judul **4.3 Arti kode error** dan pesan bantuan yang meminta kode error
+- **tutorial khusus Pengunjung**: bagian **Membaca nilai proses di panel tag** (nilai PI, keterangan basi, datasheet, tombol **Coba lagi**) dan **Membuka dokumen laporan yang tersimpan** (tab **Pustaka dokumen**, **Cari dokumen**, **Unduh**, serta tab **Riwayat**)
+- **verifikasi**: keempat DOCX dibangun ulang dengan `python-docx`; penomoran bab/heading ditulis ulang otomatis, semua rujukan prasyarat berhasil diterjemahkan, tanpa tautan internal yang hilang dan tanpa penanda `role`/`book`/`{{ref:...}}` tersisa; jumlah halaman diukur lewat Word COM. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.8.0
+- **setiap pesan galat punya kode**: `errorCodes.php` menjadi registri tunggal kode berformat **E-###** yang dikelompokkan per modul — E-0xx browser/jaringan, E-1xx sesi dan akses, E-2xx galat umum, E-3xx Scene, E-4xx Tautan, E-5xx Tag dan nilai PI, E-6xx Temuan, E-7xx Laporan, E-8xx Prosedur, E-9xx Pengguna dan Pengaturan. Setiap payload JSON berstatus `error` kini membawa field `code`; kode dipilih dari pesan persis, awalan pesan dinamis, akhiran “tidak ditemukan”, lalu cadangan per modul (`E-399`, `E-499`, `E-599`, `E-699`, `E-799`, `E-899`, `E-999`, `E-998`, `E-299`)
+- **satu titik injeksi**: `httpRespond`, `httpRespondRows`, dan `jsonError` di `httpResponse.php` menyisipkan kode otomatis; respons yang ditulis langsung (`configFormController.php`, `deleteScene.php`, `getScenes.php`, `databaseConnection.php`, `sessionBootstrap.php`, `auth.php`) juga dibungkus `atlasWithErrorCode()`. Pesan flash layar masuk (`username/akses ditolak`, kata sandi lemah, akun terkunci) dan alasan logout (`E-104`, `E-105`, `E-115`) memakai kode yang sama
+- **kode per titik PI**: nilai proses yang gagal dibaca tidak menggagalkan seluruh batch; setiap titik membawa kode sendiri — `E-509` balasan tidak valid, `E-510` kualitas data buruk, `E-511` batch/per titik gagal, `E-102` tag tidak diizinkan, dan `E-908` PI belum dikonfigurasi
+- **tampil seragam di UI**: helper `atlasErrText`, `atlasErrCode`, dan `atlasItemErr` di `js/atlas/utils.js` menambahkan “(Kode E-###)” pada toast, kotak galat Ringkasan/Temuan, panel detail, formulir Scene/Tag/Viewer, halaman Pengguna, Prosedur, Laporan, pesan PI di Viewer/Tag, serta layar masuk. Kegagalan sisi klien memakai kode sendiri: `E-001` koneksi, `E-002` balasan rusak, `E-003` sesi formulir, `E-004` halaman gagal dimuat, `E-005` modul halaman, `E-006` pemrosesan di browser, `E-007` panorama, `E-008` berkas/PDF, dan `E-009` alamat endpoint
+- **panduan pengguna**: bagian **12.10 Kode galat dan artinya** ditambahkan berisi tabel kelompok kode dan rincian arti/tindakan; tabel pemecahan masalah 5.8, 5.9, dan 12.1–12.8 kini menyebut kode yang relevan, dan contoh pesan bantuan meminta kode galat. `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` diekspor ulang
+- **manual dipisah per peran**: `docs/MANUAL_BOOK.md` tetap menjadi master, lalu `python docs/tools/build_manual_books.py` menghasilkan tiga buku mandiri — `docs/MANUAL_ADMIN.md` + `docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx`, `docs/MANUAL_KONTRIBUTOR.md` + `docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx`, dan `docs/MANUAL_PENGGUNJUNG.md` + `docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx` — sementara edisi lengkap `docs/Buku_Panduan_Pengguna_ATLAS_3SIXTY.docx` tetap tersedia. Penanda `<!-- role:... -->` dan `<!-- book:... -->` di master menentukan isi setiap buku; bagian yang tidak relevan dibuang, bab kosong dihapus, nomor bab/heading disusun ulang, daftar isi dibangun ulang, dan tautan internal ditulis ulang otomatis (buku Pengunjung kehilangan bab alur kerja, buku Admin memuat seluruh bab Kontributor)
+- **manual diringkas agar mudah dibaca**: isi `docs/MANUAL_BOOK.md` dipadatkan dari 13.711 menjadi 10.638 kata (bab Fitur 4.755 → 3.084 kata) tanpa mengubah nomor/judul bab maupun penanda peran dan buku — tabel form digabung, paragraf panjang dipecah, dan FAQ dijawab satu kalimat; versi manual naik ke **3.0**
+- **tabel kode galat disaring per peran**: 12.10 dipecah menjadi kelompok browser/sesi, nilai proses, scene–tautan–tag, temuan, laporan, prosedur, dan pengguna–pengaturan. Buku Pengunjung memuat 69 kode yang relevan, Kontributor 96, dan Admin serta edisi lengkap tetap 107; `E-908` dipindah ke kelompok nilai proses karena muncul di Viewer semua peran. Perkiraan panjang: Pengunjung ±15 halaman A4, Kontributor ±19, Admin ±22. Sekaligus dibetulkan urutan pemrosesan generator: tautan daftar isi sekarang ditulis setelah penomoran ulang bab, sehingga daftar isi buku Pengunjung — yang nomor babnya bergeser — kembali bertaut
+- verifikasi: `php -l` dan `node --check` bersih; unit test utilitas **23/23** (termasuk lima kasus baru untuk `atlasErrText`/`atlasErrCode`/`atlasItemErr`/`atlasRequire`); `bash tests/api.sh` **377/377**; e2e `smoke` **2/2**, `auth` **8/8**, `ui-audit` **13/13**, `scene-layout` **4/4**, `reports-audit` **7/7**, `procedures-audit` **2/2**; uji kode di browser terisolasi memastikan layar masuk menampilkan **E-108** dan respons Scene/Tag/Temuan/PI membawa kode modul yang benar; keempat DOCX diperiksa ulang — A4, tautan internal **84/80/68/84** tanpa tautan rusak, tanpa penanda sisa, tanpa bookmark ganda. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.9.0
+- **log aktivitas khusus admin**: tabel baru `activity_log` (skema database naik ke versi 5) mencatat waktu UTC, kategori, tindakan, tingkat, pengguna/peran, IP, perangkat, sasaran, ringkasan, dan detail JSON. Penulisan dipusatkan di `activityLog.php` dan bersifat best-effort, sehingga kegagalan mencatat log tidak membatalkan aksi utama. Kata sandi, token, CSRF, cookie, dan header otorisasi dibuang otomatis dari detail; nilai kata sandi tidak pernah disimpan
+- **cakupan pencatatan**: masuk berhasil, percobaan masuk gagal, akun diblokir sementara, keluar (`manual`/`offline`), sesi diakhiri karena login di perangkat lain, pendaftaran akun, tambah/ubah/reset/hapus akun, scene, tautan scene (termasuk simpan massal), tag, temuan (termasuk perubahan status dan simpan massal), laporan (susun, hapus, email, dokumen, PDF, cetak, unduhan tautan email), prosedur (skenario, mulai/selesai simulasi, hapus), serta pengaturan PI dan email. Penghapusan, perubahan peran/status, reset kata sandi, dan percobaan masuk gagal diberi tingkat **Peringatan**
+- **halaman Log aktivitas**: rute baru `#log` di kelompok menu **Admin**. Menampilkan statistik 24 jam, pencarian, filter **Kategori** dan **Tingkat**, rentang tanggal **Dari**/**Sampai**, **Atur ulang**, detail yang dapat dibuka per baris, dan pager. **Ekspor CSV** mengikuti filter aktif, memakai BOM UTF-8, dan melindungi sel dari formula injection. Server membalas 401 untuk tamu, 403 untuk non-admin, dan 405 untuk selain GET; tidak ada endpoint hapus/ubah sehingga catatan audit tidak dapat dihapus dari aplikasi
+- **kode error**: `Hanya admin yang dapat melihat log aktivitas.` dipetakan ke **E-102**, filter/tanggal log yang tidak valid ke **E-912**, dan `activityLogController.php` masuk kelompok modul **pengguna** (E-9xx)
+- **menu samping bisa digulir sendiri**: tambahan menu admin membuat isi sidebar melebihi tinggi layar 1024×600 sehingga roda gulir sempat menggeser seluruh halaman. Area navigasi kini menggulir di dalam sidebar (`flex: 1 1 auto`, `min-height: 0`), sementara nama pengguna dan tombol **Keluar** tetap di bawah
+- **panduan pengguna**: Tutorial **3.16 Membaca log aktivitas** ditambahkan (fungsi, kategori, tingkat, filter, detail, ekspor CSV, sifat hanya-baca), tabel peran dan daftar halaman admin diperbarui, serta **E-9xx** dan **E-912** dijelaskan. Versi manual naik ke **4.2**; keempat buku dibangun ulang — Admin 20 halaman, Kontributor 16, Pengunjung 13, Universal 20
+- verifikasi: `php -l` dan `node --check` bersih; `bash tests/run.sh` lulus **23/23 unit JS + 412/412 pemeriksaan API**, termasuk bagian baru log aktivitas (hak akses 401/403, filter kategori/cari/tanggal, paginasi, CSV, penolakan POST/DELETE, dan penyaringan password/token pada detail); e2e lulus **54/54**, termasuk `activity-log` (admin melihat tabel, filter kategori, keadaan kosong, detail, dan penyaringan rute non-admin) serta `scene-layout` 1024×600 setelah perbaikan sidebar; keempat DOCX diperiksa ulang tanpa tautan internal yang hilang. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.9.1
+- **sesi tidak lagi berakhir palsu**: polling `auth.php?action=session_check` sempat tertahan lock sesi PHP selama request berat (baca PI 30 dtk, email SMTP 20 dtk, unggah media/panorama/datasheet), lalu melewati batas 8 dtk dan memaksa logout. Lima controller yang memproses lama kini memanggil `session_write_close()` setelah pemeriksaan hak akses (`piController.php`, `observationController.php`, `reportController.php`, `configFormController.php`, `tagController.php`), sehingga tab lain tetap mendapat jawaban sesi selagi unggahan berjalan
+- **toleransi di browser**: `js/frontend/session-idle.js` mengakhiri sesi seketika hanya bila perangkat benar-benar offline. Bila jaringan menyala tetapi permintaan gagal/timeout, sesi baru diakhiri setelah **3 polling gagal berturut-turut**; satu jeda sesaat tidak lagi melempar pengguna ke halaman masuk
+- **nilai PI lebih dari 100 tag**: `js/atlas/viewer.js` memecah pembacaan menjadi batch 100 titik, mengikuti batas server, lalu menggabungkan hasilnya. Scene besar kini menampilkan nilai seluruh tag, bukan berhenti pada 100 pertama
+- **catatan pengujian PI**: integrasi PI tetap berstatus **masih diuji** karena kondisi server PI milik client belum dipastikan. Pembacaan nilai dan **Uji koneksi** sudah berfungsi, tetapi nama titik, autentikasi, dan jaringan server perlu dikonfirmasi di lokasi sebelum dipakai untuk keputusan operasional
+- **koreksi manual (4.3)**: bagian **3.1** menjelaskan pendaftaran lewat tab **Minta akses** (kolom **Nama pengguna**, **Kata sandi**, **Ulangi kata sandi**, tombol **Kirim permintaan**, dan persetujuan Admin). Label tutorial diselaraskan dengan layar: **Semua area**/**Semua scene**/**Semua jenis**, placeholder **Cari judul, ID, scene, atau PIC**, **Simpan status**, **Cari nama atau folder**, dan nomor langkah di panel kanan. **3.16** kini menyebut **Ekspor CSV** berisi maksimal 10.000 catatan, waktu daftar memakai waktu setempat sedangkan **Detail** dan CSV memakai UTC, serta pilihan **Kritis** yang belum terpakai. **4.1** dan **4.3** membedakan pesan server ber-kode **E-###** dari pesan validasi formulir tanpa kode, dan **E-511** (permintaan PI ditolak/gagal) ditambahkan. Catatan bahwa fitur PI masih diuji ada di tutorial Pengunjung, bagian tag Kontributor, dan pengaturan Admin
+- **panduan pengguna**: versi aplikasi **15.9.1**, tanggal **17 November 2026**, versi manual **4.3**; keempat buku dibangun ulang — Admin 20 halaman, Kontributor 16, Pengunjung 13, Universal 21
+- verifikasi: `php -l` dan `node --check` bersih; unit JS **23/23**, `bash tests/api.sh` **412/412**; e2e **54/54**; keempat DOCX dibangun ulang tanpa tautan internal yang hilang (39/34/31/41 tautan). Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 15.10.0
+- **folder uji dan alat bantu tertutup dari HTTP**: `router.php` dan `.htaccess` kini menolak seluruh isi `tests/` dan `tools/`, bukan hanya skrip berekstensi. Sebelumnya `tests/fixtures/demo-data.json` dapat diunduh (200) dan memuat 11 akun contoh beserta kata sandi; kini semuanya dibalas **403**. Satu pengecualian disengaja: `tests/fixtures/tile.png` tetap **200** karena dipakai uji browser e2e. Probe HTTP terisolasi memastikan demo-data, README pengujian, dan `tools/audit_uploads.php` ditolak, sedangkan `css/style.css` tetap 200
+- **nilai PI di Editor Tag melewati 100 tag**: `js/atlas/tags-page.js` memecah pembacaan menjadi batch 100 titik seperti Viewer. Sebelumnya daftar tag besar mengirim satu permintaan yang ditolak server (422, **E-910**) sehingga seluruh pratinjau PI di Editor Tag kosong
+- **tata letak responsif untuk komputer, laptop, tablet, dan ponsel**: lapisan `css/atlas-shell.css` melengkapi bingkai dengan penyesuaian per halaman. Di **≤1099 px** daftar+detail (Temuan, Tag, Tautan, Prosedur), pengaturan, dan kartu Ringkasan menjadi satu kolom; panorama Viewer dan panel detailnya ditumpuk agar panorama tidak menyempit; Laporan menyusun ulang menjadi template → kirim/simpan → pratinjau. Di **≤900 px** kepala halaman, toolbar, tab, dan pager membungkus atau bergulir sendiri; di **≤760 px** formulir menjadi satu kolom dan dialog EXIF bergulir. Di **≤640 px** menu samping menjadi drawer dengan latar gelap yang dapat diketuk untuk menutup, kartu KPI dua kolom, tombol edit di atas panorama menjadi satu baris yang digeser, judul dan pemilih scene ditumpuk, serta tabel lebar digeser ke samping. Scene Editor tetap mempertahankan daftar dan form bergulir terpisah pada 1024×600
+- **panduan pengguna**: bagian **2.4** menjelaskan tampilan ATLAS di komputer/laptop, tablet, dan ponsel (menu ikon, drawer, panorama di atas detail, formulir satu kolom, tabel digeser). Versi aplikasi **15.10.0**, versi manual **4.4**; keempat buku dibangun ulang — Admin 20 halaman, Kontributor 16, Pengunjung 13, Universal 21, tanpa tautan internal yang hilang (39/34/31/41 tautan)
+- verifikasi: `php -l` dan `node --check` bersih; unit JS **23/23**, `bash tests/api.sh` **412/412**; e2e **54/54** termasuk `scene-layout` 1440×700 dan 1024×600; tangkapan layar terisolasi pada 360×800, 390×844, 768×1024, 844×390, 1024×768, dan 1366×768 tanpa error konsol, termasuk layar Masuk, akun menunggu, drawer beserta latar gelapnya, serta seluruh halaman pada ukuran layar tersebut. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.0.0
+- **koneksi MySQL/MariaDB tanpa mengganti framework**: aplikasi tetap PHP native, memakai `pdo_mysql` dengan konfigurasi XAMPP lokal `127.0.0.1:3306`, database `atlas_3sixty`, user `root`, password kosong. Lima variabel `ATLAS_DB_*` tersedia untuk deployment lain; produksi wajib memakai akun khusus dengan password. SQLite asli dipertahankan sebagai arsip, tidak lagi menjadi database runtime dan tidak disinkronkan dari MySQL
+- **query dan transaksi disesuaikan**: upsert MySQL, fungsi waktu UTC, metadata skema, agregasi lampiran, dan parameter pencarian terpisah. Native prepared statements tetap aktif; aturan pembandingan username ditempatkan pada kolom agar MariaDB tidak menganggap parameter sebagai data biner. UPDATE tanpa perubahan tetap menghitung baris yang ditemukan. Perubahan run prosedur dan pembersihan referensi snippet pada template memakai penguncian baris
+- **pemulihan presisi dump awal**: setelah persetujuan dan backup `database/bak/mysql_before_nav_precision_20261117_092211.sql`, kolom sudut tujuan tautan diperlebar menjadi DOUBLE dan 697 nilai pitch + 707 nilai yaw dipulihkan dari SQLite baca-saja, hanya bila nilai/identitas masih cocok dengan hasil impor lama. Dump diperbaiki dan impor ulang pada database uji memastikan 2.136 baris, 697 pitch pecahan, serta 707 yaw pecahan. Database aktif tidak diimpor ulang
+- **koreksi skema tambahan disiapkan, belum diterapkan ke database aktif**: `database/schema_mysql.sql` dan dump terbaru menyimpan hitungan salah urutan sebagai INT, kunci metadata hingga 768 karakter, dan ID prosedur/laporan case-sensitive. `database/migrate_mysql_compatibility.sql` menyediakan perubahan untuk hasil impor awal; penerapan live menunggu persetujuan dan backup baru. Skrip sudah diuji dua kali pada database terisolasi tanpa mengubah data tujuh tabel
+- **pengujian terisolasi dan panduan**: harness membuat database acak `atlas_test_<32 digit hex>` dengan bukti kepemilikan sebelum mengizinkan reset/hapus; salinan aplikasi, unggahan, dan laporan terpisah dari data asli. README instalasi/backup diperbarui, versi aplikasi pada seluruh manual menjadi **16.0.0** (versi manual tetap **4.4**). Empat DOCX diverifikasi dengan 39/34/31/41 tautan internal tanpa tujuan hilang; buku Admin terbaru memakai akhiran `_baru.docx` karena berkas lama terbuka di Word. Integrasi PI tetap dalam tahap pengujian, belum diverifikasi pada server client
+- **verifikasi akhir**: lint PHP/Bash/Node bersih; **23/23 unit JS**, **412/412 API**, dan **60/60 e2e browser/backend** lulus pada database MySQL uji dengan skema terbaru. Enam regresi MySQL mencakup native prepare/UTC/UPDATE tanpa perubahan, sudut pecahan, agregasi lampiran panjang, ID case-sensitive, 128 kesalahan urutan, serta metadata dokumen panjang. Pemeriksaan baca-saja pada database aktif memastikan PDO MySQL, MariaDB 10.4.32, 20 tabel, dan zona waktu UTC; database MySQL yang tidak tersedia ditolak tanpa fallback SQLite. SQLite/unggahan/laporan asli tidak diubah oleh pengujian; tanpa commit/push
+
+version 16.1.0
+- **empat halaman diperbarui setempat**: Tautan scene, Scene, Laporan, dan Prosedur tidak lagi menjalankan refresh rute untuk pemilihan data, pencarian, pergantian tab, atau perubahan data. Bingkai halaman, kontrol pencarian, dan bagian yang tidak berkaitan dipertahankan; refresh eksplisit dan penjaga navigasi tetap bekerja seperti sebelumnya
+- **Tautan dan Scene**: pilihan memakai cache lokal, penghapusan memperbarui daftar/detail terkait, dan penyimpanan Scene menerima baris tersimpan dari server tanpa mengambil ulang seluruh dataset. Form Scene, peta, posisi gulir, serta ketikan baru selama penyimpanan tetap ada. Perubahan tag/temuan/tautan di Scene hanya memuat ulang jenis data tersebut; hasil panorama/EXIF lama tidak menimpa pilihan baru. Pada ponsel, konten panel tidak membuat halaman melebar dan tabel entitas tetap bisa digeser di dalam panel
+- **Laporan**: pergantian template mempertahankan kontrol judul/penerima dan elemen pratinjau; pergantian tab hanya mengganti panel isi. Editor Kelola, filter, dan daftar dokumen/riwayat diperbarui terpisah. Simpan/unggah/hapus hanya mengambil daftar terkait, termasuk template setelah penghapusan bagian; penanganan submit ganda, izin peran, dan isi cetak/PDF/email tetap dipertahankan
+- **Prosedur**: pilihan skenario, pencarian, serta filter peserta memakai data yang sudah dimuat. Editor memakai cache scene/pengguna dan kembali ke daftar dengan filter/posisi gulir semula. Simpan/hapus hanya menyegarkan skenario atau run terkait; snapshot arsip, pemilihan titik Viewer, dan penjaga simulasi tetap bekerja
+- **panduan**: manual aplikasi **16.1.0**, versi manual **4.5**, menjelaskan pembaruan setempat di bagian **2.4**. Empat DOCX dibangun ulang dan diperiksa versi/isinya serta 39/34/31/41 tautan internal tanpa tujuan hilang; Admin terbaru tetap memakai `_baru.docx` tanpa menimpa buku lama yang terbuka di Word
+- **verifikasi**: lint JavaScript/PHP dan pemeriksaan whitespace bersih; **23/23 unit JS**, **412/412 API**, serta **79/79 e2e** pada suite lengkap lulus. Setelah koreksi overflow ponsel, seluruh **10/10 uji Scene** dijalankan ulang, termasuk satu regresi baru sehingga total suite kini **80 uji**. Empat halaman juga diperiksa di browser 1440×900, 1024×600, dan 390×844; uji Scene mencakup 360 px serta tabel entitas yang tetap bisa digeser. Pengujian memakai salinan aplikasi/database MySQL terisolasi, tanpa mengubah database/unggahan aktif atau melakukan commit/push
+
+version 16.1.1
+- **penanda kolom wajib**: formulir Scene, Tautan scene, Tag peralatan, Temuan, Laporan, Prosedur, serta Pengaturan (PI Historian dan Email laporan) kini menampilkan bintang merah `*` pada setiap kolom yang wajib. Penanda memakai kelas bersama `.req` dengan warna `--negative` sehingga menyesuaikan tema terang (`#c4242a`) dan gelap (`#ef6b6f`); atribut `aria-required` ditambahkan agar pembaca layar tetap mengenali kolom wajib. Judul scene dan Port SMTP tidak ditandai karena opsional; bintang kata sandi hanya muncul bila belum ada kata sandi tersimpan
+- **panduan**: versi aplikasi **16.1.1**, versi manual **4.6**, tanggal **17 November 2026**; bagian **1.5** menjelaskan arti bintang merah, dan tutorial **3.7**, **3.8**, **3.9**, **3.10**, **3.11**, **3.13**, serta **3.15** menandai setiap kolom wajib. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa bookmark duplikat maupun tautan internal hilang (39/34/31/41 tautan); buku Admin terbaru memakai `_baru.docx` karena berkas lama masih terbuka di Word
+- **verifikasi**: `node --check` bersih untuk lima berkas JS yang diubah; pemeriksaan browser terisolasi membuka setiap formulir di atas dan memastikan seluruh penanda tampil dengan warna negatif tema aktif, tanpa error konsol. Uji PI/SMTP tidak dijalankan; aplikasi live port 8000 beserta database dan unggahan asli tidak disentuh, tanpa commit/push
+
+version 16.1.2
+- **berkas unggahan tidak lagi publik**: panorama, lampiran temuan, dan datasheet kini dilayani `serveUpload.php` lewat sesi yang sudah disetujui. Tamu menerima **404**, path traversal dan ekstensi yang tidak diizinkan **403**, sedangkan pengguna yang masuk menerima file dengan tipe konten yang benar, `ETag`, `Cache-Control: private`, dan dukungan **Range** sehingga video tetap bisa dilompati. `router.php` dan `.htaccess` meneruskan `/uploads/...` ke endpoint ini
+- **pengerasan unggahan, sesi, dan konfigurasi**: deteksi MIME gagal-tertutup di `uploadMaintenance.php`; kata sandi PI/SMTP dapat dikelola lewat `ATLAS_PI_PASSWORD`/`ATLAS_SMTP_PASSWORD` sehingga tidak dapat diubah dari UI; permintaan PI dibatasi ke HTTP/HTTPS; CSP ditambah `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, dan `form-action 'self'`; HSTS aktif di belakang proxy tepercaya (`ATLAS_TRUST_PROXY=1`) atau `ATLAS_FORCE_HTTPS`; nama berkas panorama kini acak; `scenes.scene_id` unik dengan pesan duplikat yang jelas; tautan file dari server hanya menerima path relatif
+- **performa backend**: daftar temuan mengagregasi lampiran satu kali (foto terbaru, jumlah, dan daftar path) alih-alih tiga subquery per baris; penghapusan scene/tag dan pembersihan orphan memindai referensi sekali (`uploadDeleteUnreferencedMany`) sehingga tidak lagi O(n²); kuota unggahan dihitung sekali per request dan ditambah sesuai file yang diterima; daftar run prosedur memilih kolom eksplisit tanpa `action_log` dan dibatasi 500 baris; `getAccounts.php` memakai satu `LEFT JOIN` ke `user_presence`; daftar tabel Ringkasan diambil sekali dari `information_schema`; log aktivitas memakai total statistik saat tanpa filter; indeks baru `idx_proc_runs_created` dan `idx_proc_runs_user_created` tersedia di `database/schema_mysql.sql` serta `database/migrate_proc_runs_index.sql` (terapkan saat database aktif siap)
+- **performa frontend**: modul halaman dimuat paralel dengan urutan eksekusi tetap (`el.async = false`); pencarian Temuan/Tag memakai debounce 200 ms; Ringkasan menggabungkan permintaan hitungan navigasi yang datang beruntun; respons halaman yang sudah diganti tidak lagi melukis hasil lama
+- **UI ponsel**: tinggi bingkai mengikuti `100dvh` dan seluruh padding memakai `env(safe-area-inset-*)`, sehingga bilah status, notch, serta tombol navigasi gesture maupun fisik tidak menutup isi; drawer, toast, dialog EXIF, dan lightbox ikut menghindari area aman. Tabel yang bisa digeser ke samping memakai `overscroll-behavior-x: contain` tanpa mengunci sumbu tegak, jadi menggeser di atas tabel tetap menggulir halaman
+- **panduan**: versi aplikasi **16.1.2**, versi manual **4.7**, tanggal **17 November 2026**; bagian **2.4** menjelaskan area aman dan gulir di ponsel, dan **3.15** menjelaskan kata sandi yang dikelola variabel lingkungan server. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan); buku Admin terbaru memakai `_baru.docx` karena berkas lama masih terbuka di Word
+- **verifikasi**: `php -l` bersih untuk 14 berkas PHP dan `node --check` bersih untuk lima berkas JS; e2e terisolasi lulus **80/80** (`smoke`, `backend-audit`, `activity-log`, `procedures-audit`, `auth`, `reports-audit`, `scene-layout`, `ui-audit`). Pemeriksaan HTTP terisolasi memastikan `/uploads/...` dibalas **404** untuk tamu, **403** untuk traversal/skrip, **200** untuk admin dengan tipe `image/jpeg`, dan **206** untuk permintaan Range. Pemeriksaan ponsel 390×844 dengan inset 47 px/34 px menunjukkan bingkai berhenti di 810 px dan geseran tegak di atas tabel menggulir halaman (0 → 299 px). Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

@@ -5,6 +5,7 @@
 // ==========================================
 (() => {
   const esc = escapeHtml;
+  const star = ' <span class="req" aria-hidden="true">*</span>';
   let piTestText = null;   // hasil "Uji koneksi" terakhir, tampil sampai pengguna pindah layar
 
   async function render(sheet) {
@@ -15,7 +16,8 @@
     const lastMail = atlasRequire(lg).find((l) => l.action === 'email');
     const piPoints = atlasRequire(tg).filter((t) => t.pi_tag).length;
     const inp = (id, label, v, extra = '') => `<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" value="${esc(v ?? '')}" ${extra}></div>`;
-    const passPh = (has) => (has ? 'Tersimpan. Isi untuk mengganti' : 'Belum diisi');
+    const passPh = (has, env) => (env ? 'Dikelola lewat environment server'
+      : (has ? 'Tersimpan. Isi untuk mengganti' : 'Belum diisi'));
 
     sheet.innerHTML = `<div class="view settings-view">
       <section class="page-head settings-head"><div class="title-row"><div><h1>Pengaturan</h1><p class="sub">Berlaku untuk semua pengguna. Hanya admin yang bisa mengubah.</p></div></div></section>
@@ -24,9 +26,9 @@
         <div class="label-col"><h2>PI Historian</h2><p>Nilai live di Viewer dibaca lewat server ATLAS. Browser tidak pernah menghubungi PI langsung.</p>
           <div class="summary well"><p class="small muted">${piPoints} tag punya titik PI. Nilai dibaca dari PI Web API memakai pengaturan di samping.</p></div></div>
         <form class="settings-panel" id="piForm" novalidate>
-          ${inp('piUrl', 'Alamat PI Web API', p.baseUrl, 'placeholder="https://server/piwebapi"')}
-          <div class="form-grid">${inp('piUser', 'Nama pengguna', p.username, 'autocomplete="off"')}
-            <div class="field"><label for="piPass">Kata sandi</label><input class="input" id="piPass" type="password" autocomplete="new-password" placeholder="${passPh(p.hasPassword)}" aria-describedby="piPass-h"><span class="hint" id="piPass-h">Tidak pernah dikirim kembali ke browser.</span></div></div>
+          ${inp('piUrl', `Alamat PI Web API${star}`, p.baseUrl, 'placeholder="https://server/piwebapi" aria-required="true"')}
+          <div class="form-grid">${inp('piUser', `Nama pengguna${star}`, p.username, 'autocomplete="off" aria-required="true"')}
+            <div class="field"><label for="piPass">Kata sandi${p.hasPassword ? '' : star}</label><input class="input" id="piPass" type="password" autocomplete="new-password" placeholder="${passPh(p.hasPassword, p.passwordManagedByEnv)}" aria-describedby="piPass-h" aria-required="${p.hasPassword ? 'false' : 'true'}" ${p.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="piPass-h">${p.passwordManagedByEnv ? 'Dikelola lewat environment ATLAS_PI_PASSWORD di server.' : 'Tidak pernah dikirim kembali ke browser.'}</span></div></div>
           <div class="form-grid">
             <div class="field"><label for="piPoll">Interval baca</label><div class="inline-unit"><input class="input" id="piPoll" style="width:96px" value="${p.pollInterval ?? 60}" inputmode="numeric"><span class="muted">detik</span></div><span class="hint">5 sampai 3600 detik.</span></div>
             <div class="field"><label for="piStale">Nilai dianggap basi setelah</label><div class="inline-unit"><input class="input" id="piStale" style="width:96px" value="${p.staleMinutes ?? 5}" inputmode="numeric"><span class="muted">menit</span></div><span class="hint">Batas bawaan untuk tag yang tidak punya batas sendiri.</span></div>
@@ -42,9 +44,9 @@
           <div class="summary well"><p class="small">Pengirim: <b>${esc(m.smtp_from || m.smtp_user || 'belum diisi')}</b></p>
             <p class="small muted" style="margin-top:4px">${lastMail ? `Terakhir terkirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'Belum ada email terkirim.'}</p></div></div>
         <form class="settings-panel" id="smForm" novalidate>
-          <div class="form-grid">${inp('smHost', 'Host SMTP', m.smtp_host)}${inp('smPort', 'Port', m.smtp_port, 'inputmode="numeric"')}${inp('smUser', 'Nama pengguna', m.smtp_user, 'autocomplete="off"')}
-            <div class="field"><label for="smPass">Kata sandi</label><input class="input" id="smPass" type="password" autocomplete="new-password" placeholder="${passPh(m.hasPassword)}"></div></div>
-          ${inp('smFrom', 'Alamat pengirim', m.smtp_from, 'autocomplete="off"')}
+          <div class="form-grid">${inp('smHost', `Host SMTP${star}`, m.smtp_host, 'aria-required="true"')}${inp('smPort', 'Port', m.smtp_port, 'inputmode="numeric"')}${inp('smUser', `Nama pengguna${star}`, m.smtp_user, 'autocomplete="off" aria-required="true"')}
+            <div class="field"><label for="smPass">Kata sandi${m.hasPassword ? '' : star}</label><input class="input" id="smPass" type="password" autocomplete="new-password" placeholder="${passPh(m.hasPassword, m.passwordManagedByEnv)}" aria-describedby="smPass-h" aria-required="${m.hasPassword ? 'false' : 'true'}" ${m.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="smPass-h">${m.passwordManagedByEnv ? 'Dikelola lewat environment ATLAS_SMTP_PASSWORD di server.' : ''}</span></div></div>
+          ${inp('smFrom', `Alamat pengirim${star}`, m.smtp_from, 'autocomplete="off" aria-required="true"')}
           <label class="switch-row"><span class="t"><b>Pakai TLS (STARTTLS)</b><p>Port 465 otomatis memakai SMTPS.</p></span><span class="toggle"><input type="checkbox" id="smTls" ${m.use_tls ? 'checked' : ''} aria-label="Pakai TLS"><span></span></span></label>
           <div class="foot"><button type="button" class="btn" id="smTest">Kirim email uji</button><button type="submit" class="btn primary" id="smSave">Simpan</button></div>
         </form>
