@@ -416,7 +416,8 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .hot.obs::before { width: 9px; height: 9px; border-radius: 1px; transform: rotate(45deg); background: var(--chart-1); }
 .hot.go { background: rgba(19,20,22,.78); color: #fff; font-family: var(--font); font-weight: 500; padding: 0 10px 0 8px; }
 .hot.go::before { display: none; }
-.pano-tools { position: absolute; left: 20px; bottom: 96px; display: flex; flex-direction: column; gap: 4px; }
+/* Menempel di atas pita kompas, dihitung dari tinggi pita yang sebenarnya agar tidak tertutup. */
+.pano-tools { position: absolute; left: 20px; bottom: calc(100% + 4px); display: flex; flex-direction: column; gap: 4px; }
 .pano-tools button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: rgba(19,20,22,.72); color: #fff; cursor: pointer; }
 .pano-tools button:hover { background: rgba(19,20,22,.92); }
 .pano-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 14px; background: rgba(13,14,15,.82); color: #fff; }
@@ -568,6 +569,14 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .pwd { position: relative; }
 .pwd .input { padding-right: 72px; }
 .pwd button { position: absolute; right: 6px; top: 5px; height: 28px; }
+/* Aturan global input[type="password"] membuat kolom kata sandi lebih tinggi, bergaris biru,
+   dan bersudut 6 px dibanding kolom teks biasa. Samakan dengan kolom lain di layar Masuk. */
+.auth-form .pwd .input {
+  height: 38px; min-height: 0; padding: 0 72px 0 12px;
+  border: 1px solid var(--control); border-radius: var(--radius-control);
+}
+.auth-form .pwd .input:hover { border-color: var(--ink-faint); }
+.auth-form .pwd .input:focus { outline: 2px solid var(--text); outline-offset: 0; border-color: var(--text); }
 .err { color: var(--negative); font-size: 13px; line-height: 18px; }
 .wait-card { max-width: 560px; }
 
@@ -1075,7 +1084,14 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .log-view .log-results { flex: 1 1 auto; min-height: 160px; }
 .log-view .log-results.is-empty { flex: 0 0 auto; }
 .log-date { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); flex: none; }
-.log-date .input { height: 32px; padding: 0 8px; }
+.log-date .input {
+  width: 138px; height: 32px; min-height: 32px; padding: 0 10px;
+  font-size: var(--fs-body); border: 1px solid var(--control);
+  border-radius: var(--radius-control); background: var(--surface);
+}
+.log-date .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus-ring); }
+.log-date .input::-webkit-calendar-picker-indicator { opacity: .65; cursor: pointer; }
+.log-date .input:hover::-webkit-calendar-picker-indicator { opacity: 1; }
 .log-table { min-width: 720px; }
 .log-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .log-table td { vertical-align: top; }

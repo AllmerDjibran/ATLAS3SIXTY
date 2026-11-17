@@ -1,6 +1,32 @@
 <?php
 require_once __DIR__ . '/errorCodes.php';
 
+// Isian koneksi database (gaya template conn.php). Ubah nilai di bawah ini bila
+// server MySQL berbeda. Variabel lingkungan ATLAS_DB_* yang diisi tetap menimpa
+// nilai di sini, jadi produksi dapat memakai kredensial dari environment.
+function dbConfig(): array {
+    return [
+        'db_host' => '127.0.0.1',
+        'db_port' => '3306',
+        'db_user' => 'root',
+        'db_pass' => '',
+        'db_name' => 'atlas_3sixty',
+    ];
+}
+
+// Isian dbConfig() setelah ditimpa variabel lingkungan ATLAS_DB_* yang diisi.
+function dbResolvedConfig(): array {
+    $config = dbConfig();
+    $password = getenv('ATLAS_DB_PASSWORD');
+    return [
+        'db_host' => getenv('ATLAS_DB_HOST') ?: $config['db_host'],
+        'db_port' => getenv('ATLAS_DB_PORT') ?: $config['db_port'],
+        'db_user' => getenv('ATLAS_DB_USER') ?: $config['db_user'],
+        'db_pass' => $password === false ? $config['db_pass'] : $password,
+        'db_name' => getenv('ATLAS_DB_NAME') ?: $config['db_name'],
+    ];
+}
+
 function getDBConnection(): PDO {
     static $cached = null;
     if ($cached !== null) {
@@ -8,12 +34,19 @@ function getDBConnection(): PDO {
     }
 
     try {
-        $host = getenv('ATLAS_DB_HOST') ?: '127.0.0.1';
-        $port = getenv('ATLAS_DB_PORT') ?: '3306';
-        $name = getenv('ATLAS_DB_NAME') ?: 'atlas_3sixty';
-        $user = getenv('ATLAS_DB_USER') ?: 'root';
-        $password = getenv('ATLAS_DB_PASSWORD');
-        $pdo = new PDO("mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4", $user, $password === false ? '' : $password, [
+        $config = dbResolvedConfig();
+        $host = $config['db_host'];
+        $port = $config['db_port'];
+        $name = $config['db_name'];
+        $user = $config['db_user'];
+        $password = $config['db_pass'];
+        // Port kosong berarti pakai port bawaan klien MySQL (3306), bukan DSN
+        // dengan "port=" kosong yang perilakunya bergantung versi klien.
+        $dsn = "mysql:host=$host;dbname=$name;charset=utf8mb4";
+        if ($port !== '') {
+            $dsn = "mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4";
+        }
+        $pdo = new PDO($dsn, $user, $password, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_STRINGIFY_FETCHES => false,

@@ -224,7 +224,7 @@ body:not(.app-shell-body) {
     .pano-head h1 { font-size: 16px; line-height: 22px; }
     .pano-foot { padding: 10px 12px 12px; }
     .pano-foot .hint-click { display: none; }
-    .pano-tools { left: 12px; bottom: 82px; }
+    .pano-tools { left: 12px; }
     .viewer-edit { left: 12px; right: 12px; top: 70px; }
 }
 

@@ -1,5 +1,11 @@
+<?php
+// Ponsel memakai lebar tata letak 615 px yang dikecilkan browser agar isi terasa
+// selega zoom ±67%. Tablet/desktop tetap memakai lebar perangkat sesungguhnya.
+$pvUserAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+$pvIsPhone = preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|Opera Mini/i', $pvUserAgent) === 1;
+?>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="viewport" content="<?= $pvIsPhone ? 'width=615,viewport-fit=cover' : 'width=device-width,initial-scale=1,viewport-fit=cover' ?>"/>
 <title>ATLAS 3SIXTY (powered by HSC RU Balikpapan)</title>
 <!-- Token CSRF: dikirim otomatis oleh fetch (utils.js) sebagai header X-CSRF-Token -->
 <meta name="csrf-token" content="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">

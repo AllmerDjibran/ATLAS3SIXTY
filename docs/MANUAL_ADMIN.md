@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.1.2 |
+| Versi aplikasi | 16.1.6 |
 | Tanggal dokumen | 17 November 2026 |
 | Untuk | Admin ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan |
-| Versi manual | 4.7 |
+| Versi manual | 4.11 |
 
 ---
 
@@ -238,6 +238,14 @@ tombol navigasi gesture maupun tombol fisik di bawah tidak lagi menutup tombol a
 terakhir halaman. Menggeser ke atas atau ke bawah tepat di atas tabel yang bisa digeser ke
 samping tetap menggulir halaman; geseran mendatar pada tabel hanya menggeser tabel itu.
 
+Mulai versi ini ATLAS di ponsel digambar pada kanvas yang lebih lebar daripada layar, lalu
+browser mengecilkannya sehingga tampilan terasa seperti **zoom sekitar 67 persen**. Isi halaman
+jadi lebih lega, kartu ringkasan muat berdampingan, dan tabel tidak perlu banyak digeser. Teks
+serta tombol tetap terbaca karena ukurannya ikut menyesuaikan. Ponsel kecil mendapat skala
+sedikit lebih kecil (sekitar 59 persen) dan ponsel besar sekitar 70 persen. Anda tetap dapat
+mencubit layar untuk memperbesar bagian tertentu. Komputer dan tablet tidak berubah; di sana
+tampilan tetap 100 persen.
+
 ### 2.5 Bagaimana data saling terhubung
 
 - Satu **scene** menjadi tempat menempelnya tag, temuan, dan tautan.
@@ -306,7 +314,9 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
 **Prasyarat:** alamat aplikasi dan akun aktif sudah disiapkan (1.6).
 
 1. Buka alamat ATLAS yang diberikan Admin.
-2. Isi **Nama pengguna** dan **Kata sandi**, lalu pilih **Masuk**.
+2. Isi **Nama pengguna** dan **Kata sandi**, lalu pilih **Masuk**. Kedua kolom tampil dengan
+   bentuk yang sama; tombol **Tampilkan** di dalam kolom kata sandi memperlihatkan isinya bila
+   Anda perlu memeriksa ketikan.
 3. Bila akun aktif, aplikasi membuka halaman **Ringkasan**.
 4. Perhatikan kotak angka di bagian atas: jumlah scene, tag, temuan, pengguna aktif, dokumen,
    skenario, item laporan, dan hasil simulasi.
@@ -330,7 +340,9 @@ memakai aplikasi selama permintaan masih menunggu.
 1. Pilih **Viewer 360°** pada menu kiri.
 2. Pilih scene dari daftar di atas panorama atau dari peta **Posisi di area**.
 3. Seret panorama dengan mouse, atau geser dengan jari, untuk melihat ke segala arah.
-4. Gunakan tombol perbesar, perkecil, dan layar penuh di atas panorama bila perlu.
+4. Gunakan tombol perbesar, perkecil, dan layar penuh di kiri bawah panorama bila perlu.
+   Ketiga tombol diletakkan tepat di atas **pita horizon** sehingga tidak tertutup pita itu,
+   baik di komputer maupun di ponsel.
 5. Klik **pita horizon** untuk memutar pandangan ke arah mata angin tertentu.
 6. Klik hotspot untuk membuka panel di kanan:
    - **Tag** menampilkan nomor tag, keterangan alat, datasheet, dan nilai proses.
@@ -699,8 +711,10 @@ akun, scene, tautan, tag, temuan, laporan, prosedur, dan pengaturan.
 2. Baca ringkasan di bawah judul: jumlah aktivitas **24 jam terakhir**, jumlah yang perlu
    perhatian, dan total catatan tersimpan.
 3. Untuk mempersempit daftar, gunakan **Cari ringkasan, pengguna, atau tindakan**, pilihan
-   **Kategori**, pilihan **Tingkat**, serta isian **Dari** dan **Sampai** (tanggal). Pilih
-   **Atur ulang** untuk mengembalikan semua filter.
+   **Kategori**, pilihan **Tingkat**, serta isian tanggal **Dari** dan **Sampai**. Isian tanggal
+   tampil sebagai kotak dengan ikon kalender yang seragam dengan kotak pencarian dan pilihan di
+   sebelahnya; klik ikon kalender atau ketik tanggal langsung. Pilih **Atur ulang** untuk
+   mengembalikan semua filter.
 4. Pilih **Detail** pada sebuah baris untuk melihat tindakan asli, waktu UTC, ID pengguna,
    perangkat yang dipakai, dan rincian tambahan. Pilih **Tutup** untuk melipatnya kembali.
 5. Gunakan **Sebelumnya** dan **Berikutnya** di bawah tabel untuk berpindah halaman.

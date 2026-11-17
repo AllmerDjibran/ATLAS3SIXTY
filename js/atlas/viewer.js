@@ -151,14 +151,14 @@ const AtlasViewer = (() => {
         </div>
         <div class="viewer-edit" id="viewerEdit"></div>
         <div class="pano-msg" id="panoMsg" hidden></div>
-        <div class="pano-tools">
-          <button type="button" data-zoom="in" aria-label="Perbesar" title="Perbesar">${atlasIcon('plus')}</button>
-          <button type="button" data-zoom="out" aria-label="Perkecil" title="Perkecil">${atlasIcon('minus')}</button>
-          <button type="button" data-fullscreen aria-label="Layar penuh" title="Layar penuh">${atlasIcon('layar')}</button>
-        </div>
         <div class="pano-foot">
           <div class="legend"><span id="headingText"></span><span class="k"><i class="lg-tag"></i>Tag</span><span class="k"><i class="lg-obs"></i>Temuan</span><span class="k"><i class="lg-link"></i>Tautan</span><span class="hint-click">Klik pita untuk berputar ke arah itu</span></div>
           <div id="horizon"></div>
+          <div class="pano-tools">
+            <button type="button" data-zoom="in" aria-label="Perbesar" title="Perbesar">${atlasIcon('plus')}</button>
+            <button type="button" data-zoom="out" aria-label="Perkecil" title="Perkecil">${atlasIcon('minus')}</button>
+            <button type="button" data-fullscreen aria-label="Layar penuh" title="Layar penuh">${atlasIcon('layar')}</button>
+          </div>
         </div>
       </div>
       <aside class="inspector" id="inspector" aria-label="Detail pilihan"></aside>

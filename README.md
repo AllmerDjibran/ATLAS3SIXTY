@@ -91,7 +91,7 @@ ATLAS 3SIXTY/
 ├── getAccounts.php           daftar akun (admin only)
 ├── userManagement.php        aksi tulis akun (admin only)
 ├── deleteScene.php           hapus scene + nav link/tag/observation terkait (transaksi)
-├── tools/                    audit_uploads.php, migrate_procedures.php
+├── tools/                    audit_uploads.php, detect_mysql_port.php, migrate_procedures.php
 ├── tests/                    unit JS + integrasi API + e2e browser terisolasi
 ├── partials/                 head, navbar/shell, login, akun pending, ikon
 ├── js/atlas/                 UI baru: router, bridge, halaman per rute, Viewer, editor
@@ -240,8 +240,37 @@ php -d zend_extension=php_opcache.dll -d opcache.enable=1 -d opcache.enable_cli=
 | `ATLAS_UPLOAD_QUOTA_MB` | Batas total penyimpanan `uploads/` dalam MB (default `2048`) |
 
 Atur environment pada proses PHP/Apache sebelum server dimulai; file `.env` tidak
-dibaca otomatis. Untuk produksi, gunakan akun MySQL khusus aplikasi dengan password,
-bukan `root` tanpa password. Kredensial tidak perlu ditulis ke kode.
+dibaca otomatis. Nilai default koneksi dapat diisi langsung pada fungsi `dbConfig()` di
+`databaseConnection.php` (gaya template `conn.php`: `db_host`, `db_port`, `db_user`,
+`db_pass`, `db_name`); variabel lingkungan di atas, bila diisi, tetap menimpa nilai itu.
+Untuk produksi, gunakan akun MySQL khusus aplikasi dengan password, bukan `root` tanpa
+password, dan simpan kredensial di environment bila server memungkinkan.
+
+### Mencari port MySQL
+
+Bila port server database tidak diketahui (misalnya paket MariaDB di NAS memakai 3307),
+jalankan alat bantu berikut:
+
+```bash
+php tools/detect_mysql_port.php
+php tools/detect_mysql_port.php --host=192.168.1.10 --ports=3306,3307 --timeout=2
+```
+
+Skrip hanya memeriksa host yang diberikan (bukan rentang jaringan), memakai user/password
+dari `dbConfig()` atau environment `ATLAS_DB_*`, dan menjalankan `SELECT VERSION()` saja.
+Port yang menjawab dilaporkan beserta versi server. Tambahkan `--save` agar nilai
+`'db_port'` di `dbConfig()` pada `databaseConnection.php` langsung diperbarui:
+
+```bash
+php tools/detect_mysql_port.php --save
+php tools/detect_mysql_port.php --host=192.168.1.10 --save=3307
+```
+
+`db_host`, `db_user`, `db_pass`, dan `db_name` tetap diisi manual di `dbConfig()`;
+environment `ATLAS_DB_*` tetap lebih tinggi. Bila lebih dari satu port menjawab, pilih
+dengan `--save=<port>`. Tool membatalkan penulisan bila baris `'db_port' =>` tidak
+ditemukan tepat satu kali, sehingga kode lain tidak tersentuh.
+Kode keluar: `0` ada yang menjawab, `1` tidak ada, `2` argumen salah.
 
 ### Backup database MySQL
 
@@ -1064,3 +1093,24 @@ version 16.1.2
 - **UI ponsel**: tinggi bingkai mengikuti `100dvh` dan seluruh padding memakai `env(safe-area-inset-*)`, sehingga bilah status, notch, serta tombol navigasi gesture maupun fisik tidak menutup isi; drawer, toast, dialog EXIF, dan lightbox ikut menghindari area aman. Tabel yang bisa digeser ke samping memakai `overscroll-behavior-x: contain` tanpa mengunci sumbu tegak, jadi menggeser di atas tabel tetap menggulir halaman
 - **panduan**: versi aplikasi **16.1.2**, versi manual **4.7**, tanggal **17 November 2026**; bagian **2.4** menjelaskan area aman dan gulir di ponsel, dan **3.15** menjelaskan kata sandi yang dikelola variabel lingkungan server. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan); buku Admin terbaru memakai `_baru.docx` karena berkas lama masih terbuka di Word
 - **verifikasi**: `php -l` bersih untuk 14 berkas PHP dan `node --check` bersih untuk lima berkas JS; e2e terisolasi lulus **80/80** (`smoke`, `backend-audit`, `activity-log`, `procedures-audit`, `auth`, `reports-audit`, `scene-layout`, `ui-audit`). Pemeriksaan HTTP terisolasi memastikan `/uploads/...` dibalas **404** untuk tamu, **403** untuk traversal/skrip, **200** untuk admin dengan tipe `image/jpeg`, dan **206** untuk permintaan Range. Pemeriksaan ponsel 390×844 dengan inset 47 px/34 px menunjukkan bingkai berhenti di 810 px dan geseran tegak di atas tabel menggulir halaman (0 → 299 px). Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.3
+- **filter tanggal Log aktivitas seragam dengan filter lain**: isian **Dari** dan **Sampai** di toolbar kini memakai tinggi 32 px, garis tepi `--control`, sudut `--radius-control`, latar `--surface`, dan ukuran huruf yang sama dengan kotak pencarian serta pilihan **Kategori**/**Tingkat**. Sebelumnya aturan global `input[type="date"]` memaksa tinggi minimum 44 px pada tema gelap dan garis tepi biru `--border-strong`, sehingga kotak tanggal tampak lebih tinggi dan berbeda warna. Ikon kalender dibuat sedikit redup dan menjadi jelas saat disentuh/diarahkan. Perubahan hanya pada `css/atlas-pages.css`; tata letak, alur filter, dan perilaku **Atur ulang** tidak berubah
+- **metadata skema database aktif diperiksa baca-saja**: MariaDB **10.4.32**, 929 scene, 4 run prosedur, tanpa ID scene ganda. `nav_links.target_pitch`/`target_yaw` sudah **DOUBLE** sehingga bagian terkait `database/migrate_mysql_compatibility.sql` tidak perlu dijalankan lagi. Sebaliknya, migrasi berikut benar-benar **belum** diterapkan pada database aktif: `settings.key` masih `varchar(191)` `utf8mb4_unicode_ci` (diharapkan 768 dan `utf8mb4_bin`), ID `procedures`, `procedure_runs`, `rp_groups`, `rp_snippets`, `rp_templates` beserta `scenario_id` masih `utf8mb4_unicode_ci` (diharapkan `utf8mb4_bin`), `procedure_runs.out_of_order` masih `tinyint(1)` (diharapkan **INT**), `scenes` belum memiliki `ux_scenes_scene_id` (`database/migrate_scene_id_unique.sql`), dan `procedure_runs` belum memiliki indeks `created_at` (`database/migrate_proc_runs_index.sql`). Penerapan ke database aktif tetap menunggu persetujuan dan cadangan baru; tidak ada perubahan data yang dilakukan
+- **panduan**: versi aplikasi **16.1.3**, versi manual **4.8**, tanggal **17 November 2026**; bagian **3.16** menjelaskan isian tanggal **Dari**/**Sampai** tampil sebagai kotak berikon kalender yang seragam dengan kotak pencarian dan pilihan di sebelahnya. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan); berkas Admin kini dapat ditulis langsung sehingga `_baru.docx` yang lama tidak dipakai lagi
+- **verifikasi**: pengukuran browser terisolasi 1440×900 di halaman Log aktivitas menunjukkan kotak pencarian, pilihan, dan kedua isian tanggal semuanya setinggi **32 px**, garis tepi `rgb(61, 64, 67)`, sudut **0**, latar `rgb(22, 23, 24)`, dengan huruf 14 px; lebar tanggal 138 px dan toolbar tidak meluap. Tidak ada error konsol. Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.4
+- **tombol panorama tidak lagi tertutup pita kompas**: tombol perbesar, perkecil, dan layar penuh di Viewer kini menjadi anak `.pano-foot` dan diposisikan `bottom: calc(100% + 4px)`, sehingga jaraknya dihitung dari tinggi pita horizon yang sebenarnya (44 px plus legenda dan padding). Sebelumnya posisi tetap `bottom: 82px` pada layar ≤1099 px sementara pita dapat setinggi 88–104 px, sehingga tombol layar penuh terpotong separuh oleh latar pita. Penyesuaian `left` untuk layar sempit tetap dipertahankan; tampilan, ikon, dan perilaku tombol tidak berubah
+- **panduan**: versi aplikasi **16.1.4**, versi manual **4.9**, tanggal **17 November 2026**; bagian **3.2** menjelaskan ketiga tombol berada di kiri bawah panorama tepat di atas pita horizon dan tidak tertutup pita, baik di komputer maupun ponsel. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan)
+- **verifikasi**: pemeriksaan browser terisolasi pada 1440×900 dan 390×844 mengukur jarak 4 px antara dasar tombol dan puncak pita; seluruh tombol 32×32 px lolos uji `elementFromPoint` (tidak tertutup elemen lain) dan berada di dalam area panorama. Tangkapan layar kedua ukuran memastikan ketiga tombol tampil utuh. Tidak ada error konsol; uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.5
+- **kolom kata sandi di layar Masuk disamakan dengan nama pengguna**: aturan global `input[type="password"]` membuat kolom sandi setinggi 44 px, bergaris `--border-strong` (biru), bersudut 6 px, dan berpadding vertikal 10 px, sedangkan kolom teks 38 px, bergaris `--control`, bersudut 0, dan tanpa padding vertikal. Aturan khusus `.auth-form .pwd .input` kini menetapkan 38 px (`min-height: 0`), padding `0 72px 0 12px`, garis `--control`, dan `--radius-control`; keadaan hover dan fokus juga disamakan, termasuk cincin fokus. Berlaku untuk kolom sandi di tab **Masuk**, serta **Kata sandi** dan **Ulangi kata sandi** di tab **Minta akses**. Tombol **Tampilkan** tetap berada di dalam kolom dan berfungsi seperti sebelumnya
+- **panduan**: versi aplikasi **16.1.5**, versi manual **4.10**, tanggal **17 November 2026**; bagian **3.1** menjelaskan kedua kolom tampil dengan bentuk yang sama dan tombol **Tampilkan** memperlihatkan isi kata sandi. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan)
+- **verifikasi**: pengukuran browser terisolasi pada 560×560 dan 390×844 — halaman Masuk serta formulir Minta akses — menunjukkan tinggi 38 px, padding atas/bawah 0, padding kiri 12 px, garis `rgb(61, 64, 67)`, dan sudut 0 yang sama untuk semua kolom; keadaan fokus juga identik (garis terang, outline 2 px, dan cincin fokus biru). Tombol **Tampilkan** mengubah tipe kolom menjadi teks lalu kembali ke `password` tanpa mengubah tinggi. Suite `auth` lulus **8/8**. Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.1.6
+- **tampilan ponsel memakai skala sekitar 67 persen**: `partials/head.php` kini mengenali ponsel dari *user agent* (`iPhone`, `iPod`, `Android ... Mobile`, `Windows Phone`, `IEMobile`, `Opera Mini`) dan mengirim `width=615,viewport-fit=cover`; tablet, iPad, dan komputer tetap memakai `width=device-width,initial-scale=1,viewport-fit=cover`. Browser ponsel mengecilkan kanvas 615 px agar pas dengan lebar layar, sehingga Galaxy A53 (412 px) tampil pada skala ±0,67 dan tata letak tetap memakai mode ponsel (≤640 px). Isi terasa lebih lega, kartu Ringkasan kembali dua kolom lebar, dan tabel lebih sedikit digeser. Ponsel 360 px tampil ±0,585 dan ponsel 430 px ±0,699; mencubit layar tetap dapat memperbesar. Tidak ada perubahan CSS, JS, atau alur aplikasi
+- **panduan**: versi aplikasi **16.1.6**, versi manual **4.11**, tanggal **17 November 2026**; bagian **2.4** menjelaskan skala tampilan ponsel, perbedaan skala pada ponsel kecil/besar, dan bahwa komputer serta tablet tetap 100 persen. Empat DOCX dibangun ulang dan diverifikasi A4 tanpa tautan internal hilang (39/34/31/41 tautan)
+- **verifikasi**: emulasi Chrome Android (SM-A536B) lewat CDP menunjukkan `clientWidth` 615 dan `visualViewport.scale` 0,670 pada layar 412×915, 0,585 pada 360×800, dan 0,699 pada 430×932; desktop 1440×900 tetap 1440/1. Sebelas rute (Ringkasan, Viewer, Temuan, Tag, Tautan, Scene, Laporan, Prosedur, Pengguna, Log, Pengaturan) diperiksa pada tata letak 615 px: `documentElement.scrollWidth` selalu 615 tanpa gulir mendatar halaman dan tanpa error konsol; elemen yang melewati tepi hanyalah ubin peta dan hotspot panorama yang memang terpotong wadahnya. Drawer ponsel membuka/menutup dengan latar gelap, tombol zoom dan layar penuh berjarak 4 px di atas pita horizon serta lolos `elementFromPoint`, dan dialog konfirmasi muat penuh (440×144). Uji PI/SMTP tidak dijalankan; aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push
