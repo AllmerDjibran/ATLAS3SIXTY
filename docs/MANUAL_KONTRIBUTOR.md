@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.1.6 |
+| Versi aplikasi | 16.1.7 |
 | Tanggal dokumen | 17 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.11 |
+| Versi manual | 4.12 |
 
 ---
 
@@ -213,7 +213,8 @@ lain tetap mengganti isian detail; simpan perubahan yang diperlukan sebelum berp
 ATLAS menyesuaikan susunan layar dengan perangkat yang Anda pakai:
 
 - **Komputer atau laptop** — menu kiri terbuka penuh, dan daftar serta detail tampil
-  berdampingan.
+  berdampingan. Roda mouse atau touchpad menggulir halaman, termasuk saat penunjuk berada di
+  atas daftar atau tabel; tabel yang lebar tetap dapat digeser mendatar.
 - **Tablet** — menu kiri menyusut menjadi deretan ikon. Ketuk ikon untuk berpindah halaman.
 - **Ponsel** — menu disembunyikan di balik tombol **☰** di kiri atas. Saat menu dibuka, sisa
   layar meredup; ketuk area gelap itu untuk menutup menu. Di **Viewer 360°**, panorama berada

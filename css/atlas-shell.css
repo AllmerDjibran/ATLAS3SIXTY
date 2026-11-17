@@ -320,18 +320,21 @@ body:not(.app-shell-body) {
 }
 
 /* ==========================================================================
-   Scroll bersarang di ponsel.
-   Wrapper tabel hanya boleh "mengunci" gestur mendatar. Gestur tegak harus
-   tetap diteruskan ke lembar halaman setelah tabel tidak bisa digeser lagi;
-   overscroll-behavior: contain pada kedua sumbu membuat halaman terasa macet.
+   Scroll bersarang.
+   Panel yang tidak bisa digeser tegak harus meneruskan gestur ke lembar
+   halaman. overscroll-behavior-x: contain tidak dipakai di sini: gestur
+   touchpad selalu membawa deltaX kecil, dan Chromium mengunci gestur ke panel
+   yang menahan sumbu mendatar sehingga deltaY ikut hilang. Penahanan navigasi
+   geser mendatar cukup sekali di akar halaman.
    ========================================================================== */
-.page-table {
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: auto;
+html {
+    overscroll-behavior-x: none;
 }
+.page-table,
 .tabs,
-.viewer-edit {
-    overscroll-behavior-x: contain;
+.viewer-edit,
+.rp-scroll {
+    overscroll-behavior-x: auto;
     overscroll-behavior-y: auto;
 }
 
