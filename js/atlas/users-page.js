@@ -6,7 +6,7 @@
 (() => {
   const ROLE = { admin: 'Admin', contributor: 'Kontributor', visitor: 'Pengunjung' };
   const PAGE = 10;   // $limit di getAccounts.php aplikasi
-  const st = { adding: false, pw: null, q: '', page: 1, status: '' };
+  const st = { adding: false, pw: null, q: '', page: 1, status: '', req: [] };
   const esc = escapeHtml;
   const update = (u, patch) => atlasApi('userManagement.php', { method: 'POST', form: { action: 'update_user', id: String(u.id), username: u.username, status: u.status, role: u.role, ...patch } });
 
@@ -19,8 +19,9 @@
   }
 
   async function render(sheet) {
-    const r = await atlasApi('getAccounts.php?format=json');
+    const [r, q] = await Promise.all([atlasApi('getAccounts.php?format=json'), atlasApi('passwordResetController.php')]);
     if (!sheet.isConnected) return;
+    st.req = atlasRequire(q);
     paint(sheet, atlasRequire(r));
   }
 
@@ -33,7 +34,8 @@
     const pages = Math.max(1, Math.ceil(actAll.length / PAGE));
     st.page = Math.min(Math.max(1, st.page), pages);
     const act = actAll.slice((st.page - 1) * PAGE, st.page * PAGE);
-    const who = (u) => `<span class="who">${atlasAvatarHtml(u.username)}${esc(u.username)}</span>`;
+    const avatar = (u) => (u.avatar ? `<img class="avatar" src="${esc(u.avatar)}" alt="">` : atlasAvatarHtml(u.username));
+    const who = (u) => `<span class="who">${avatar(u)}${esc(u.username)}</span>`;
     const roleSelect = (attr, id, value, label) => `<label class="sr" for="${id}">${esc(label)}</label><select class="select" id="${id}" ${attr}>${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 
     const pendTable = pend.length ? `<table class="data" id="pendTable"><thead><tr><th>Akun</th><th class="num">Diminta</th><th>Peran saat disetujui</th><th></th></tr></thead><tbody>
@@ -59,8 +61,19 @@
     const showActive = !status || status === 'approved';
     const showRejected = !status || status === 'rejected';
     const rejectedBlock = rej.length ? rejLine : status === 'rejected' ? '<div class="empty"><span class="grow">Tidak ada akun yang ditolak.</span></div>' : '';
+    const req = st.req || [];
+    const reqBlock = req.length ? `<section aria-label="Permintaan reset kata sandi">
+        <h2 class="section-title">Permintaan reset kata sandi <span class="muted num" style="font-weight:400">${req.length}</span></h2>
+        <table class="data" id="resetTable"><thead><tr><th>Akun</th><th class="num">Diminta</th><th></th></tr></thead><tbody>
+          ${req.map((u) => `<tr><td>${who(u)} <span class="muted small">${esc(ROLE[u.role] || u.role || '')}</span></td>
+            <td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.requested_at)))}</td>
+            <td class="row-acts"><button type="button" class="btn sm text" data-reset-done="${u.id}">Tandai selesai</button> <button type="button" class="btn sm primary" data-reset-apply="${u.id}">Reset kata sandi</button></td></tr>`).join('')}
+        </tbody></table>
+      </section>` : '';
+
     const mainList = `
-      ${showPending ? `<h2 class="section-title">Menunggu persetujuan <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}` : ''}
+      ${reqBlock}
+      ${showPending ? `<h2 class="section-title"${req.length ? ' style="margin-top:40px"' : ''}>Menunggu persetujuan <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}` : ''}
       ${showActive ? `<h2 class="section-title"${showPending ? ' style="margin-top:40px"' : ''}>Akun aktif <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}` : ''}
       ${showRejected ? `${status === 'rejected' ? `<h2 class="section-title">Akun ditolak <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}` : ''}`;
 
@@ -81,7 +94,7 @@
     target.innerHTML = `<div class="view page-view users-view">
       <section class="page-head users-head">
         <div class="title-row">
-          <div><h1>Pengguna</h1><p class="sub">${pend.length ? `${pend.length} permintaan akses menunggu, paling lama sejak ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'Tidak ada permintaan akses yang menunggu.'} ${actAll.length} akun aktif${needle ? ` cocok dengan "${esc(st.q.trim())}"` : ''}.</p></div>
+          <div><h1>Pengguna</h1><p class="sub">${req.length ? `${req.length} permintaan reset kata sandi menunggu. ` : ''}${pend.length ? `${pend.length} permintaan akses menunggu, paling lama sejak ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'Tidak ada permintaan akses yang menunggu.'} ${actAll.length} akun aktif${needle ? ` cocok dengan "${esc(st.q.trim())}"` : ''}.</p></div>
           <div class="actions">${st.adding ? '' : '<button type="button" class="btn primary" id="userAdd">Tambah akun</button>'}</div>
         </div>
         <div class="toolbar">
@@ -133,6 +146,23 @@
       st.pw = { user: u.username, pass };
       AtlasShell.refresh();
     }));
+    // Antrean "lupa kata sandi" dari layar Masuk.
+    sheet.querySelectorAll('[data-reset-done]').forEach((b) => b.addEventListener('click', async () => {
+      const r = req.find((x) => x.id === Number(b.dataset.resetDone));
+      if (!(await atlasConfirm({ title: 'Tandai permintaan selesai?', message: `Pastikan kata sandi akun "${r.username}" sudah disampaikan ke pemiliknya.`, confirmText: 'Tandai selesai' }))) return;
+      const res = await atlasApi('passwordResetController.php', { method: 'POST', form: { action: 'done', id: String(r.id) } });
+      if (atlasToast.respond(res)) AtlasShell.refresh();
+    }));
+    sheet.querySelectorAll('[data-reset-apply]').forEach((b) => b.addEventListener('click', async () => {
+      const r = req.find((x) => x.id === Number(b.dataset.resetApply));
+      const pass = await atlasPrompt({ title: 'Reset kata sandi', label: `Kata sandi baru untuk ${r.username}`, value: tempPassword(), confirmText: 'Reset kata sandi' });
+      if (pass === null) return;
+      const res = await atlasApi('passwordResetController.php', { method: 'POST', form: { action: 'reset_password', id: String(r.id), new_password: pass } });
+      if (!atlasToast.respond(res)) return;
+      st.pw = { user: res.username || r.username, pass };
+      AtlasShell.refresh();
+    }));
+
     sheet.querySelectorAll('[data-del-user]').forEach((b) => b.addEventListener('click', async () => {
       const u = find(b.dataset.delUser);
       if (!(await atlasConfirm({ title: 'Hapus akun?', message: `Akun "${u.username}" dihapus permanen dan tidak bisa masuk lagi. Temuan dan laporan yang pernah dibuatnya tetap ada.`, confirmText: 'Hapus akun', danger: true }))) return;
@@ -172,5 +202,5 @@
   }
 
   // refresh() juga memanggil unmount; kata sandi dan formulir hanya dilupakan saat pengguna pindah layar.
-  AtlasShell.register('pengguna', { render, unmount() { if (location.hash !== '#pengguna') { st.pw = null; st.adding = false; st.q = ''; st.page = 1; st.status = ''; } } });
+  AtlasShell.register('pengguna', { render, unmount() { if (location.hash !== '#pengguna') { st.pw = null; st.adding = false; st.q = ''; st.page = 1; st.status = ''; st.req = []; } } });
 })();

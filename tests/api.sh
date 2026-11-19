@@ -221,6 +221,9 @@ JAR_LOCK="$COOKIES/lock.jar"
 JAR_LOGOUT="$COOKIES/logout.jar"
 JAR_TESTUSER="$COOKIES/testuser.jar"
 JAR_TESTUSER2="$COOKIES/testuser2.jar"
+JAR_ACCT="$COOKIES/acct.jar"
+JAR_ACCT2="$COOKIES/acct2.jar"
+JAR_RESET_TARGET="$COOKIES/reset-target.jar"
 
 # ==========================================================
 section "Autentikasi & CSRF"
@@ -347,6 +350,205 @@ sleep 2
 api_get "/auth.php?action=session_check" "$JAR_ADMIN"
 expect_status 200 "Session check tanpa aktivitas"
 expect_json "valid" "true" "Sesi tetap valid saat idle"
+
+# ==========================================================
+section "Pengaturan akun & lupa kata sandi"
+# ==========================================================
+# Akun uji khusus agar perubahan nama/sandi tidak mengganggu akun seed.
+register "$JAR_REG" "acct.test" "AwalPass#2026" "AwalPass#2026"
+db_scalar "UPDATE users SET status = 'approved', role = 'visitor' WHERE username = 'acct.test'" >/dev/null
+ACCT_ID="$(db_scalar "SELECT id FROM users WHERE username = 'acct.test'")"
+login "$JAR_ACCT" "acct.test" "AwalPass#2026"
+expect_status 302 "Login akun pengaturan akun"
+
+api_get "/accountController.php" "$JAR_GUEST"
+expect_status 401 "GET pengaturan akun tanpa login"
+
+api_get "/accountController.php" "$JAR_PENDING"
+expect_status 403 "GET pengaturan akun saat akun pending"
+
+api_get "/accountController.php" "$JAR_ACCT"
+expect_status 200 "GET pengaturan akun"
+expect_json "status" "success" "Pengaturan akun berformat JSON"
+expect_json "data.username" "acct.test" "Nama akun di pengaturan"
+expect_json "data.role" "visitor" "Peran akun di pengaturan"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=verify_password" "current_password="
+expect_status 422 "Verifikasi sandi kosong ditolak"
+expect_contains "E-913" "Kode sandi sekarang wajib diisi"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=verify_password" "current_password=SalahPass#2026"
+expect_status 422 "Verifikasi sandi salah ditolak"
+expect_contains "E-913" "Kode sandi sekarang salah"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=verify_password" "current_password=AwalPass#2026"
+expect_status 200 "Verifikasi sandi sekarang benar"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=change_password" \
+    "current_password=SalahPass#2026" "new_password=BaruAkun#2026" "confirm_password=BaruAkun#2026"
+expect_status 422 "Ganti sandi dengan sandi lama salah ditolak"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=change_password" \
+    "current_password=AwalPass#2026" "new_password=BaruAkun#2026" "confirm_password=LainAkun#2026"
+expect_status 422 "Konfirmasi sandi baru berbeda ditolak"
+expect_contains "E-914" "Kode konfirmasi sandi tidak sama"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=change_password" \
+    "current_password=AwalPass#2026" "new_password=pendek" "confirm_password=pendek"
+expect_status 422 "Sandi baru lemah ditolak"
+expect_contains "minimal 8 karakter" "Pesan kebijakan sandi baru"
+
+api_form POST "/accountController.php" "$JAR_ACCT" "action=change_password" \
+    "current_password=AwalPass#2026" "new_password=BaruAkun#2026" "confirm_password=BaruAkun#2026"
+expect_status 200 "Ganti sandi sendiri berhasil"
+
+login "$JAR_ACCT2" "acct.test" "AwalPass#2026"
+expect_status 302 "Login dengan sandi lama dialihkan"
+api_get "/index.php" "$JAR_ACCT2"
+expect_contains "Username atau password salah" "Sandi lama tidak berlaku lagi"
+login "$JAR_ACCT2" "acct.test" "BaruAkun#2026"
+expect_status 302 "Login dengan sandi baru berhasil"
+api_get "/getScenes.php" "$JAR_ACCT2"
+expect_status 200 "Sesi sandi baru bisa membaca scene"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=update_username" "username="
+expect_status 422 "Nama pengguna kosong ditolak"
+expect_contains "E-915" "Kode nama pengguna wajib diisi"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=update_username" "username=admin"
+expect_status 409 "Nama pengguna yang sudah dipakai ditolak"
+expect_contains "E-902" "Kode nama pengguna sudah digunakan"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=update_username" "username=bad<name"
+expect_status 422 "Nama pengguna dengan karakter terlarang ditolak"
+expect_contains "E-915" "Kode nama pengguna tidak valid"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=update_username" "username=acct.renamed"
+expect_status 200 "Ubah nama pengguna sendiri berhasil"
+expect_json "username" "acct.renamed" "Nama baru dikembalikan"
+api_get "/accountController.php" "$JAR_ACCT2"
+expect_json "data.username" "acct.renamed" "Nama akun tersimpan"
+[ "$(db_scalar "SELECT username FROM users WHERE id = $ACCT_ID")" = "acct.renamed" ] && ok || bad "Nama pengguna tidak berubah di database"
+
+api_upload POST "/accountController.php" "$JAR_ACCT2" "$TMP/fake.png" "avatar" "action=upload_avatar"
+expect_status 422 "Foto profil palsu ditolak"
+expect_contains "E-916" "Kode isi foto profil tidak valid"
+
+api_upload POST "/accountController.php" "$JAR_ACCT2" "$TMP/fake.mp4" "avatar" "action=upload_avatar"
+expect_status 422 "Format foto profil selain gambar ditolak"
+expect_contains "Format foto profil" "Pesan format foto profil"
+
+api_upload POST "/accountController.php" "$JAR_ACCT2" "$TMP/valid.png" "avatar" "action=upload_avatar"
+expect_status 200 "Unggah foto profil berhasil"
+AVATAR_PATH="$(json_get "path")"
+case "$AVATAR_PATH" in
+    uploads/avatars/av_${ACCT_ID}_*.png) ok ;;
+    *) bad "Path foto profil tidak sesuai pola: $AVATAR_PATH" ;;
+esac
+expect_file "$AVATAR_PATH" "File foto profil tersimpan"
+[ "$(db_scalar "SELECT avatar FROM users WHERE id = $ACCT_ID")" = "$AVATAR_PATH" ] && ok || bad "Path foto profil tidak tersimpan di database"
+api_get "/accountController.php" "$JAR_ACCT2"
+expect_json "data.avatar" "$AVATAR_PATH" "GET pengaturan akun memuat foto profil"
+
+api_upload POST "/accountController.php" "$JAR_ACCT2" "$TMP/valid.png" "avatar" "action=upload_avatar"
+expect_status 200 "Ganti foto profil berhasil"
+AVATAR_PATH2="$(json_get "path")"
+expect_no_file "$AVATAR_PATH" "Foto profil lama dihapus saat diganti"
+[ "$AVATAR_PATH" != "$AVATAR_PATH2" ] && ok || bad "Path foto profil baru tidak berbeda"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=remove_avatar"
+expect_status 200 "Hapus foto profil berhasil"
+expect_no_file "$AVATAR_PATH2" "File foto profil dihapus dari disk"
+[ -z "$(db_scalar "SELECT COALESCE(avatar, '') FROM users WHERE id = $ACCT_ID")" ] && ok || bad "Kolom avatar tidak dikosongkan"
+
+api_form POST "/accountController.php" "$JAR_ACCT2" "action=unknown"
+expect_status 405 "Aksi pengaturan akun tidak dikenal"
+
+# ---- Lupa kata sandi (layar Masuk) ----
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+expect_status 200 "Halaman lupa kata sandi tampil"
+expect_contains "Lupa kata sandi" "Judul lupa kata sandi"
+expect_contains 'id="resetForm"' "Formulir lupa kata sandi"
+expect_not_contains 'id="loginForm"' "Formulir masuk disembunyikan pada mode reset"
+
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser="
+expect_status 302 "Permintaan reset tanpa username dialihkan"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+expect_contains "Username wajib diisi" "Pesan username wajib diisi"
+expect_contains "E-109" "Kode username wajib diisi"
+
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=ghost.user"
+expect_status 302 "Permintaan reset akun tak dikenal dialihkan"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+expect_contains "Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses." "Pesan permintaan reset terkirim"
+[ "$(db_scalar "SELECT COUNT(*) FROM password_reset_requests WHERE username = 'ghost.user'")" = "0" ] && ok || bad "Akun tak dikenal tidak boleh membuat permintaan"
+
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=acct.renamed"
+expect_status 302 "Permintaan reset akun dikenal dialihkan"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+expect_contains "Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses." "Konfirmasi permintaan reset tampil"
+RESET_ID="$(db_scalar "SELECT id FROM password_reset_requests WHERE username = 'acct.renamed' AND handled_at IS NULL")"
+[ -n "$RESET_ID" ] && ok || bad "Permintaan reset tersimpan di antrean"
+RESET_AT="$(db_scalar "SELECT requested_at FROM password_reset_requests WHERE id = $RESET_ID")"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log WHERE action = 'auth.password_reset_request'")" = "1" ] && ok || bad "Permintaan reset tercatat di log"
+
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=acct.renamed"
+expect_status 302 "Permintaan ulang dialihkan"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+[ "$(db_scalar "SELECT COUNT(*) FROM password_reset_requests WHERE username = 'acct.renamed'")" = "1" ] && ok || bad "Permintaan ganda digabung jadi satu"
+[ "$(db_scalar "SELECT requested_at FROM password_reset_requests WHERE id = $RESET_ID")" = "$RESET_AT" ] && ok || bad "Waktu permintaan berulang tidak berubah"
+[ "$(db_scalar "SELECT COUNT(*) FROM activity_log WHERE action = 'auth.password_reset_request'")" = "1" ] && ok || bad "Permintaan berulang tidak menambah log"
+
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_GUEST" -c "$JAR_GUEST" \
+    -X POST --data-urlencode "action_type=reset_request" --data-urlencode "resetUser=admin" "$BASE/auth.php")"
+expect_status 302 "Permintaan reset tanpa CSRF dialihkan"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+expect_contains "E-106" "Permintaan reset tanpa CSRF diberi kode E-106"
+
+api_get "/passwordResetController.php" "$JAR_GUEST"
+expect_status 401 "Antrean reset tanpa login"
+api_get "/passwordResetController.php" "$JAR_CONTRIB"
+expect_status 403 "Contributor tidak boleh melihat antrean reset"
+api_get "/passwordResetController.php" "$JAR_ADMIN"
+expect_status 200 "Admin membaca antrean reset"
+expect_json "status" "success" "Antrean reset berformat JSON"
+expect_contains "acct.renamed" "Antrean reset memuat akun peminta"
+
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=done" "id=0"
+expect_status 422 "Tandai selesai tanpa ID ditolak"
+expect_contains "E-918" "Kode ID permintaan tidak valid"
+
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=done" "id=$RESET_ID"
+expect_status 200 "Tandai permintaan selesai"
+[ -n "$(db_scalar "SELECT handled_at FROM password_reset_requests WHERE id = $RESET_ID")" ] && ok || bad "Permintaan tidak ditandai selesai"
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=done" "id=$RESET_ID"
+expect_status 404 "Permintaan yang sudah ditangani tidak ditemukan"
+expect_contains "E-918" "Kode permintaan sudah ditangani"
+
+register "$JAR_REG" "reset.target" "AwalPass#2026" "AwalPass#2026"
+db_scalar "UPDATE users SET status = 'approved', role = 'visitor' WHERE username = 'reset.target'" >/dev/null
+api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=reset.target"
+api_get "/index.php?mode=reset" "$JAR_GUEST"
+TARGET_REQ="$(db_scalar "SELECT id FROM password_reset_requests WHERE username = 'reset.target' AND handled_at IS NULL")"
+[ -n "$TARGET_REQ" ] && ok || bad "Permintaan reset akun target tersimpan"
+
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=reset_password" "id=$TARGET_REQ" "new_password=pendek"
+expect_status 422 "Reset admin menolak sandi lemah"
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=unknown" "id=$TARGET_REQ"
+expect_status 405 "Aksi antrean reset tidak dikenal"
+
+api_form POST "/passwordResetController.php" "$JAR_ADMIN" "action=reset_password" "id=$TARGET_REQ" "new_password=TargetBaru#2026"
+expect_status 200 "Admin mereset sandi dari antrean"
+expect_json "username" "reset.target" "Akun hasil reset dikembalikan"
+login "$JAR_RESET_TARGET" "reset.target" "TargetBaru#2026"
+expect_status 302 "Login dengan sandi hasil reset berhasil"
+api_get "/getScenes.php" "$JAR_RESET_TARGET"
+expect_status 200 "Sesi sandi hasil reset aktif"
+[ -n "$(db_scalar "SELECT handled_at FROM password_reset_requests WHERE id = $TARGET_REQ")" ] && ok || bad "Permintaan reset target ditandai selesai"
+
+api_get "/passwordResetController.php" "$JAR_ADMIN"
+expect_not_contains "reset.target" "Antrean reset bersih setelah ditangani"
 
 # ==========================================================
 section "Scene & panorama (P0)"

@@ -201,6 +201,7 @@ const AtlasAssets = (() => {
     laporan: ['js/atlas/reports-page.js'],
     prosedur: ['js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js', 'js/atlas/procedure-score.js', 'js/atlas/procedure-run.js', 'js/atlas/procedures-page.js'],
     pengguna: ['js/atlas/users-page.js'],
+    akun: ['js/atlas/account-page.js'],
     log: ['js/atlas/activity-log-page.js'],
     pengaturan: ['js/atlas/settings-page.js'],
   };

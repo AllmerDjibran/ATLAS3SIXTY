@@ -153,7 +153,7 @@ function atlasTestDBInitialize(string $app): PDO {
     $sql = file_get_contents($app . '/database/schema_mysql.sql');
     if ($sql === false) throw new RuntimeException('Missing database/schema_mysql.sql in scratch app.');
     $statements = array_values(array_filter(array_map('trim', explode(';', $sql)), 'strlen'));
-    if (count($statements) !== 20) throw new RuntimeException('Expected exactly 20 CREATE TABLE statements.');
+    if (count($statements) !== 21) throw new RuntimeException('Expected exactly 21 CREATE TABLE statements.');
     $expected = [];
     foreach ($statements as $statement) {
         if (!preg_match('/\ACREATE\s+TABLE\s+`?([a-z_][a-z0-9_]*)`?\s*\(/i', $statement, $match)) {

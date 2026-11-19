@@ -26,7 +26,7 @@ pada suite regresi. Perubahan yang paling terasa:
 
 Rincian per temuan, bukti uji, batasan, dan perintah migrasi ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md). Hasil regresi
-terakhir: 23 unit JS, 415 pemeriksaan API, dan 80 uji e2e (browser/backend) — semuanya
+terakhir: 23 unit JS, 503 pemeriksaan API, dan 85 uji e2e (browser/backend) — semuanya
 lulus pada database MySQL uji dengan skema terbaru.
 
 ---
@@ -60,12 +60,13 @@ Tidak ada Composer maupun `npm install`. Nyalakan server MySQL/MariaDB dan PHP d
 | **Scene** | CRUD scene: unggah panorama, koordinat, tanggal, pitch/yaw, H.FOV, north offset, EXIF, peta |
 | **Laporan** | Snippet, template, grup cakupan, susun laporan, pratinjau/cetak, PDF, pustaka dokumen, riwayat, email |
 | **Prosedur** | Skenario dan langkah, simulasi dengan penilaian server, riwayat run + PDF, enrollment peserta |
-| **Pengguna** | Khusus admin: daftar akun, tambah akun, ubah role/status, reset password, hapus akun |
+| **Pengguna** | Khusus admin: daftar akun, tambah akun, ubah role/status, reset password, hapus akun, antrean permintaan lupa kata sandi |
 | **Log aktivitas** | Khusus admin: jejak audit masuk/sesi, perubahan data, dan pengaturan; filter, detail, ekspor CSV; tidak bisa dihapus |
 | **Pengaturan** | Khusus admin: PI Web API (termasuk ambang stale) dan SMTP laporan |
+| **Pengaturan akun** | Semua peran, dibuka dari menu titik tiga di sidebar: ubah nama pengguna, foto profil, dan kata sandi (verifikasi sandi sekarang lebih dulu); lupa kata sandi tersedia di layar masuk |
 
 Navigasi memakai hash route (`#ringkasan`, `#viewer`, `#temuan`, `#tag`, `#tautan`,
-`#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#log`, `#pengaturan`); tiap halaman
+`#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#log`, `#pengaturan`, `#akun`); tiap halaman
 didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 
 ---
@@ -75,7 +76,9 @@ didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 ```
 ATLAS 3SIXTY/
 ├── index.php                 front controller + shell (memilih halaman lewat hash)
-├── auth.php                  login, register, logout (termasuk reason=offline), session_check
+├── auth.php                  login, register, logout (termasuk reason=offline), lupa kata sandi, session_check
+├── accountController.php     profil akun mandiri: nama, foto profil, kata sandi
+├── passwordResetController.php antrean permintaan lupa kata sandi (admin)
 ├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
 ├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
 ├── errorCodes.php            registri kode error E-### per modul + penyisip field "code"
@@ -100,7 +103,7 @@ ATLAS 3SIXTY/
 ├── lib/                      Pannellum, Leaflet, PHPMailer, html2canvas, jsPDF
 ├── data/reports/             dokumen laporan (jangan diakses lewat HTTP)
 ├── database/                 schema_mysql.sql, dump SQL, arsip database.db (tertutup HTTP)
-└── uploads/                  panos/, observations/, datasheets/
+└── uploads/                  panos/, observations/, datasheets/, avatars/
 ```
 
 ---
@@ -1169,6 +1172,17 @@ version 16.3.0
 - **daftar tautan per scene bergulir sendiri**: di detail **Tautan scene**, tabel **Keluar dari scene ini** dan **Masuk ke scene ini** menampilkan lima baris sekaligus (tinggi 276 px termasuk kepala tabel), lalu bergulir sendiri dengan kepala tabel tetap terlihat
 - **seluruh data tag bisa disunting dari tabel**: tabel **Tag peralatan** tetap ringkas dengan sunting cepat **Keterangan**, **Pabrikan**, dan **Model**, ditambah tombol panah di samping nomor tag yang membuka baris **Semua data**. Baris itu memuat semua isian yang bisa disunting: nomor tag, ikon, Equipment ID, tanggal pasang, spesifikasi, lokasi, titik PI, satuan PI, nama variabel PI, batas expired PI, dan tautan. Semua perubahan tetap masuk antrean **Simpan semua** dan ditandai kuning. Di ponsel isian **Semua data** tersusun satu kolom selebar layar
 - **pencarian tag lebih luas**: pencarian di **Tag peralatan** kini juga mencocokkan Equipment ID, spesifikasi, lokasi, titik PI, dan nama variabel PI
+- **nama pengguna di sidebar tidak menimpa tombol Keluar**: nama akun dan peran kembali tersusun dua baris di footer sidebar. Sebelumnya aturan `.who` milik tabel **Pengguna** dan **Log aktivitas** ikut berlaku di sidebar sehingga keduanya berjajar mendatar dan menabrak tombol **Keluar**; kini nama panjang dipotong elipsis dan tombol tetap utuh di kanan
 - **panel detail Temuan bisa digulir kembali**: pembungkus panel detail kini menjadi satu-satunya area gulir, sehingga roda mouse menggeser panel meski kursor berada di atas lampiran atau **Riwayat status**. Sebelumnya elemen detail di dalam pembungkus tidak bisa bergulir sendiri tetapi menahan gestur, akibatnya panel tidak bergerak sama sekali. Daftar riwayat dan tabel tautan yang sudah mencapai ujungnya kini meneruskan gulir ke panel induk
-- **panduan**: versi aplikasi **16.3.0**, versi manual **4.19**, tanggal **19 November 2026**; bagian **3.2** (Viewer), **3.4** (Temuan), **3.6** (Tag), dan **3.7** (Tautan) menjelaskan perilaku baru. Tiga DOCX dibangun ulang dan diverifikasi A4 (`11906×16838`) dengan tautan internal **39/34/31** tanpa tujuan hilang; folder dokumentasi saudara disinkronkan
-- **verifikasi**: pada instance uji terisolasi, riwayat **Temuan** berhenti di 160 px dan bergulir (8 baris, tinggi isi 416 px), tabel tautan berhenti di 276 px (8 baris, 420 px), dan daftar Viewer berhenti di 154 px (8 baris, 250 px). Tabel **Tag peralatan** kembali tujuh kolom tanpa gulir mendatar pada lebar desktop, 21 baris memiliki akordeon **Semua data** dengan 11 isian, sunting isian akordeon menyalakan **Simpan semua**, dan **Buang perubahan** mematikannya. Pada 412×915 akordeon tersusun satu kolom dan panel detail Temuan tetap di atas tabel. Roda mouse di atas lampiran menggeser panel detail Temuan ke batas gulir 138 px dan riwayat yang sudah di ujung meneruskan gulir ke panel; panel detail **Tautan scene** ikut bergulir (720 px). Tidak ada error konsol. Suite **23/23 unit JS**, **415/415 API**, dan **80/80 e2e** lulus. Aplikasi live, database, dan unggahan asli tidak disentuh; tanpa commit/push
+- **panduan**: versi aplikasi **16.3.0**, versi manual **4.19**, tanggal **19 November 2026**; bagian **3.2** (Viewer), **3.4** (Temuan), **3.6** (Tag), dan **3.7** (Tautan) menjelaskan perilaku baru, termasuk panel detail yang bergulir sendiri dan meneruskan gulir setelah daftar di dalamnya mencapai ujung. Tiga DOCX dibangun ulang dan diverifikasi A4 (`11906×16838`) dengan tautan internal **39/34/31** tanpa tujuan hilang; folder dokumentasi saudara disinkronkan
+- **verifikasi**: pada instance uji terisolasi, riwayat **Temuan** berhenti di 160 px dan bergulir (8 baris, tinggi isi 416 px), tabel tautan berhenti di 276 px (8 baris, 420 px), dan daftar Viewer berhenti di 154 px (8 baris, 250 px). Tabel **Tag peralatan** kembali tujuh kolom tanpa gulir mendatar pada lebar desktop, 21 baris memiliki akordeon **Semua data** dengan 11 isian, sunting isian akordeon menyalakan **Simpan semua**, dan **Buang perubahan** mematikannya. Pada 412×915 akordeon tersusun satu kolom dan panel detail Temuan tetap di atas tabel. Roda mouse di atas lampiran menggeser panel detail Temuan ke batas gulir 138 px dan riwayat yang sudah di ujung meneruskan gulir ke panel; panel detail **Tautan scene** ikut bergulir (720 px). Footer sidebar menampilkan nama dan peran dua baris tanpa menabrak tombol **Keluar** (nama 105 px, tombol 35 px di kanannya, tanpa gulir mendatar). Tidak ada error konsol. Suite **23/23 unit JS**, **415/415 API**, dan **80/80 e2e** lulus. Aplikasi live, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 16.4.0
+- **menu akun titik tiga di sidebar**: tombol **Keluar** diganti tombol titik tiga (**⋮**) di samping nama dan peran. Menu yang terbuka berisi **Pengaturan akun** dan **Keluar**; menu tertutup saat halaman dipilih, saat area lain diklik, atau saat **Escape** ditekan. Di tablet menu terbuka ke samping deretan ikon; di ponsel terbuka ke atas di dalam laci menu
+- **halaman Pengaturan akun untuk semua peran**: nama pengguna bisa diganti (langsung tersinkron ke sidebar dan untuk masuk), foto profil bisa diunggah (JPG/PNG/WEBP maksimal 2 MB, disajikan lewat jalur unggah yang aman dan ikut pembersihan orphan) atau dihapus, dan info peran serta tanggal bergabung ditampilkan. Halaman dibuka dari menu akun tanpa tautan tersendiri di navigasi
+- **ganti kata sandi bertahap**: tombol **Ubah kata sandi** meminta **Kata sandi sekarang** lebih dulu; setelah cocok barulah dua kolom **Kata sandi baru** dan **Ulangi kata sandi baru** muncul. Penyimpanan memverifikasi ulang sandi sekarang dan menerapkan kebijakan sandi yang sama dengan pendaftaran. Sesi di perangkat ini tetap aktif; hanya sesi lain yang tidak terpengaruh karena token sesi tidak diubah
+- **lupa kata sandi di layar masuk**: tautan **Lupa kata sandi?** mengubah layar masuk menjadi formulir satu kolom **Nama pengguna**. Tombol **Minta reset password** selalu menjawab dengan pesan yang sama (tanpa membocorkan akun terdaftar) dan menampilkan **Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.** Permintaan berulang dalam 10 menit digabung menjadi satu baris dan tidak menambah log
+- **antrean reset di halaman Pengguna**: bagian **Permintaan reset kata sandi** tampil paling atas untuk admin, memuat akun peminta dan waktunya. Admin dapat **Reset kata sandi** (membuat sandi sementara dan mencabut sesi lama akun itu) atau **Tandai selesai**. Kode error baru E-913–E-918 menjelaskan kegagalan verifikasi sandi, konfirmasi, nama pengguna, foto profil, dan permintaan yang sudah ditangani
+- **skema database**: migrasi `database/migrate_account_profile.sql` menambah kolom `users.avatar` dan tabel `password_reset_requests` (satu permintaan terbuka per akun). Migrasi aditif ini sudah diterapkan ke database live tanpa mengubah data yang ada
+- **panduan**: versi aplikasi **16.4.0**, versi manual **4.20**, tanggal **19 November 2026**; bagian **2.2**, **2.3**, **2.4**, **3.1**, **3.14**, dan **4.3** menjelaskan menu akun, pengaturan profil, alur lupa kata sandi, antrean admin, serta kode E-913–E-918. Tiga DOCX dibangun ulang dan diverifikasi A4 (`11906×16838`) dengan tautan internal **39/34/31** tanpa tujuan hilang; folder dokumentasi saudara disinkronkan
+- **verifikasi**: suite **23/23 unit JS**, **503/503 API**, dan **85/85 e2e** lulus. E2E mencakup menu titik tiga, halaman Pengaturan akun untuk admin dan pengunjung, perubahan nama yang langsung tampil di sidebar, alur sandi salah → konfirmasi → dua kolom sandi baru → login dengan sandi baru, pesan lupa kata sandi, dan penanganan antrean oleh admin. API mencakup verifikasi/ganti sandi, nama duplikat/terlarang, unggah-ganti-hapus foto, deduplikasi permintaan reset, serta reset admin yang mencabut sesi. Uji PI/SMTP nyata tidak dijalankan; aplikasi live, database, dan unggahan asli tidak dihentikan; tanpa commit/push

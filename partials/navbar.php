@@ -3,6 +3,7 @@ if ($isLoggedIn):
     $shellApproved = ($userStatus === 'approved');
     $shellRoleLabel = ['admin' => 'Admin', 'contributor' => 'Kontributor', 'visitor' => 'Pengunjung'][$userRole] ?? ucfirst($userRole);
     $shellName = (string) ($_SESSION['user'] ?? '');
+    $shellAvatar = (string) ($_SESSION['avatar'] ?? '');
     $shellInitials = strtoupper(substr(preg_replace('/[^a-z]/i', '', $shellName), 0, 2)) ?: '?';
     $shellHue = 7;
     foreach (str_split($shellName) as $shellChar) {
@@ -64,12 +65,24 @@ if ($isLoggedIn):
 
     <div class="side-foot">
         <div class="me">
-            <span class="avatar" style="--avatar-h:<?php echo $shellHue; ?>" aria-hidden="true"><?php echo htmlspecialchars($shellInitials, ENT_QUOTES); ?></span>
-            <div class="who">
-                <?php echo htmlspecialchars($shellName, ENT_QUOTES); ?>
-                <span><?php echo htmlspecialchars($shellRoleLabel, ENT_QUOTES); ?></span>
+            <span class="me-avatar" id="meAvatar">
+                <?php if ($shellAvatar !== ''): ?>
+                <img class="avatar" src="<?php echo htmlspecialchars($shellAvatar, ENT_QUOTES); ?>" alt="">
+                <?php else: ?>
+                <span class="avatar" style="--h:<?php echo $shellHue; ?>" aria-hidden="true"><?php echo htmlspecialchars($shellInitials, ENT_QUOTES); ?></span>
+                <?php endif; ?>
+            </span>
+            <div class="who" id="meWho">
+                <span class="me-name"><?php echo htmlspecialchars($shellName, ENT_QUOTES); ?></span>
+                <span class="me-role"><?php echo htmlspecialchars($shellRoleLabel, ENT_QUOTES); ?></span>
             </div>
-            <a class="me-out" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>">Keluar</a>
+            <div class="me-more">
+                <button type="button" class="me-more-btn" id="meMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Menu akun" title="Menu akun"><?php echo pv_icon('more', 18); ?></button>
+                <div class="me-menu" id="meMenu" role="menu" hidden>
+                    <a role="menuitem" href="#akun"><?php echo pv_icon('user', 15); ?> Pengaturan akun</a>
+                    <a role="menuitem" class="danger" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>"><?php echo pv_icon('logout', 15); ?> Keluar</a>
+                </div>
+            </div>
         </div>
     </div>
 </aside>

@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.3.0 |
+| Versi aplikasi | 16.4.0 |
 | Tanggal dokumen | 19 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.19 |
+| Versi manual | 4.20 |
 
 ---
 
@@ -167,11 +167,24 @@ server dinyalakan ulang, atau koneksi ke server terputus.
 **Perlu diingat:** satu akun hanya aktif di satu perangkat. Bila akun dipakai di perangkat lain,
 perangkat sebelumnya otomatis keluar. Jangan memakai satu akun bersama-sama.
 
+**Mengatur akun sendiri.** Menu titik tiga (**⋮**) di samping nama Anda membuka dua pilihan:
+**Pengaturan akun** dan **Keluar**. Di **Pengaturan akun** Anda dapat mengganti nama pengguna,
+mengunggah foto profil (JPG, PNG, atau WEBP maksimal 2 MB), menghapus foto profil, dan mengganti
+kata sandi. Untuk mengganti kata sandi, masukkan dulu kata sandi sekarang; setelah cocok barulah
+dua kolom kata sandi baru muncul. Nama baru langsung berlaku untuk masuk dan tampil di sidebar;
+mengubah kata sandi tidak mengeluarkan sesi yang sedang Anda pakai.
+
+**Lupa kata sandi.** Di layar masuk pilih **Lupa kata sandi?**, isi nama pengguna, lalu pilih
+**Minta reset password**. Permintaan muncul di halaman **Pengguna** milik Admin. Setelah mengirim,
+layar menampilkan pesan **Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.**
+Admin akan mereset kata sandi dan menyampaikannya lewat saluran yang aman.
+
 ### 2.3 Siapa boleh melakukan apa
 
 | Kegiatan | Pengunjung | Kontributor | Admin |
 | --- | :---: | :---: | :---: |
 | Melihat Ringkasan, Viewer, Temuan, Laporan, Prosedur | Ya | Ya | Ya |
+| Mengubah nama, foto profil, dan kata sandi sendiri | Ya | Ya | Ya |
 | Menjalankan simulasi | Ya | Ya | Ya |
 | Mencetak dan mengunduh PDF laporan | Ya | Ya | Ya |
 | Mencatat dan mengubah temuan | — | Ya | Ya |
@@ -195,7 +208,9 @@ Setelah masuk, Anda berada di halaman **Ringkasan**. Susunan layar selalu sama:
 
 - **Menu kiri** untuk berpindah halaman, dikelompokkan menjadi Data lapangan, Pelaporan, dan
   Admin. Angka di samping **Temuan** menunjukkan temuan yang belum selesai.
-- **Nama dan peran** di kiri bawah, dengan tombol **Keluar**.
+- **Nama dan peran** di kiri bawah, dengan tombol titik tiga (**⋮**) untuk membuka
+  **Pengaturan akun** dan **Keluar**. Di tablet tombol itu berada di deretan ikon; di ponsel
+  berada di dalam menu yang dibuka lewat **☰**.
 - **Kotak pencarian** di atas untuk mencari tag, scene, atau temuan. Tekan **Ctrl + K** untuk
   langsung menuju kotak itu.
 - **Sakelar tema** di kanan atas untuk mengganti tampilan terang atau gelap.
@@ -311,10 +326,24 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
 5. Baca bagian **Perlu ditindak** untuk melihat temuan terdekat tenggat. Klik salah satu baris
    untuk membuka temuan itu di Viewer, atau pilih **Lihat semua temuan**.
 6. Pilih **Muat ulang** bila data berubah dari perangkat lain.
-7. Untuk keluar, pilih **Keluar** di kiri bawah, di samping nama Anda.
+7. Untuk membuka akun sendiri, pilih titik tiga (**⋮**) di samping nama Anda, lalu pilih
+   **Pengaturan akun**. Untuk keluar, pilih **Keluar** pada menu yang sama.
+8. Di **Pengaturan akun**, ubah **Nama pengguna** lalu pilih **Simpan nama**; nama baru langsung
+   tampil di sidebar. Pilih **Unggah foto** untuk mengganti foto profil atau **Hapus foto** untuk
+   kembali memakai inisial nama.
+9. Untuk mengganti kata sandi, pilih **Ubah kata sandi**, isi **Kata sandi sekarang**, lalu pilih
+   **Konfirmasi**. Setelah cocok, isi **Kata sandi baru** dan **Ulangi kata sandi baru**, lalu
+   pilih **Simpan kata sandi**. Kata sandi baru minimal 8 karakter, minimal 4 karakter berbeda,
+   dan tidak sama dengan nama pengguna.
 
 **Perlu diingat:** bila akun masih menunggu persetujuan, yang tampil adalah halaman pemberitahuan.
 Hubungi Admin agar permintaan Anda disetujui.
+
+**Bila lupa kata sandi:** pada layar masuk pilih **Lupa kata sandi?**. Kolom yang tampil hanya
+**Nama pengguna**. Isi nama pengguna, lalu pilih **Minta reset password**. Setelah itu layar
+menampilkan **Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.** Permintaan
+masuk ke halaman **Pengguna** milik Admin (buku Admin bagian 3.14); hubungi Admin bila perlu dipercepat.
+Anda dapat kembali ke layar masuk lewat **Kembali ke halaman masuk**.
 
 **Bila belum punya akun:** buka halaman masuk, pilih tab **Minta akses**, isi **Nama pengguna**,
 **Kata sandi**, dan **Ulangi kata sandi**, lalu pilih **Kirim permintaan**. Permintaan masuk ke
@@ -376,7 +405,10 @@ lengkap.
 7. Pilih **Hapus filter** untuk kembali ke daftar lengkap.
 
 Di ponsel, panel detail tampil di atas tabel daftar temuan sehingga Anda tidak perlu menggulir
-melewati daftar untuk membaca detail.
+melewati daftar untuk membaca detail. Di komputer, bila isi panel lebih tinggi daripada layar,
+panel detail bergulir sendiri tanpa menggeser daftar di sebelahnya. Roda mouse tetap menggeser
+panel meski penunjuk berada di atas lampiran atau **Riwayat status**; daftar yang sudah mencapai
+ujung meneruskan gulir ke panel.
 
 Temuan lewat tenggat ditandai merah dan muncul di **Perlu ditindak** pada Ringkasan. Temuan
 **Selesai** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
@@ -486,6 +518,8 @@ konfirmasi bila tautan tidak dipakai lagi.
 
 Detail scene menampilkan daftar **Keluar dari scene ini** dan **Masuk ke scene ini**. Keduanya
 menampilkan lima baris sekaligus; bila lebih, daftar bergulir sendiri di dalam panel detail.
+Bila isi panel detail melebihi tinggi layar, panel bergulir sendiri; setelah daftar mencapai
+ujungnya, gulir diteruskan ke panel.
 
 **Perlu diingat:** scene tidak dapat menjadi tujuan bagi dirinya sendiri. Menghapus scene juga
 menghapus semua tautan masuk dan keluar dari scene itu.
@@ -668,6 +702,11 @@ kode ini saat menghubungi bantuan.
 | E-107 | Akun terkunci sementara. Tunggu 15 menit. |
 | E-108 | Nama pengguna atau kata sandi salah. Periksa ejaan. |
 | E-115 | Koneksi terputus sehingga sesi berakhir. Sambungkan jaringan, lalu masuk lagi. |
+| E-913 | Kata sandi sekarang kosong atau salah. Ketik ulang kata sandi akun Anda. |
+| E-914 | Kata sandi baru dan konfirmasi tidak sama. Ketik ulang keduanya. |
+| E-915 | Nama pengguna tidak valid. Maksimal 50 karakter tanpa `< > " ' &`. |
+| E-916 | Foto profil tidak valid. Gunakan JPG, PNG, atau WEBP maksimal 2 MB. |
+| E-917 | Foto profil gagal disimpan. Coba lagi; hubungi Admin bila berulang. |
 | E-203 | Kesalahan database. Hubungi Admin dan sebutkan kode ini. |
 | E-208 | Penyimpanan unggahan penuh. Hapus media lama atau hubungi Admin. |
 | E-509 | Balasan nilai PI tidak valid. Periksa nama titik PI bersama tim TI. |

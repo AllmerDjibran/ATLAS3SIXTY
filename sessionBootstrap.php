@@ -143,11 +143,11 @@ function pv_refreshSessionUser(PDO $pdo): ?string {
     if (!isset($_SESSION['user'])) return null;
 
     if (!empty($_SESSION['user_id'])) {
-        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token FROM users WHERE id = ?');
+        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token, avatar FROM users WHERE id = ?');
         $stmt->execute([(int) $_SESSION['user_id']]);
     } else {
         // Sesi lama (sebelum user_id disimpan): cari lewat username
-        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token FROM users WHERE username = ? ORDER BY id LIMIT 1');
+        $stmt = $pdo->prepare('SELECT id, username, role, status, session_token, avatar FROM users WHERE username = ? ORDER BY id LIMIT 1');
         $stmt->execute([$_SESSION['user']]);
     }
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -168,6 +168,7 @@ function pv_refreshSessionUser(PDO $pdo): ?string {
     $_SESSION['user'] = $user['username'];
     $_SESSION['role'] = $user['role'];
     $_SESSION['status'] = $user['status'];
+    $_SESSION['avatar'] = (string) ($user['avatar'] ?? '');
     return null;
 }
 

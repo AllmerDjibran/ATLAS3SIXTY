@@ -62,6 +62,7 @@ CREATE TABLE `users` (
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `session_token` VARCHAR(64) NULL,
+  `avatar` VARCHAR(255) NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `ux_users_username` (`username`),
   CONSTRAINT `chk_users_role` CHECK (`role` IN ('admin', 'contributor', 'visitor')),
@@ -2539,6 +2540,18 @@ INSERT INTO `rp_share` (`token`, `file_name`, `folder`, `created_by`, `created_a
 COMMIT;
 
 -- Lanjutkan AUTO_INCREMENT mengikuti sqlite_sequence agar id lama tidak terpakai ulang.
+CREATE TABLE `password_reset_requests` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NOT NULL,
+  `username` VARCHAR(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `requested_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `handled_at` DATETIME NULL,
+  `handled_by` VARCHAR(191) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ux_prr_user` (`user_id`),
+  KEY `idx_prr_open` (`handled_at`, `requested_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 ALTER TABLE `scenes` AUTO_INCREMENT = 938;
 ALTER TABLE `users` AUTO_INCREMENT = 30;
 ALTER TABLE `tags` AUTO_INCREMENT = 292;

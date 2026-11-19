@@ -10,6 +10,7 @@ const AtlasShell = (() => {
     ringkasan: 'Ringkasan', viewer: 'Viewer 360°', temuan: 'Temuan', tag: 'Tag peralatan',
     tautan: 'Tautan scene', scene: 'Scene', laporan: 'Laporan', prosedur: 'Prosedur',
     pengguna: 'Pengguna', log: 'Log aktivitas', pengaturan: 'Pengaturan',
+    akun: 'Pengaturan akun',
   };
   const pages = {};
   const listeners = {};
@@ -95,7 +96,8 @@ const AtlasShell = (() => {
     if (!TITLES[r]) r = fallbackRoute();
     if (!r) return;
 
-    const link = routeLinks().find((a) => a.dataset.route === r);
+    // Halaman akun dibuka dari menu titik tiga di sidebar, bukan dari tautan navigasi.
+    const link = routeLinks().find((a) => a.dataset.route === r) || (r === 'akun' ? true : null);
     if (!link) {
       // Rute ada tetapi tidak boleh dibuka peran ini: kembali ke rute pertama yang tersedia.
       const fallback = fallbackRoute();
@@ -206,6 +208,31 @@ const AtlasShell = (() => {
     mobile.addEventListener('change', () => setDrawer(false));
   }
 
+  // Menu titik tiga di kaki sidebar: Pengaturan akun dan Keluar.
+  function wireAccountMenu() {
+    const btn = document.getElementById('meMenuBtn');
+    const menu = document.getElementById('meMenu');
+    if (!btn || !menu) return;
+    const close = (focusBtn = false) => {
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      if (focusBtn) btn.focus();
+    };
+    btn.addEventListener('click', () => {
+      const open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) menu.querySelector('a')?.focus();
+    });
+    menu.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => close()));
+    document.addEventListener('click', (event) => {
+      if (!menu.hidden && !menu.contains(event.target) && !btn.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !menu.hidden) close(true);
+    });
+  }
+
   function wireSearch() {
     const form = document.getElementById('shellSearch');
     const input = document.getElementById('shellSearchInput');
@@ -246,6 +273,7 @@ const AtlasShell = (() => {
     if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
     syncThemeSwitch();
     wireDrawer(app);
+    wireAccountMenu();
     wireSearch();
     renderNavCounts();
     window.addEventListener('hashchange', route);

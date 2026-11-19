@@ -3,6 +3,9 @@
 // status tab ditentukan server (mode=register atau pesan hasil pendaftaran).
 if (!$isLoggedIn):
     $pvAuthMode = (isset($_GET['mode']) && $_GET['mode'] === 'register') ? 'register' : 'login';
+    if (isset($_GET['mode']) && $_GET['mode'] === 'reset') {
+        $pvAuthMode = 'reset';
+    }
     if (isset($_SESSION['reg_message'])) {
         $pvAuthMode = 'register';
     }
@@ -10,6 +13,14 @@ if (!$isLoggedIn):
     unset($_SESSION['login_error']);
     $pvRegMessage = (string) ($_SESSION['reg_message'] ?? '');
     unset($_SESSION['reg_message']);
+    // Hasil permintaan lupa kata sandi (sekali tampil, lalu dibersihkan).
+    $pvResetMessage = (string) ($_SESSION['reset_message'] ?? '');
+    unset($_SESSION['reset_message']);
+    $pvResetError = (string) ($_SESSION['reset_error'] ?? '');
+    unset($_SESSION['reset_error']);
+    if ($pvResetMessage !== '' || $pvResetError !== '') {
+        $pvAuthMode = 'reset';
+    }
     // Alasan sesi berakhir dari server dinyalakan ulang disimpan singkat di sesi
     // (cookie tidak terbaca pada request yang sama saat sesi dibuang).
     $pvLogoutReason = '';
@@ -41,10 +52,14 @@ if (!$isLoggedIn):
         <div class="auth-form">
             <p class="brand auth-title">ATLAS 3SIXTY</p>
 
+            <?php if ($pvAuthMode !== 'reset'): ?>
             <div class="tabs" role="tablist" style="margin-bottom:0">
                 <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'login' ? 'true' : 'false' ?>" onclick="location.href='index.php'">Masuk</button>
                 <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'register' ? 'true' : 'false' ?>" onclick="location.href='index.php?mode=register'">Minta akses</button>
             </div>
+            <?php else: ?>
+            <h2 class="auth-sub">Lupa kata sandi</h2>
+            <?php endif; ?>
 
             <?php if ($pvLogoutNotice !== ''): ?>
             <div class="notice" style="margin-top:24px"><?= htmlspecialchars($pvLogoutNotice, ENT_QUOTES) ?> Masuk lagi untuk melanjutkan.</div>
@@ -71,7 +86,30 @@ if (!$isLoggedIn):
 
                 <button class="btn primary" type="submit">Masuk <?php echo pv_icon('arrow-right', 16); ?></button>
             </form>
+            <p class="small auth-alt"><a href="index.php?mode=reset">Lupa kata sandi?</a></p>
             <p class="small muted" style="margin-top:16px">Lima kali salah kata sandi mengunci akun selama 15 menit.</p>
+            <?php elseif ($pvAuthMode === 'reset'): ?>
+            <?php if ($pvResetMessage !== ''): ?>
+            <div class="notice" role="status" style="margin-top:24px"><?= htmlspecialchars($pvResetMessage, ENT_QUOTES) ?></div>
+            <a class="btn primary" href="index.php" style="margin-top:16px">Kembali ke halaman masuk <?php echo pv_icon('arrow-right', 16); ?></a>
+            <?php else: ?>
+            <p class="small muted" style="margin-top:24px">Masukkan nama pengguna. Permintaan akan muncul di halaman Pengguna untuk ditangani admin.</p>
+            <form id="resetForm" method="POST" action="auth.php" autocomplete="off">
+                <input type="hidden" name="action_type" value="reset_request">
+                <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
+
+                <div class="field">
+                    <label for="resetUser">Nama pengguna</label>
+                    <input class="input" id="resetUser" name="resetUser" autocomplete="username" autofocus required>
+                    <?php if ($pvResetError !== ''): ?>
+                    <span class="err" role="alert"><?= htmlspecialchars($pvResetError, ENT_QUOTES) ?></span>
+                    <?php endif; ?>
+                </div>
+
+                <button class="btn primary" type="submit">Minta reset password <?php echo pv_icon('arrow-right', 16); ?></button>
+            </form>
+            <p class="small auth-alt"><a href="index.php">Kembali ke halaman masuk</a></p>
+            <?php endif; ?>
             <?php else: ?>
             <form id="registerForm" method="POST" action="auth.php" autocomplete="off">
                 <input type="hidden" name="action_type" value="register">

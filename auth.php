@@ -175,6 +175,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: index.php');
             exit;
         }
+        if ($action_type === 'reset_request') {
+            $_SESSION['reset_error'] = 'Sesi formulir kedaluwarsa, silakan coba lagi. (Kode E-106)';
+            header('Location: index.php?mode=reset');
+            exit;
+        }
         pv_csrfReject();
     }
 
@@ -243,6 +248,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header("Location: index.php");
         exit;
 
+    // 1b. PERMINTAAN RESET KATA SANDI (lupa kata sandi)
+    } else if ($action_type === 'reset_request') {
+        $resetUser = trim($_POST['resetUser'] ?? '');
+        if ($resetUser === '') {
+            $_SESSION['reset_error'] = 'Username wajib diisi. (Kode E-109)';
+            header('Location: index.php?mode=reset');
+            exit;
+        }
+        // Jawaban selalu sama supaya daftar akun tidak bisa diperiksa dari layar masuk.
+        $stmt = $pdo->prepare("SELECT id, username, role FROM users WHERE username COLLATE utf8mb4_unicode_ci = ? ORDER BY id LIMIT 1");
+        $stmt->execute([$resetUser]);
+        $resetAccount = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($resetAccount) {
+            // Permintaan berulang dalam 10 menit tidak memperbarui waktu maupun
+            // menambah log, agar formulir publik ini tidak bisa membanjiri audit.
+            $stmt = $pdo->prepare("SELECT id FROM password_reset_requests
+                           WHERE user_id = ? AND handled_at IS NULL
+                             AND requested_at >= UTC_TIMESTAMP() - INTERVAL 10 MINUTE");
+            $stmt->execute([(int) $resetAccount['id']]);
+            if ($stmt->fetchColumn() === false) {
+                $stmt = $pdo->prepare("INSERT INTO password_reset_requests (user_id, username, requested_at)
+                               VALUES (?, ?, UTC_TIMESTAMP())
+                               ON DUPLICATE KEY UPDATE username = VALUES(username),
+                                   requested_at = VALUES(requested_at),
+                                   handled_at = NULL, handled_by = NULL");
+                $stmt->execute([(int) $resetAccount['id'], (string) $resetAccount['username']]);
+                activityLog($pdo, 'auth', 'auth.password_reset_request',
+                    "Permintaan reset kata sandi untuk akun '{$resetAccount['username']}'.",
+                    ['username' => $resetAccount['username']], [
+                        'severity' => 'warning',
+                        'username' => $resetAccount['username'],
+                        'role' => $resetAccount['role'],
+                        'entity' => 'akun',
+                        'entity_id' => $resetAccount['username'],
+                    ]);
+            }
+        }
+        $_SESSION['reset_message'] = 'Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.';
+        header('Location: index.php?mode=reset');
+        exit;
+
     // 2. PROSES LOGIN
     } else if ($action_type === 'login') {
         $inputUser = trim($_POST['inputUser'] ?? '');
@@ -280,6 +326,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user'] = $user['username'];
                 $_SESSION['role'] = $user['role'];
                 $_SESSION['status'] = $user['status'];
+                $_SESSION['avatar'] = (string) ($user['avatar'] ?? '');
                 $_SESSION['token'] = $token;
                 
                 // Hapus pesan error login sebelumnya jika ada

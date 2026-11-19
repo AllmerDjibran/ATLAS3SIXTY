@@ -68,7 +68,7 @@ try {
     // 2. Ambil data dengan LIMIT, OFFSET, dan pengurutan status
     // Kolom dipilih eksplisit agar hash password tidak pernah ikut dibaca/dikirim.
     // last_seen (UTC) dipakai layar Pengguna versi baru untuk kolom "terakhir aktif".
-    $cols = 'u.id, u.username, u.role, u.status, u.created_at, u.updated_at, p.last_seen';
+    $cols = 'u.id, u.username, u.role, u.status, u.avatar, u.created_at, u.updated_at, p.last_seen';
     $order = "ORDER BY u.created_at ASC,
                 CASE u.status
                     WHEN 'pending' THEN 1

@@ -240,6 +240,23 @@ const ATLAS_ERROR_BY_MODULE = [
         'Rentang tanggal log tidak valid.' => 'E-912',
         'Aksi tidak dikenali.' => 'E-201',
     ],
+    'akun' => [
+        'Kata sandi sekarang wajib diisi.' => 'E-913',
+        'Kata sandi sekarang salah.' => 'E-913',
+        'Kata sandi baru dan konfirmasi tidak sama.' => 'E-914',
+        'Username wajib diisi.' => 'E-915',
+        'Username maksimal 50 karakter dan tidak boleh mengandung karakter < > " \' &.' => 'E-915',
+        'Username sudah digunakan oleh akun lain.' => 'E-902',
+        'Tidak ada foto profil yang diunggah.' => 'E-916',
+        'Ukuran foto profil maksimal 2 MB.' => 'E-916',
+        'Format foto profil harus JPG, PNG, atau WEBP.' => 'E-916',
+        'Isi foto profil tidak sesuai dengan formatnya.' => 'E-916',
+        'Gagal membuat folder foto profil.' => 'E-917',
+        'Gagal menyimpan foto profil.' => 'E-917',
+        'ID permintaan tidak valid.' => 'E-918',
+        'Permintaan reset tidak ditemukan (mungkin sudah ditangani).' => 'E-918',
+        'Akun tidak ditemukan.' => 'E-906',
+    ],
     'pengaturan' => [
         'Base URL tidak valid (harus URL lengkap dengan http:// atau https://, mis. https://server/piwebapi).' => 'E-908',
         'Base URL PI tidak boleh memuat nama pengguna atau kata sandi.' => 'E-908',
@@ -274,6 +291,10 @@ const ATLAS_ERROR_PREFIX_BY_MODULE = [
         'Username ' => 'E-901',
         'Password ' => 'E-901',
     ],
+    'akun' => [
+        // Kebijakan kata sandi (pv_passwordPolicyError) memakai awalan "Password ".
+        'Password ' => 'E-901',
+    ],
 ];
 
 // Akhiran pesan dinamis; mis. "<label> tidak ditemukan (mungkin sudah dihapus)."
@@ -297,6 +318,8 @@ function atlasErrorModule(string $script = ''): string
         'userManagement.php' => 'pengguna',
         'activityLogController.php' => 'pengguna',
         'piController.php' => 'pengaturan',
+        'accountController.php' => 'akun',
+        'passwordResetController.php' => 'akun',
     ];
     return $map[$file] ?? 'umum';
 }
@@ -312,6 +335,7 @@ function atlasErrorFallback(string $module): string
         'prosedur' => 'E-899',
         'pengguna' => 'E-999',
         'pengaturan' => 'E-998',
+        'akun' => 'E-919',
     ];
     return $map[$module] ?? 'E-299';
 }

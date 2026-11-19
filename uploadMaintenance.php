@@ -1,6 +1,6 @@
 <?php
 // Audit dan pembersihan file uploads yang tidak lagi direferensikan database.
-// Hanya menyentuh folder panorama, lampiran, dan datasheet di uploads.
+// Hanya menyentuh folder panorama, lampiran, datasheet, dan foto profil di uploads.
 
 require_once __DIR__ . '/databaseConnection.php';
 
@@ -19,6 +19,7 @@ function uploadRootDirs(): array
         'panos'        => __DIR__ . '/uploads/panos',
         'observations' => __DIR__ . '/uploads/observations',
         'datasheets'   => __DIR__ . '/uploads/datasheets',
+        'avatars'      => __DIR__ . '/uploads/avatars',
     ];
 }
 
@@ -32,6 +33,7 @@ function uploadCategoryForPath(string $path): ?string
         return 'observation_media';
     }
     if (strpos($path, 'uploads/datasheets/') === 0) return 'datasheet';
+    if (strpos($path, 'uploads/avatars/') === 0) return 'avatar';
     return null;
 }
 
@@ -119,6 +121,11 @@ function uploadReferencedPaths(PDO $pdo): array
     $stmt = $pdo->query("SELECT datasheet_url FROM tags WHERE datasheet_url IS NOT NULL AND datasheet_url <> ''");
     foreach ($stmt as $row) {
         $refs[uploadNormalizePath((string) $row['datasheet_url'])] = true;
+    }
+
+    $stmt = $pdo->query("SELECT avatar FROM users WHERE avatar IS NOT NULL AND avatar <> ''");
+    foreach ($stmt as $row) {
+        $refs[uploadNormalizePath((string) $row['avatar'])] = true;
     }
     return $refs;
 }
