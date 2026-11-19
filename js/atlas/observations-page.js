@@ -110,7 +110,7 @@ const AtlasObservations = (() => {
       <div class="body">
         ${o.description ? `<p>${escapeHtml(o.description)}</p>` : ''}
         <div><h3 class="section-title">Lampiran</h3>${media.length ? `<div class="media-row">${media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Buka lampiran ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : '<p class="muted">Belum ada foto atau video.</p>'}</div>
-        <div><h3 class="section-title">Riwayat status</h3><ol class="timeline">${history.map((x) => `<li><time>${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(x.changed_at)))}</time><span><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span> <span class="muted">oleh ${escapeHtml(x.changed_by || '-')}</span></span></li>`).join('')}</ol></div>
+        <div><h3 class="section-title">Riwayat status</h3><ol class="timeline scroll-5">${history.map((x) => `<li><time>${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(x.changed_at)))}</time><span class="tl-main"><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span><span class="muted tl-by">oleh ${escapeHtml(x.changed_by || '-')}</span></span></li>`).join('')}</ol></div>
         ${write ? `<div class="det-actions">
           <label class="sr" for="detStatus">Ubah status</label><select class="select" id="detStatus" data-requires="write">${['Open', 'In Progress', 'Closed'].map((x) => `<option value="${x}" ${o.status === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select>
           <button type="button" class="btn primary" id="detSaveStatus" data-requires="write">Simpan status</button>

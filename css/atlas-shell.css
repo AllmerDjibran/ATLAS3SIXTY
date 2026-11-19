@@ -182,6 +182,9 @@ body:not(.app-shell-body) {
     .report-layout > .rp-left { order: 1; }
     .report-layout > .rp-side { order: 2; }
     .report-layout > .paper-wrap { order: 3; }
+    /* Panel yang ditumpuk di atas dokumen tidak perlu menempel. */
+    .report-layout > .rp-left,
+    .report-layout > .rp-side { position: static; }
 }
 
 /* Tablet dan layar lebih kecil: daftar + detail, editor, dan pengaturan menumpuk. */
@@ -278,6 +281,15 @@ body:not(.app-shell-body) {
         align-items: stretch;
     }
     .atlas-toast { max-width: none; }
+
+    /* HP: panel detail Temuan dan Tautan scene ditampilkan di atas tabel agar tidak perlu
+       menggulir melewati daftar panjang; tabel peran Pengguna juga naik ke atas antrean. */
+    .pane-split > #obsDetailWrap { order: 1; }
+    .pane-split > .obs-list { order: 2; }
+    .links-split > .detail { order: 1; }
+    .links-split > .links-table { order: 2; }
+    .users-split { display: flex; flex-direction: column; gap: var(--gap); }
+    .users-split > .users-side { order: -1; }
 }
 
 @media (max-width: 640px) {

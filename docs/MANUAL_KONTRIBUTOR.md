@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.1.9 |
-| Tanggal dokumen | 18 November 2026 |
+| Versi aplikasi | 16.3.0 |
+| Tanggal dokumen | 19 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.14 |
+| Versi manual | 4.19 |
 
 ---
 
@@ -339,6 +339,11 @@ memakai aplikasi selama permintaan masih menunggu.
      biru untuk **Terbuka**, kuning untuk **Dikerjakan**, dan hijau untuk **Selesai**. Tanda
      berbentuk belah ketupat pada **pita horizon** juga mengikuti warna status itu, sehingga arah
      temuan **Terbuka** tampak biru dan **Dikerjakan** kuning.
+     Foto dan video tampil sebagai gambar kecil di bawah keterangan. Pilih salah satu untuk
+     melihatnya berukuran besar; pada penampil besar tersedia **Sebelumnya**, **Berikutnya**,
+     dan **Tutup**.
+     Daftar **Temuan di scene ini** menampilkan lima temuan sekaligus. Bila jumlahnya lebih,
+     daftar bergulir sendiri sehingga peta **Posisi di area** di bawahnya tidak terdorong.
    - **Tautan** langsung membawa Anda ke scene tujuan; panel tidak terbuka.
 7. Bila scene memiliki koordinat, klik scene lain pada peta **Posisi di area** untuk berpindah.
 
@@ -369,6 +374,9 @@ lengkap.
 5. Di panel detail, pilih **Lihat di Viewer** untuk melihat lokasi temuan di panorama.
 6. Pilih **Unduh CSV** bila daftar perlu diolah di Excel. Isi CSV mengikuti filter yang aktif.
 7. Pilih **Hapus filter** untuk kembali ke daftar lengkap.
+
+Di ponsel, panel detail tampil di atas tabel daftar temuan sehingga Anda tidak perlu menggulir
+melewati daftar untuk membaca detail.
 
 Temuan lewat tenggat ditandai merah dan muncul di **Perlu ditindak** pada Ringkasan. Temuan
 **Selesai** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
@@ -405,8 +413,9 @@ Ikon di depan judul menunjukkan jenis temuan.
 3. Pilih **Ubah** untuk memperbaiki judul, jenis, PIC, tenggat, deskripsi, atau lampiran.
 4. Pilih **Hapus** bila temuan memang tidak berlaku, lalu konfirmasi.
 
-Riwayat status mencatat siapa yang mengubah dan kapan. Gunakan itu untuk menelusuri kembali
-perubahan sebelum menyimpulkan sesuatu.
+Riwayat status mencatat siapa yang mengubah dan kapan dan menampilkan lima catatan sekaligus.
+Bila catatannya lebih, daftar bergulir sendiri di dalam panel. Gunakan riwayat untuk menelusuri
+kembali perubahan sebelum menyimpulkan sesuatu.
 
 **Saran:** ambil foto dari beberapa sudut dan sebutkan lokasi serta bagian alat yang bermasalah di
 deskripsi.
@@ -429,16 +438,24 @@ deskripsi.
 | **Ikon, Tautan, Keterangan** | Simbol di panorama, alamat referensi, dan penjelasan singkat alat. |
 | **Equipment ID, Tanggal pasang, Pabrikan, Model, Spesifikasi, Lokasi** | Identitas dan data teknis peralatan. |
 | **Titik PI, Satuan PI, Nama variabel PI** | Titik data proses yang dipantau, satuannya, dan nama yang tampil. |
-| **Batas basi PI (menit)** | 1–10080 menit; kosongkan untuk memakai batas dari Pengaturan. |
+| **Batas expired PI (menit)** | 1–10080 menit; kosongkan untuk memakai batas dari Pengaturan. |
 | **Datasheet** | URL file atau unggahan PDF maksimal 20 MB; bila keduanya diisi, file yang dipakai. |
 
 4. Pilih **Simpan**.
 
+Gunakan kotak pencarian, pilihan **Semua area**, dan pilihan **Semua scene** untuk mempersempit
+daftar tag. Kolom **Pabrikan** dan **Model** yang masih kosong menampilkan tulisan abu-abu sebagai
+petunjuk.
+
 **Mengubah beberapa tag sekaligus:**
 
-1. Ubah **Keterangan**, **Pabrikan**, atau **Model** langsung di dalam sel tabel.
-2. Sel yang berubah ditandai kuning.
-3. Pilih **Simpan semua** untuk menyimpan, atau **Buang perubahan** untuk membatalkan.
+1. Ubah **Keterangan**, **Pabrikan**, atau **Model** langsung di dalam sel tabel, atau klik
+   panah di samping nomor tag untuk membuka baris **Semua data**.
+2. Baris **Semua data** menampilkan seluruh isian yang bisa disunting: nomor tag, ikon,
+   Equipment ID, tanggal pasang, spesifikasi, lokasi, titik PI, satuan PI, nama variabel PI,
+   batas expired PI, dan tautan.
+3. Isian yang berubah ditandai kuning.
+4. Pilih **Simpan semua** untuk menyimpan, atau **Buang perubahan** untuk membatalkan.
 
 **Mengunggah datasheet:** pilih **Unggah** pada baris tag, atau **Ganti** bila sudah ada. File
 harus PDF maksimal 20 MB.
@@ -454,7 +471,9 @@ dipastikan; nilai yang tampil dapat disesuaikan setelah pengujian bersama tim TI
 
 **Prasyarat:** sudah masuk (3.1) dan minimal dua scene sudah dibuat (3.8).
 
-1. Buka **Tautan scene**, lalu pilih scene asal.
+1. Buka **Tautan scene**, lalu pilih scene asal. Kotak pencarian, pilihan **Semua area**, dan
+   pilihan scene mempersempit daftar; memilih scene pada pilihan itu langsung membuka detailnya.
+   Di ponsel, detail scene tampil di atas tabel.
 2. Pilih **Tambah tautan dari [nama scene]**.
 3. Klik titik pada panorama scene asal untuk memasang pin.
 4. Tentukan **Scene tujuan** (wajib), **Label panah** (misalnya “Ke kolom T-101”), **Arah panah**, dan
@@ -464,6 +483,9 @@ dipastikan; nilai yang tampil dapat disesuaikan setelah pengujian bersama tim TI
 
 Pilih **Ubah** pada baris tautan untuk memperbaiki tujuan, label, atau arah. Pilih **Hapus** lalu
 konfirmasi bila tautan tidak dipakai lagi.
+
+Detail scene menampilkan daftar **Keluar dari scene ini** dan **Masuk ke scene ini**. Keduanya
+menampilkan lima baris sekaligus; bila lebih, daftar bergulir sendiri di dalam panel detail.
 
 **Perlu diingat:** scene tidak dapat menjadi tujuan bagi dirinya sendiri. Menghapus scene juga
 menghapus semua tautan masuk dan keluar dari scene itu.
@@ -475,7 +497,7 @@ menghapus semua tautan masuk dan keluar dari scene itu.
 **Membuat scene:**
 
 1. Buka **Scene**, lalu pilih **Scene baru**.
-2. Pilih foto 360° (wajib untuk scene baru): JPG atau PNG, maksimal 50 MB, panorama penuh 2:1.
+2. Pilih **Unggah Foto 360** (wajib untuk scene baru): JPG atau PNG, maksimal 50 MB, panorama penuh 2:1.
 3. Isi formulir:
 
 | Isian | Keterangan |
@@ -519,6 +541,9 @@ Sebaiknya ID scene tidak diubah setelah dipakai di laporan atau prosedur.
 
 Pratinjau, hasil cetak, PDF, isi pustaka, dan lampiran email memakai isi yang sama. PDF dibuat
 dari teks asli sehingga dapat dipilih, dicari, dan tetap tajam saat diperbesar.
+
+Bila dokumen lebih panjang dari layar, panel **Template** di kiri dan **Kirim dan simpan** di kanan
+ikut bergulir sehingga tetap terlihat selama Anda memeriksa pratinjau.
 
 **Perlu diingat:** bila template belum punya bagian, pratinjau kosong. Hubungi Admin untuk
 melengkapi template.
@@ -587,7 +612,7 @@ bila nama Anda belum ada di daftar peserta.
 | Pencarian tidak menemukan data | Ejaan berbeda atau data belum ada. | Coba ID persis dan periksa ejaan. |
 | Panorama hitam atau kosong | Tampilan 3D diblokir atau file foto hilang. | Izinkan tampilan 3D; hubungi Admin bila file hilang. |
 | Peta tidak muncul | Tidak ada koneksi internet. | Hubungkan internet atau isi koordinat manual. |
-| Nilai proses tidak muncul atau berwarna merah | Tag belum terhubung, PI belum diatur, atau nilai sudah basi. | Periksa titik PI pada tag; hubungi Admin. |
+| Nilai proses tidak muncul atau berwarna merah | Tag belum terhubung, PI belum diatur, atau nilai sudah expired. | Periksa titik PI pada tag; hubungi Admin. |
 | Email laporan tidak terkirim | Pengaturan email belum lengkap. | Periksa tab **Riwayat**, lalu hubungi Admin. |
 | Lampiran email tidak ada | **Lampirkan PDF** dimatikan saat mengirim. | Kirim ulang dengan lampiran aktif. |
 | Tautan unduh laporan tidak berlaku | Sudah lebih dari 30 hari. | Kirim ulang laporan. |
@@ -648,7 +673,8 @@ kode ini saat menghubungi bantuan.
 | E-509 | Balasan nilai PI tidak valid. Periksa nama titik PI bersama tim TI. |
 | E-510 | Kualitas data PI buruk. Hubungi tim TI. |
 | E-511 | Permintaan nilai PI ditolak atau gagal di server PI. Periksa nama titik dan koneksi bersama tim TI. |
-| E-908 | Pengaturan PI tidak valid atau belum diatur. Periksa alamat, akun, dan batas basi. |
+| E-908 | Pengaturan PI tidak valid atau belum diatur. Periksa alamat (http/https tanpa kredensial), akun, dan batas expired. |
+| E-909 | Permintaan PI melewati batas waktu. Periksa jaringan/server PI, lalu tekan **Coba lagi**. |
 
 | Kode | Arti dan tindakan |
 | --- | --- |

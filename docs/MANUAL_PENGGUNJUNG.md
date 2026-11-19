@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.1.9 |
-| Tanggal dokumen | 18 November 2026 |
+| Versi aplikasi | 16.3.0 |
+| Tanggal dokumen | 19 November 2026 |
 | Untuk | Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi |
-| Versi manual | 4.14 |
+| Versi manual | 4.19 |
 
 ---
 
@@ -328,6 +328,11 @@ memakai aplikasi selama permintaan masih menunggu.
      biru untuk **Terbuka**, kuning untuk **Dikerjakan**, dan hijau untuk **Selesai**. Tanda
      berbentuk belah ketupat pada **pita horizon** juga mengikuti warna status itu, sehingga arah
      temuan **Terbuka** tampak biru dan **Dikerjakan** kuning.
+     Foto dan video tampil sebagai gambar kecil di bawah keterangan. Pilih salah satu untuk
+     melihatnya berukuran besar; pada penampil besar tersedia **Sebelumnya**, **Berikutnya**,
+     dan **Tutup**.
+     Daftar **Temuan di scene ini** menampilkan lima temuan sekaligus. Bila jumlahnya lebih,
+     daftar bergulir sendiri sehingga peta **Posisi di area** di bawahnya tidak terdorong.
    - **Tautan** langsung membawa Anda ke scene tujuan; panel tidak terbuka.
 7. Bila scene memiliki koordinat, klik scene lain pada peta **Posisi di area** untuk berpindah.
 
@@ -359,6 +364,9 @@ lengkap.
 6. Pilih **Unduh CSV** bila daftar perlu diolah di Excel. Isi CSV mengikuti filter yang aktif.
 7. Pilih **Hapus filter** untuk kembali ke daftar lengkap.
 
+Di ponsel, panel detail tampil di atas tabel daftar temuan sehingga Anda tidak perlu menggulir
+melewati daftar untuk membaca detail.
+
 Temuan lewat tenggat ditandai merah dan muncul di **Perlu ditindak** pada Ringkasan. Temuan
 **Selesai** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
 yang sama di seluruh aplikasi: **Terbuka** biru, **Dikerjakan** kuning, dan **Selesai** hijau.
@@ -384,7 +392,7 @@ Ikon di depan judul menunjukkan jenis temuan.
 8. Klik nama berkas pada **Datasheet** untuk membuka dokumen PDF peralatan di tab baru.
 
 Badge kecil di samping hotspot menampilkan nilai terakhir tanpa harus membuka panel. Badge berubah
-merah saat nilainya basi. Bila tag sulit ditemukan di panorama, tekan **Ctrl + K** dan cari nomor
+merah saat nilainya expired. Bila tag sulit ditemukan di panorama, tekan **Ctrl + K** dan cari nomor
 tag-nya.
 
 **Catatan:** fitur nilai proses PI masih dalam tahap pengujian karena server PI di lokasi Anda belum
@@ -423,6 +431,9 @@ membuka, dan mengunduh, tetapi tidak dapat menghapus dokumen atau mengubah catat
 
 Pratinjau, hasil cetak, PDF, isi pustaka, dan lampiran email memakai isi yang sama. PDF dibuat
 dari teks asli sehingga dapat dipilih, dicari, dan tetap tajam saat diperbesar.
+
+Bila dokumen lebih panjang dari layar, panel **Template** di kiri dan **Kirim dan simpan** di kanan
+ikut bergulir sehingga tetap terlihat selama Anda memeriksa pratinjau.
 
 **Perlu diingat:** bila template belum punya bagian, pratinjau kosong. Hubungi Admin untuk
 melengkapi template.
@@ -477,7 +488,7 @@ bila nama Anda belum ada di daftar peserta.
 | Pencarian tidak menemukan data | Ejaan berbeda atau data belum ada. | Coba ID persis dan periksa ejaan. |
 | Panorama hitam atau kosong | Tampilan 3D diblokir atau file foto hilang. | Izinkan tampilan 3D; hubungi Admin bila file hilang. |
 | Peta tidak muncul | Tidak ada koneksi internet. | Hubungkan internet atau isi koordinat manual. |
-| Nilai proses tidak muncul atau berwarna merah | Tag belum terhubung, PI belum diatur, atau nilai sudah basi. | Periksa titik PI pada tag; hubungi Admin. |
+| Nilai proses tidak muncul atau berwarna merah | Tag belum terhubung, PI belum diatur, atau nilai sudah expired. | Periksa titik PI pada tag; hubungi Admin. |
 | Email laporan tidak terkirim | Pengaturan email belum lengkap. | Periksa tab **Riwayat**, lalu hubungi Admin. |
 | Lampiran email tidak ada | **Lampirkan PDF** dimatikan saat mengirim. | Kirim ulang dengan lampiran aktif. |
 | Tautan unduh laporan tidak berlaku | Sudah lebih dari 30 hari. | Kirim ulang laporan. |
@@ -527,7 +538,8 @@ kode ini saat menghubungi bantuan.
 | E-509 | Balasan nilai PI tidak valid. Periksa nama titik PI bersama tim TI. |
 | E-510 | Kualitas data PI buruk. Hubungi tim TI. |
 | E-511 | Permintaan nilai PI ditolak atau gagal di server PI. Periksa nama titik dan koneksi bersama tim TI. |
-| E-908 | Pengaturan PI tidak valid atau belum diatur. Periksa alamat, akun, dan batas basi. |
+| E-908 | Pengaturan PI tidak valid atau belum diatur. Periksa alamat (http/https tanpa kredensial), akun, dan batas expired. |
+| E-909 | Permintaan PI melewati batas waktu. Periksa jaringan/server PI, lalu tekan **Coba lagi**. |
 
 ### 4.4 Menghubungi bantuan
 

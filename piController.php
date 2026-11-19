@@ -15,9 +15,30 @@ require_once __DIR__ . '/activityLog.php';
 header('Content-Type: application/json; charset=utf-8');
 
 const PI_PASS_PLACEHOLDER = '••••••••';
+// Batas total untuk satu permintaan batch/uji. Tanpa ini, cache WebId dingin
+// atau server PI yang lambat dapat membuat satu request berjalan sangat lama.
+const PI_REQUEST_BUDGET_SECONDS = 25;
 
 function piRespond($payload, $code = null) {
     httpRespond($payload, $code);
+}
+
+function piDeadlineStart($seconds = PI_REQUEST_BUDGET_SECONDS) {
+    $GLOBALS['PI_DEADLINE'] = microtime(true) + max(1, (int) $seconds);
+}
+
+function piDeadlineRemaining() {
+    $deadline = (float) ($GLOBALS['PI_DEADLINE'] ?? 0);
+    return $deadline > 0 ? $deadline - microtime(true) : null;
+}
+
+function piDeadlineExceeded() {
+    $remaining = piDeadlineRemaining();
+    return $remaining !== null && $remaining <= 0;
+}
+
+function piTimeoutMessage() {
+    return 'Gagal terhubung ke PI Web API: batas waktu permintaan terlampaui.';
 }
 
 function piApproved() {
@@ -44,8 +65,12 @@ function piSetSetting(PDO $pdo, $key, $value) {
 function piConfig(PDO $pdo) {
     //baseUrl diisi persis seperti di AssetVerse, mis. https://server/piwebapi/
     $baseUrl = rtrim(piSetting($pdo, 'pi_base_url'), '/');
-    // Hanya HTTP(S) yang boleh dipanggil curl; nilai lama tanpa skema diabaikan.
-    if ($baseUrl !== '' && !in_array(strtolower((string) parse_url($baseUrl, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+    // Hanya HTTP(S) tanpa kredensial di URL yang boleh dipanggil curl; nilai
+    // lama tanpa skema atau dengan userinfo diabaikan.
+    $baseParts = $baseUrl === '' ? null : parse_url($baseUrl);
+    if ($baseUrl !== '' && (!is_array($baseParts)
+        || !in_array(strtolower((string) ($baseParts['scheme'] ?? '')), ['http', 'https'], true)
+        || isset($baseParts['user']) || isset($baseParts['pass']))) {
         $baseUrl = '';
     }
     return [
@@ -70,42 +95,83 @@ function piHttp($method, $url, $config, $body = null) {
         return [false, 'PI Web API base URL belum dikonfigurasi.', 0];
     }
 
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST => $method,
-        CURLOPT_TIMEOUT => 30,
-        CURLOPT_CONNECTTIMEOUT => 15,
-        CURLOPT_HTTPHEADER => ['Accept: application/json'],
-        CURLOPT_SSL_VERIFYPEER => !$config['insecureTls'],
-        CURLOPT_SSL_VERIFYHOST => $config['insecureTls'] ? 0 : 2,
-        // Hanya HTTP(S): cegah file://, gopher://, dan skema lain lewat curl.
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-    ]);
-    if ($config['username'] !== '') {
-        // PI Web API umumnya memakai Windows Integrated Auth (Negotiate/NTLM);
-        // biarkan curl tawar-menawar metode yang didukung server.
-        curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC | CURLAUTH_NTLM | CURLAUTH_GSSNEGOTIATE);
-        curl_setopt($ch, CURLOPT_USERNAME, $config['username']);
-        curl_setopt($ch, CURLOPT_PASSWORD, $config['password']);
-    }
-    if ($body !== null) {
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'Accept: application/json']);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+    if (piDeadlineExceeded()) {
+        return [false, piTimeoutMessage(), 0];
     }
 
-    $raw = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
+    $request = function ($basicHeader = false) use ($method, $url, $config, $body) {
+        $remaining = piDeadlineRemaining();
+        $timeout = $remaining === null ? 30 : max(1, (int) ceil(min(30, $remaining)));
+        $connectTimeout = $remaining === null ? 15 : max(1, (int) ceil(min(15, $remaining)));
+        $headers = $body !== null
+            ? ['Content-Type: application/json', 'Accept: application/json']
+            : ['Accept: application/json'];
+        if ($basicHeader) {
+            // Aplikasi lama mengirim Basic langsung. Header eksplisit membuat
+            // server/proxy yang tidak mengirim tantangan tetap bisa diautentikasi.
+            $headers[] = 'Authorization: Basic ' . base64_encode($config['username'] . ':' . $config['password']);
+        }
+
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_SSL_VERIFYPEER => !$config['insecureTls'],
+            CURLOPT_SSL_VERIFYHOST => $config['insecureTls'] ? 0 : 2,
+            // Hanya HTTP(S): cegah file://, gopher://, dan skema lain lewat curl.
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            // Ikuti redirect HTTP(S) terbatas (mis. http -> https). Kredensial
+            // tidak diteruskan ke host lain karena CURLOPT_UNRESTRICTED_AUTH tidak dipakai.
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_POSTREDIR => CURL_REDIR_POST_ALL,
+        ]);
+        if (!$basicHeader && $config['username'] !== '') {
+            // PI Web API umumnya memakai Windows Integrated Auth (Negotiate/NTLM);
+            // biarkan curl tawar-menawar metode yang didukung server.
+            curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC | CURLAUTH_NTLM | CURLAUTH_GSSNEGOTIATE);
+            curl_setopt($ch, CURLOPT_USERNAME, $config['username']);
+            curl_setopt($ch, CURLOPT_PASSWORD, $config['password']);
+        }
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+        }
+
+        $raw = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        return [$raw, $status, $err];
+    };
+
+    [$raw, $status, $err] = $request();
+
+    // Kompatibilitas aplikasi lama: bila negosiasi gagal, ulangi sekali dengan
+    // Basic langsung seperti pi-integration.js lama.
+    if ($status === 401 && $config['username'] !== '') {
+        if (piDeadlineExceeded()) {
+            return [false, piTimeoutMessage(), 0];
+        }
+        [$rawBasic, $statusBasic, $errBasic] = $request(true);
+        if ($rawBasic !== false && $statusBasic !== 401) {
+            [$raw, $status, $err] = [$rawBasic, $statusBasic, $errBasic];
+        }
+    }
 
     if ($raw === false) {
+        error_log('[piController] ' . $method . ' ' . $url . ' gagal: ' . $err);
         return [false, 'Gagal terhubung ke PI Web API: ' . $err, 0];
     }
 
     $decoded = json_decode($raw, true);
     if ($status < 200 || $status >= 300) {
+        if ($status >= 500) {
+            error_log('[piController] ' . $method . ' ' . $url . ' HTTP ' . $status);
+        }
         $detail = '';
         if (is_array($decoded)) {
             $detail = $decoded['error'] ?? $decoded['message'] ?? '';
@@ -136,9 +202,31 @@ function piNormalize($piTag, $content) {
         'value' => $digital !== null ? ['Name' => $digital, 'Value' => $value['Value'] ?? null] : $value,
         'timestamp' => $content['Timestamp'] ?? null,
         'uom' => $content['UnitsAbbreviation'] ?? '',
-        'status' => $digital !== null ? $digital : 'Good',
+        // Status tetap "Good"; nama digital state disimpan terpisah agar state
+        // bernama "Error"/"Not Configured" tidak dianggap galat oleh UI.
+        'status' => 'Good',
+        'state' => $digital,
         'error' => null,
     ];
+}
+
+function piForgetWebId(PDO $pdo, $path) {
+    if ($path === '') return;
+    $stmt = $pdo->prepare('DELETE FROM pi_webids WHERE path = ?');
+    $stmt->execute([$path]);
+}
+
+/**
+ * Hapus cache WebId yang sudah tidak dikenal PI (404/410), agar titik yang
+ * dibuat ulang dapat diresolusi lagi pada permintaan berikutnya.
+ */
+function piForgetMissingResults(PDO $pdo, array $results) {
+    foreach ($results as $result) {
+        $error = (string) ($result['error'] ?? '');
+        if (($result['code'] ?? '') === 'E-511' && preg_match('/\b(404|410)\b/', $error)) {
+            piForgetWebId($pdo, (string) ($result['piTag'] ?? ''));
+        }
+    }
 }
 
 /**
@@ -150,10 +238,15 @@ function piWebId(PDO $pdo, $path, $config) {
     $webId = $stmt->fetchColumn();
     if ($webId) return $webId;
 
-    // Endpoint resmi: /points/findbypath?path= (fallback ke /points?path= utk versi lama)
+    // Aplikasi lama memakai /points?path=; endpoint itu dicoba lebih dulu agar
+    // hasilnya identik, lalu /points/findbypath sebagai cadangan.
     $lastError = 'No WebId found for PI tag: ' . $path;
-    foreach (['/points/findbypath?path=', '/points?path='] as $endpoint) {
-        [$ok, $data] = piHttp('GET', $config['baseUrl'] . $endpoint . urlencode($path), $config);
+    foreach (['/points?path=', '/points/findbypath?path='] as $endpoint) {
+        if (piDeadlineExceeded()) {
+            $lastError = piTimeoutMessage();
+            break;
+        }
+        [$ok, $data] = piHttp('GET', $config['baseUrl'] . $endpoint . rawurlencode($path), $config);
         if ($ok && is_array($data) && !empty($data['WebId'])) {
             $webId = $data['WebId'];
             $ins = $pdo->prepare('INSERT INTO pi_webids (path, webid) VALUES (?, ?) ON DUPLICATE KEY UPDATE webid = VALUES(webid)');
@@ -176,18 +269,24 @@ function piParseBatchResponse($data, array $keys) {
     $entries = [];
     if (isset($data['Items']) && is_array($data['Items'])) {
         foreach ($data['Items'] as $item) {
-            if (isset($item['RequestId'])) {
-                $entries[$item['RequestId']] = $item['Response'] ?? null;
-            }
+            if (!is_array($item) || !isset($item['RequestId'])) continue;
+            $resp = is_array($item['Response'] ?? null) ? $item['Response'] : [];
+            $entries[$item['RequestId']] = [
+                'Code' => $resp['Code'] ?? $resp['Status'] ?? 0,
+                'Body' => $resp['Body'] ?? $resp['Content'] ?? null,
+            ];
         }
-    } else {
-        // format alternatif: kunci langsung di root {req_0:{Status,Content}}
+    }
+    if (!$entries) {
+        // Format lama (proxy aplikasi sebelumnya): kunci langsung di root
+        // {req_0:{Status,Content}}; dipertahankan untuk server PI lama.
         foreach (array_keys($keys) as $key) {
             if (isset($data[$key])) {
-                $r = $data[$key];
+                $r = is_array($data[$key]) ? $data[$key] : [];
+                $resp = is_array($r['Response'] ?? null) ? $r['Response'] : [];
                 $entries[$key] = [
-                    'Code' => $r['Status'] ?? $r['Response']['Code'] ?? 0,
-                    'Body' => $r['Content'] ?? $r['Response']['Body'] ?? null,
+                    'Code' => $r['Status'] ?? $resp['Code'] ?? 0,
+                    'Body' => $r['Content'] ?? $resp['Body'] ?? null,
                 ];
             }
         }
@@ -251,9 +350,13 @@ try {
 
         $baseUrl = trim($_POST['base_url'] ?? '');
         if ($baseUrl !== '') {
-            $baseScheme = strtolower((string) parse_url($baseUrl, PHP_URL_SCHEME));
+            $baseParts = parse_url($baseUrl);
+            $baseScheme = strtolower((string) ($baseParts['scheme'] ?? ''));
             if (!filter_var($baseUrl, FILTER_VALIDATE_URL) || !in_array($baseScheme, ['http', 'https'], true)) {
-                piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus diawali http:// atau https://, mis. https://server/piwebapi).'], 422);
+                piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus URL lengkap dengan http:// atau https://, mis. https://server/piwebapi).'], 422);
+            }
+            if (isset($baseParts['user']) || isset($baseParts['pass'])) {
+                piRespond(['status' => 'error', 'message' => 'Base URL PI tidak boleh memuat nama pengguna atau kata sandi.'], 422);
             }
         }
 
@@ -299,6 +402,7 @@ try {
             piRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat menguji koneksi PI.'], 403);
         }
         $config = piConfig($pdo);
+        piDeadlineStart();
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . '/system/versions', $config);
         if (!$ok) {
             piRespond(['status' => 'error', 'message' => is_string($data) ? $data : 'Gagal menghubungi PI Web API.'], 502);
@@ -360,10 +464,19 @@ try {
             ))]);
         }
 
+        piDeadlineStart();
+        $admin = piIsAdmin();
+
         // 1. Resolve semua WebId (tercache di DB)
         $webIds = [];
         $resolveErrors = [];
-        foreach ($paths as $path) {
+        foreach ($paths as $index => $path) {
+            if (piDeadlineExceeded()) {
+                foreach (array_slice($paths, $index) as $remainingPath) {
+                    $resolveErrors[$remainingPath] = piTimeoutMessage();
+                }
+                break;
+            }
             try {
                 $webIds[$path] = piWebId($pdo, $path, $config);
             } catch (RuntimeException $e) {
@@ -384,21 +497,51 @@ try {
                 $batchBody[$key] = ['Method' => 'GET', 'Resource' => $config['baseUrl'] . '/streams/' . $webId . '/value'];
             }
 
-            [$ok, $data] = piHttp('POST', $config['baseUrl'] . '/batch', $config, $batchBody);
+            [$ok, $data, $batchStatus] = piHttp('POST', $config['baseUrl'] . '/batch', $config, $batchBody);
             $parsed = $ok ? piParseBatchResponse($data, $keys) : null;
             if ($parsed !== null) {
                 $results = array_merge($results, $parsed);
-            } else {
-                // Batch gagal / format tak dikenal -> fallback per-tag
+                piForgetMissingResults($pdo, $parsed);
+            } elseif ($batchStatus === 404 || $batchStatus === 405 || ($ok && $parsed === null)) {
+                // Endpoint /batch tidak tersedia atau formatnya tak dikenal
+                // (server PI lama) -> fallback per-tag, tetap dibatasi anggaran waktu.
+                $fallbackResults = [];
                 foreach ($keys as $path) {
+                    if (piDeadlineExceeded()) {
+                        $fallbackResults[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '',
+                            'status' => 'Error', 'code' => 'E-511', 'error' => piTimeoutMessage()];
+                        continue;
+                    }
                     [$vOk, $vData] = piHttp('GET', $config['baseUrl'] . '/streams/' . $webIds[$path] . '/value', $config);
-                    $results[] = $vOk ? piNormalize($path, $vData) : piNormalize($path, null) + ['code' => 'E-511', 'error' => $vData];
+                    $fallbackResults[] = $vOk
+                        ? piNormalize($path, $vData)
+                        : piNormalize($path, null) + ['code' => 'E-511', 'error' => $vData];
+                }
+                $results = array_merge($results, $fallbackResults);
+                piForgetMissingResults($pdo, $fallbackResults);
+            } else {
+                // Kegagalan autentikasi/jaringan/server: fallback per-tag hanya
+                // akan mengulang kegagalan yang sama dan memperpanjang request.
+                $reason = is_string($data) ? $data : 'status ' . $batchStatus;
+                foreach ($keys as $path) {
+                    $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '',
+                        'status' => 'Error', 'code' => 'E-511', 'error' => 'Batch PI gagal: ' . $reason];
                 }
             }
         }
 
         foreach ($resolveErrors as $path => $message) {
             $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-511', 'error' => $message];
+        }
+
+        // Detail teknis (host, sertifikat, respons PI) hanya untuk admin.
+        if (!$admin) {
+            foreach ($results as &$row) {
+                if (($row['code'] ?? '') === 'E-511') {
+                    $row['error'] = 'Nilai PI tidak tersedia. Hubungi administrator.';
+                }
+            }
+            unset($row);
         }
 
         piRespond(['status' => 'success', 'data' => array_merge($results, $denied)]);

@@ -76,7 +76,7 @@ async function atlasPreparePanorama(file) {
   }
 
   function subHtml(s) {
-    if (!s) return 'Pilih foto 360° equirectangular (rasio 2:1), lalu isi data scene.';
+    if (!s) return 'Unggah foto 360 equirectangular (rasio 2:1), lalu isi data scene.';
     if (s.north_offset === null) return '<strong>Arah utara belum diisi,</strong> jadi kompas di Viewer dan sektor di denah belum muncul.';
     const c = counts(s.id);
     return `${c.tags} tag, ${c.links} tautan, dan ${c.obs} temuan di scene ini.`;
@@ -121,10 +121,10 @@ async function atlasPreparePanorama(file) {
           <p class="sub" id="sfSub">${subHtml(s)}</p></div>
         <div class="actions">${isNew ? '' : '<button type="button" class="btn" id="sceneOpenViewer">Lihat di Viewer</button>'}</div>
       </div>
-      <div class="pano-preview" id="sfPreview">${isNew ? '<p class="preview-empty">Pratinjau panorama muncul setelah foto dipilih.</p>' : '<img alt="" id="sfPreviewImg">'}</div>
+      <div class="pano-preview" id="sfPreview">${isNew ? '<p class="preview-empty">Pratinjau panorama muncul setelah foto diunggah.</p>' : '<img alt="" id="sfPreviewImg">'}</div>
       <div class="file-row">
         <span class="id" id="sfFileInfo">${isNew ? '' : escapeHtml(String(s.panorama).startsWith('idb:') ? 'Foto yang diunggah di prototipe' : String(s.panorama).split('/').pop())}</span>
-        <label class="btn sm file-btn" for="sf-file">${isNew ? 'Pilih foto 360° <span class="req" aria-hidden="true">*</span>' : 'Ganti foto'}</label>
+        <label class="btn sm file-btn" for="sf-file">${isNew ? 'Unggah Foto 360 <span class="req" aria-hidden="true">*</span>' : 'Ganti foto'}</label>
         <input type="file" id="sf-file" accept="image/jpeg,image/png" class="sr" aria-describedby="sf-file-h">
         <span class="sr" id="sf-file-h">Foto equirectangular rasio 2:1, JPG atau PNG, maksimal 50 MB.</span>
       </div>
@@ -517,7 +517,7 @@ async function atlasPreparePanorama(file) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); err.hidden = true;
       if (s && !prepared && !atlasIsDirty(form, base)) { atlasToast.info('Tidak ada perubahan untuk disimpan'); return; }
-      if (!s && !prepared) { showErr('Pilih foto 360° terlebih dahulu.'); return; }
+      if (!s && !prepared) { showErr('Unggah Foto 360 terlebih dahulu.'); return; }
       await save();
     });
 

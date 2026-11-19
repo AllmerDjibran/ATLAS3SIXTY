@@ -54,6 +54,7 @@ CREATE TABLE `tags` (
   `pi_stale_minutes` INT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_tags_scene` (`scene_id`),
+  KEY `idx_tags_pi_tag` (`pi_tag`(191)),
   CONSTRAINT `fk_tags_scene` FOREIGN KEY (`scene_id`) REFERENCES `scenes` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

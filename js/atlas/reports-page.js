@@ -1064,10 +1064,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function docsHtml(write, admin) {
     const folders = [...new Set(data.docs.map((d) => d.folder).filter(Boolean))].sort();
     const upload = admin ? `<div class="doc-upload" id="docDrop">
-        <div class="upload-copy"><b>Unggah dokumen</b><p class="small muted">PDF, CSV, XLSX, TXT, atau DOCX, maksimal 20 MB. Tarik berkas ke kotak ini atau pilih berkas.</p></div>
+        <div class="upload-copy"><b>Unggah dokumen</b><p class="small muted">PDF, CSV, XLSX, TXT, atau DOCX, maksimal 20 MB. Tarik berkas ke kotak ini atau unggah berkas.</p></div>
         <div class="upload-actions">
           <div class="field"><label for="docFolder">Folder</label><input class="input" id="docFolder" list="docFolders" placeholder="Tanpa folder" value="${esc(st.docFolder || '')}" autocomplete="off"><datalist id="docFolders">${folders.map((f) => `<option value="${esc(f)}"></option>`).join('')}</datalist></div>
-          <label class="btn sm primary" for="docFile">Pilih berkas</label><input type="file" id="docFile" class="sr" multiple accept=".pdf,.csv,.xlsx,.txt,.docx">
+          <label class="btn primary doc-upload-btn" for="docFile">${atlasIcon('upload')}Unggah Berkas</label><input type="file" id="docFile" class="sr" multiple accept=".pdf,.csv,.xlsx,.txt,.docx">
         </div>
       </div>` : '';
     const search = data.docs.length ? `<div class="toolbar"><div class="filter">${atlasIcon('cari')}<label class="sr" for="docQ">Cari dokumen</label><input id="docQ" placeholder="Cari nama atau folder" autocomplete="off"></div></div>` : '';

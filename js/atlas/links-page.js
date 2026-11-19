@@ -3,7 +3,7 @@
 // dicapai dan ditinggalkan?". Hitungan keluar/masuk dan catatan dihitung dari navLinkController.
 // ==========================================
 (() => {
-  let sel = null, area = '', q = '';
+  let sel = null, area = '', sceneFilter = '', q = '';
 
   async function render(sheet) {
     const [sc, ln, tg, ob] = await Promise.all([atlasApi('getScenes.php'), atlasApi('navLinkController.php?all=1'), atlasApi('tagController.php?all=1'), atlasApi('observationController.php')]);
@@ -22,6 +22,11 @@
     const areaOf = (id) => (scenes.find((s) => s.id === id) || {}).area || 'Tanpa area';
     const areas = [...new Set(scenes.map((s) => s.area || 'Tanpa area'))];
     if (area && !areas.includes(area)) area = '';
+    if (sceneFilter) {
+      const picked = scenes.find((s) => String(s.id) === sceneFilter);
+      if (!picked || (area && (picked.area || 'Tanpa area') !== area)) sceneFilter = '';
+    }
+    const sceneOptions = scenes.filter((s) => !area || (s.area || 'Tanpa area') === area);
     const islands = areas.length > 1 ? areas.filter((a) => !links.some((l) => (areaOf(l.scene_id) === a) !== (areaOf(l.target_scene_id) === a))) : [];
     // Daftar scene bisa ratusan; ringkas agar kalimat pembuka tidak mendorong tabel keluar layar.
     const names = (arr) => (arr.length > 4
@@ -43,6 +48,8 @@
           <div class="filter">${atlasIcon('cari')}<label class="sr" for="linkQ">Cari scene</label><input id="linkQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(q)}" autocomplete="off"></div>
           <label class="sr" for="linkArea">Area</label>
           <select class="select" id="linkArea"><option value="">Semua area</option>${areas.map((a) => `<option ${area === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
+          <label class="sr" for="linkScene">Scene</label>
+          <select class="select" id="linkScene"><option value="">Semua scene</option>${sceneOptions.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}</select>
           <span class="grow"></span><span class="count" id="linkCount">${scenes.length} scene</span>
         </div>` : ''}
       </section>
@@ -62,12 +69,12 @@
           </div>
           <div class="body">
             <div><h3 class="section-title">Keluar dari scene ini</h3>
-              ${out(s.id).length ? `<table class="data"><thead><tr><th>Label panah</th><th>Tujuan</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
-                <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Ubah</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Hapus</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+              ${out(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Label panah</th><th>Tujuan</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
+                <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Ubah</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Hapus</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
               : `<div class="empty"><span class="grow">Belum ada panah keluar. Orang yang masuk ke ${escapeHtml(s.scene_id)} harus memakai daftar scene untuk pindah.</span></div>`}
             </div>
             <div><h3 class="section-title">Masuk ke scene ini</h3>
-              ${inc(s.id).length ? `<table class="data"><thead><tr><th>Dari</th><th>Label panah</th></tr></thead><tbody>${inc(s.id).map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Belum ada scene yang menautkan ke sini.</p>'}
+              ${inc(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Dari</th><th>Label panah</th></tr></thead><tbody>${inc(s.id).map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Belum ada scene yang menautkan ke sini.</p>'}
             </div>
           </div>
         </article>` : ''}
@@ -98,6 +105,7 @@
     const linkQ = sheet.querySelector('#linkQ');
     if (linkQ) {
       const linkArea = sheet.querySelector('#linkArea');
+      const linkScene = sheet.querySelector('#linkScene');
       const rows = [...sheet.querySelectorAll('#linkTable tbody tr')];
       const noMatch = sheet.querySelector('#linkNoMatch');
       const count = sheet.querySelector('#linkCount');
@@ -105,15 +113,34 @@
         const needle = q.trim().toLowerCase();
         let shown = 0;
         for (const tr of rows) {
-          const hit = (!needle || tr.dataset.q.toLowerCase().includes(needle)) && (!area || tr.dataset.area === area);
+          const hit = (!needle || tr.dataset.q.toLowerCase().includes(needle)) && (!area || tr.dataset.area === area)
+            && (!sceneFilter || tr.dataset.sel === sceneFilter);
           tr.hidden = !hit;
           if (hit) shown++;
         }
         noMatch.hidden = shown > 0;
         count.textContent = `${shown} dari ${rows.length} scene`;
       };
+      const fillScenes = () => {
+        const options = scenes.filter((x) => !area || (x.area || 'Tanpa area') === area);
+        linkScene.innerHTML = `<option value="">Semua scene</option>${options.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}`;
+      };
       linkQ.oninput = () => { q = linkQ.value; applyFilter(); };
-      linkArea.onchange = () => { area = linkArea.value; applyFilter(); };
+      linkArea.onchange = () => {
+        area = linkArea.value;
+        const picked = scenes.find((x) => String(x.id) === sceneFilter);
+        if (sceneFilter && area && (picked?.area || 'Tanpa area') !== area) sceneFilter = '';
+        fillScenes();
+        applyFilter();
+      };
+      linkScene.onchange = () => {
+        sceneFilter = linkScene.value;
+        if (sceneFilter && Number(sceneFilter) !== sel) {
+          sel = Number(sceneFilter);
+          paint(sheet, data, 'selection');
+        }
+        applyFilter();
+      };
       applyFilter();
     }
     const add = sheet.querySelector('#linkAdd');

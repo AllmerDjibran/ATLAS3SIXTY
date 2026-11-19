@@ -263,6 +263,13 @@ input.sr, select.sr, textarea.sr { width: 1px; height: 1px; padding: 0; border: 
 textarea.input { height: auto; padding: 9px 12px; line-height: 20px; resize: vertical; }
 .input::placeholder { color: var(--faint); }
 .input:focus { outline: 2px solid var(--text); outline-offset: 0; border-color: var(--text); }
+/* Aturan global input[type="password"] (style.css) lebih spesifik daripada .input,
+   sehingga kolom sandi 44 px, bersudut 6 px, dan bergaris biru. Samakan dengan field lain. */
+.input[type="password"] {
+  height: 38px; min-height: 0; padding: 0 12px;
+  border: 1px solid var(--control); border-radius: var(--radius-control);
+}
+.input[type="password"]:focus { outline: 2px solid var(--text); outline-offset: 0; border-color: var(--text); }
 .input.sm { height: 32px; }
 /* Tombol pilih berkas bawaan browser lebih tinggi dari 32/38 px; tinggi tetap memotongnya. */
 input[type="file"].input { height: auto; }
@@ -477,8 +484,19 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .media .m { aspect-ratio: 4 / 3; border-radius: 0; background: var(--raised); display: grid; place-items: center; color: var(--muted); font-size: var(--fs-small); text-align: center; padding: 6px; border: 1px dashed var(--control); }
 .timeline { list-style: none; margin: 0; padding: 0; }
-.timeline li { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 6px 0; }
-.timeline li time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.timeline li { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0; }
+.timeline li time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+/* Satu baris per catatan supaya lima catatan selalu muat sebelum digulir. */
+.timeline .tl-main { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 20px; }
+.timeline .tl-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Daftar panjang: hanya lima baris yang tampil, sisanya digulir di dalam panel
+   sendiri agar panel induk (detail Temuan, inspector Viewer, detail tautan)
+   tidak ikut memanjang. */
+.scroll-5 { max-height: calc(5 * 32px); overflow-y: auto; }
+.obs-mini.scroll-5 { max-height: calc(5 * 26px + 4 * 6px); }
+.scroll-5-table { max-height: calc(36px + 5 * var(--row-h)); overflow: auto; }
+.scroll-5-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 
 /* ---------- staging perubahan ---------- */
 .stagebar {
@@ -491,6 +509,13 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .cell-edit:hover { border-color: var(--control); }
 .cell-edit:focus { border-color: var(--text); outline: none; background: var(--surface); }
 .cell-edit.changed { background: var(--plate-pale); border-color: var(--plate-edge); }
+/* Baris akordeon "Semua data" pada Tag peralatan: seluruh isian yang bisa
+   disunting tampil di bawah baris tanpa melebarkan tabel. */
+.tag-more-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 4px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--muted); vertical-align: middle; cursor: pointer; }
+.tag-more-btn:hover, .tag-more-btn:focus-visible { color: var(--text); border-color: var(--control); }
+table.data tr.tag-more > td { padding: 14px 12px 18px; background: var(--raised); }
+.tag-more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; width: min(100%, calc(100vw - 64px)); }
+.tag-more-grid .field { min-width: 0; }
 
 /* ---------- formulir dua kolom (scene, pengaturan) ---------- */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 16px; }
@@ -774,9 +799,14 @@ html.is-file #root, html.is-file .narrow-note { display: none !important; }
 .sel-actions:empty { display: none; }
 .section-title .pill { margin-left: 6px; vertical-align: 2px; }
 .obs-mini { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.obs-mini li { display: grid; grid-template-columns: 100px 1fr; gap: 10px; align-items: baseline; }
-.obs-mini .link { display: flex; align-items: center; gap: 6px; text-align: left; }
+/* Baseline inline-flex pada .status (titik ::before tanpa teks) tidak sejajar teks judul,
+   jadi kedua kolom diratakan tengah dan diberi tinggi baris yang sama. */
+.obs-mini li { display: grid; grid-template-columns: 100px 1fr; gap: 10px; align-items: center; min-height: 26px; }
+.obs-mini .status { line-height: 20px; }
+.obs-mini .link { display: flex; align-items: center; gap: 6px; text-align: left; line-height: 20px; min-width: 0; }
 .obs-mini .link .obs-type { flex: none; }
+/* Judul panjang dipotong satu baris agar lima baris tetap muat sebelum digulir. */
+.obs-mini .link .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .media-thumb { width: 88px; height: 66px; object-fit: cover; border-radius: 0; background: var(--raised); display: grid; place-items: center; font-size: 12px; color: var(--muted); border: 1px solid var(--border); }
 
@@ -835,6 +865,10 @@ button.media-thumb:hover { border-color: var(--text); }
 #tagResults > .page-table { min-height: 0; }
 .obs-list > .empty { flex: 1; }
 .pane-split > #obsDetailWrap { align-self: start; min-width: 0; max-height: 100%; overflow: auto; overscroll-behavior: contain; }
+/* Detail Temuan dibungkus #obsDetailWrap; gulirnya cukup di pembungkus itu.
+   Elemen dalam yang tak bisa bergulir namun ber-overscroll contain justru
+   menahan roda mouse sehingga panel tidak pernah bergerak. */
+.pane-split > #obsDetailWrap > .detail { max-height: none; overflow: visible; overscroll-behavior: auto; }
 .scene-config > #sceneForm .form-foot { border-top: 0; padding-top: 0; }
 .se-sec .list-head { margin-bottom: 8px; }
 .se-sec .list-head .section-title { margin: 0; }
@@ -947,7 +981,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .rp-head { margin-bottom: 20px; }
 .rp-head .title-row { margin-bottom: 0; }
 .rp-wide td.num { white-space: nowrap; }
-.rp-left, .rp-side { padding: 16px; background: var(--surface); border: 1px solid var(--card-edge); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rp-left, .rp-side { position: sticky; top: var(--pad); padding: 16px; background: var(--surface); border: 1px solid var(--card-edge); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .rp-left > .section-title, .rp-side > .section-title { margin-bottom: 0; }
 .rp-left > .section-title:first-child, .rp-side > .section-title:first-child { margin-top: 0; }
 .rp-gap { margin-top: 16px; }
@@ -1042,7 +1076,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .hs .pi-badge { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; width: max-content; padding: 1px 6px; border-radius: var(--radius-chip); background: rgba(19, 20, 22, .86); color: #fff; font: 500 11px/16px var(--mono); font-variant-numeric: tabular-nums; pointer-events: none; }
 .hs .pi-badge[hidden] { display: none; }
 .hs .pi-badge.stale { background: #8a1c1f; }
-.hs .pi-badge.stale::after { content: " · basi"; font-family: var(--font); }
+.hs .pi-badge.stale::after { content: " · expired"; font-family: var(--font); }
 /* Ikon tag pilihan pengguna menggantikan titik pelat (data, bukan hiasan); ikon bawaan tetap titik. */
 .hs .hot[data-icon]::before { content: attr(data-icon); width: auto; height: auto; background: none; border-radius: 0; font-size: 13px; line-height: 1; }
 .sel-kind .tag-icon { font-size: 16px; line-height: 1; }
@@ -1071,6 +1105,8 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .doc-upload .upload-copy p { margin-top: 2px; }
 .doc-upload .upload-actions { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .doc-upload .upload-actions .field { flex: 0 1 320px; min-width: 220px; }
+.doc-upload .upload-actions .doc-upload-btn { height: 38px; padding: 0 14px; }
+.doc-upload .upload-actions .doc-upload-btn .icon { flex: none; }
 .doc-upload .input { background: var(--surface); }
 .leaflet-control-zoom a { font: 600 18px/30px var(--font) !important; }   /* leaflet.css memakai Lucida Console */
 
@@ -1097,7 +1133,11 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .log-view .filter { flex: 0 1 240px; max-width: 100%; }
 .log-view .filter input { width: 100%; }
 .log-view .toolbar > .select { flex: none; width: 168px; }
-.log-view .log-results { flex: 1 1 auto; min-height: 160px; }
+/* padding-top nol supaya thead sticky menempel di tepi kartu, bukan 16 px di bawahnya
+   (baris tabel akan terlihat menembus celah padding itu saat digulir). */
+.log-view .log-results { flex: 1 1 auto; min-height: 160px; padding-top: 0; }
+.log-view .log-results.is-empty { padding-top: 16px; }
+.log-view .log-results .log-table { margin-top: 16px; }
 .log-view .log-results.is-empty { flex: 0 0 auto; }
 .log-date { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-small); flex: none; }
 .log-date .input {
@@ -1109,7 +1149,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .log-date .input::-webkit-calendar-picker-indicator { opacity: .65; cursor: pointer; }
 .log-date .input:hover::-webkit-calendar-picker-indicator { opacity: 1; }
 .log-table { min-width: 720px; }
-.log-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.log-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: 0 1px 0 var(--rule); }
 .log-table td { vertical-align: top; }
 .log-table .log-when { white-space: nowrap; color: var(--muted); font-size: var(--fs-small); }
 .log-summary { display: block; font-weight: 500; }

@@ -241,8 +241,11 @@ const ATLAS_ERROR_BY_MODULE = [
         'Aksi tidak dikenali.' => 'E-201',
     ],
     'pengaturan' => [
-        'Base URL tidak valid (harus URL lengkap, mis. https://server/piwebapi).' => 'E-908',
+        'Base URL tidak valid (harus URL lengkap dengan http:// atau https://, mis. https://server/piwebapi).' => 'E-908',
+        'Base URL PI tidak boleh memuat nama pengguna atau kata sandi.' => 'E-908',
+        'Password PI dikelola lewat environment ATLAS_PI_PASSWORD dan tidak dapat diubah dari sini.' => 'E-908',
         'Batas stale default harus 1..10080 menit.' => 'E-908',
+        'Gagal terhubung ke PI Web API: batas waktu permintaan terlampaui.' => 'E-909',
         'Field paths harus berupa array.' => 'E-910',
         'Maksimal 100 tag per permintaan batch.' => 'E-910',
         'Aksi PI tidak dikenal.' => 'E-911',

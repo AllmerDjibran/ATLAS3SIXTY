@@ -785,6 +785,11 @@ expect_status 403 "Contributor tidak boleh mengubah pengaturan PI"
 
 api_form POST "/piController.php?action=settings" "$JAR_ADMIN" "base_url=bukan-url"
 expect_status 422 "Base URL PI tidak valid"
+expect_json "code" "E-908" "Kode galat Base URL PI"
+
+api_form POST "/piController.php?action=settings" "$JAR_ADMIN" "base_url=https://user:rahasia@example.invalid/piwebapi"
+expect_status 422 "Base URL PI dengan kredensial ditolak"
+expect_json "code" "E-908" "Kode galat kredensial pada Base URL PI"
 
 api_form POST "/piController.php?action=settings" "$JAR_ADMIN" \
     "base_url=https://example.invalid/piwebapi" "username=uji" "poll_interval=60" "stale_minutes=0"

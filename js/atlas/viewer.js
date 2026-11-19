@@ -209,9 +209,9 @@ const AtlasViewer = (() => {
     const all = state.obs;
     el.innerHTML = `${top}
       <section aria-labelledby="h-obs"><h3 class="section-title" id="h-obs">Temuan di scene ini</h3>
-        ${all.length ? `<ul class="obs-mini">${all.map((o) => {
+        ${all.length ? `<ul class="obs-mini scroll-5">${all.map((o) => {
           const icon = ATLAS_OBS_TYPE_ICON[o.type] || 'clipboard';
-          return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span>${escapeHtml(o.title)}</button></li>`;
+          return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span class="t">${escapeHtml(o.title)}</span></button></li>`;
         }).join('')}</ul>` : '<p class="muted">Belum ada temuan di scene ini.</p>'}
       </section>
       <section aria-labelledby="h-map"><h3 class="section-title" id="h-map">Posisi di area</h3><div id="minimapSlot"></div></section>`;
@@ -303,32 +303,41 @@ const AtlasViewer = (() => {
     if (!v || !meta || !t || !t.pi_tag) return;
     const c = piCache[t.pi_tag];
     const tagHtml = `<span class="mono">${escapeHtml(t.pi_tag)}</span>`;
+    const retry = '<button type="button" class="link" id="piRetry">Coba lagi</button>';
     if (piError && !c) {
-      meta.innerHTML = `<span class="neg">${escapeHtml(piError)}</span> <button type="button" class="link" id="piRetry">Coba lagi</button>`;
+      meta.innerHTML = `<span class="neg">${escapeHtml(piError)}</span> ${retry}`;
       document.getElementById('piRetry').addEventListener('click', () => startPi());
       return;
     }
     if (!c) return;
     v.textContent = piText(c);
     const unit = document.getElementById('piUnit'); if (unit) unit.textContent = c.status === 'Not Configured' ? '' : t.pi_unit || c.uom || '';
-    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml; return; }
+    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml + (piError ? ` · <span class="neg" title="${escapeHtml(piError)}">gagal diperbarui</span> ${retry}` : ''); if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi()); return; }
     const stale = piIsStale(c, t);
-    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Tidak update sejak' : 'Diperbarui'} ${escapeHtml(piAgo(c.timestamp))}</span> · ${tagHtml} · dibaca tiap ${piCfg ? piCfg.pollInterval : 60} detik`;
+    const errNote = piError ? ` · <span class="neg" title="${escapeHtml(piError)}">gagal diperbarui</span> ${retry}` : '';
+    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Tidak update sejak' : 'Diperbarui'} ${escapeHtml(piAgo(c.timestamp))}</span> · ${tagHtml} · dibaca tiap ${piCfg ? piCfg.pollInterval : 60} detik${errNote}`;
+    if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi());
   }
   // Membaca semua titik PI di scene aktif dalam satu batch tiap pollInterval detik; penanda basi dihitung ulang tiap detik.
+  // Timer berikutnya baru dipasang setelah pembacaan selesai agar request lambat tidak menumpuk.
   async function startPi() {
     stopPi();
     const token = piToken, scene = sceneToken;
     const valid = () => isSceneCurrent(scene) && token === piToken;
     const tags = state.tags.filter((t) => t.pi_tag);
     if (!tags.length) return;
-    if (!piCfg) {
+    const refreshCfg = async () => {
       const r = await atlasApi('piController.php?action=settings');
-      if (!valid()) return;
-      if (r.status !== 'success') { piError = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); paintPi(); return; }
+      if (!valid()) return false;
+      if (r.status !== 'success') { piError = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); return false; }
       piCfg = r.data;
-    }
+      return true;
+    };
     const poll = async () => {
+      // Pengaturan dibaca ulang tiap siklus supaya perubahan interval/ambang
+      // dari halaman Pengaturan langsung berlaku tanpa memuat ulang viewer.
+      await refreshCfg();
+      if (!valid()) return;
       const paths = tags.map((t) => t.pi_tag);
       const values = [];
       let error = null;
@@ -346,12 +355,18 @@ const AtlasViewer = (() => {
       }
       paintPi();
     };
-    await poll();
+    const loop = async () => {
+      piPollTimer = 0;
+      await poll();
+      if (!valid() || piPollTimer) return;
+      piPollTimer = setTimeout(loop, Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
+    };
+    if (!piCfg && !(await refreshCfg())) { paintPi(); return; }
+    await loop();
     if (!valid()) return;
-    piPollTimer = setInterval(poll, Math.max(5, Number(piCfg.pollInterval) || 60) * 1000);
     piTickTimer = setInterval(paintPi, 1000);
   }
-  function stopPi() { piToken++; clearInterval(piPollTimer); clearInterval(piTickTimer); piPollTimer = 0; piTickTimer = 0; }
+  function stopPi() { piToken++; clearTimeout(piPollTimer); clearInterval(piTickTimer); piPollTimer = 0; piTickTimer = 0; }
   function obsPanel(o) {
     const due = atlasFmt.relativeDue(o.due_date);
     return `<section class="sel-panel" data-sel="obs-${o.id}">

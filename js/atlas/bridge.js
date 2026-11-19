@@ -196,7 +196,7 @@ const AtlasAssets = (() => {
   const pageDefs = {
     viewer: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/pano-cache.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js'],
     scene: ['js/atlas/map.js', 'js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/exif.js', 'js/atlas/viewer-edit.js', 'js/atlas/scene-page.js'],
-    tag: ['js/atlas/tags-page.js'],
+    tag: ['js/atlas/entity-forms.js', 'js/atlas/tags-page.js'],
     tautan: ['js/atlas/horizon.js', 'js/atlas/links-page.js'],
     laporan: ['js/atlas/reports-page.js'],
     prosedur: ['js/atlas/horizon.js', 'js/atlas/entity-forms.js', 'js/atlas/viewer-edit.js', 'js/atlas/procedure-score.js', 'js/atlas/procedure-run.js', 'js/atlas/procedures-page.js'],
