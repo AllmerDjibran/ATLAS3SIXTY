@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.4.0 |
-| Tanggal dokumen | 19 November 2026 |
+| Versi aplikasi | 16.4.1 |
+| Tanggal dokumen | 20 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.20 |
+| Versi manual | 4.21 |
 
 ---
 
@@ -590,7 +590,9 @@ melengkapi template.
 2. Isi **Penerima** (wajib); pisahkan beberapa alamat dengan koma.
 3. Biarkan **Lampirkan PDF** aktif bila PDF ingin ikut terlampir. Matikan bila hanya ingin mengirim
    email tanpa lampiran.
-4. Pilih **Kirim email**.
+4. Pilih **Kirim email**. Setelah proses selesai, aplikasi menampilkan **Laporan sudah terkirim**
+   bila email berhasil, atau **Laporan gagal terkirim** beserta alasan dan kode galat (misalnya
+   **E-709** untuk kegagalan server email) bila pengiriman gagal.
 5. Buka tab **Riwayat** untuk memastikan email tercatat **Dikirim** atau **Gagal dikirim**.
 
 Bila **Lampirkan PDF** aktif, PDF otomatis tersimpan di **Pustaka dokumen** dan email menyertakan
@@ -731,7 +733,7 @@ kode ini saat menghubungi bantuan.
 | E-609 | Penyimpanan unggahan penuh. Hapus media lama. |
 | E-706 | Penerima email tidak valid atau terlalu banyak. Maksimal 50 penerima. |
 | E-708 | Lampiran email tidak valid. Kirim ulang dengan lampiran PDF yang benar. |
-| E-709 | Email gagal dikirim. Periksa pengaturan email; hubungi Admin. |
+| E-709 | Email gagal dikirim; halaman Laporan menampilkan **Laporan gagal terkirim** beserta kode ini. Periksa pengaturan email; hubungi Admin. |
 | E-808 | Langkah belum dapat dijalankan. Tunggu jeda selesai. |
 
 ### 4.4 Menghubungi bantuan

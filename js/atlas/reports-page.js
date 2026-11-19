@@ -726,7 +726,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         if (!live()) return;
         status('Mengirim email...');
         const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl), attachment });
-        if (live()) atlasToast.respond(r);
+        if (live()) {
+          if (r && r.status === 'success') atlasToast.success('Laporan sudah terkirim');
+          else atlasToast.error('Laporan gagal terkirim. ' + atlasErrText(r, 'Email tidak terkirim.'));
+        }
         // Server mencatat email berhasil maupun gagal; jangan menulis log email kedua.
         changed.add('docs'); changed.add('log');
       });

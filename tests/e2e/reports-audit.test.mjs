@@ -502,6 +502,19 @@ test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak 
   await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   assert.deepEqual(await page.eval(() => window.mailCalls), ['send_email']);
   assert.equal(await page.eval(() => window.rpMailControls.every(([s, el]) => document.querySelector(s) === el) && document.querySelector('#rpTo').value === 'reader@example.test' && !document.querySelector('#rpAttach').checked), true);
+  assert.equal(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.success .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : null; }), 'Laporan sudah terkirim');
+  await page.eval(() => {
+    const original = window.atlasApi;
+    window.atlasApi = (...args) => args[1]?.json?.action === 'send_email'
+      ? Promise.resolve({ status: 'error', message: 'Email gagal dikirim: SMTP uji ditolak.', code: 'E-709' })
+      : original(...args);
+  });
+  await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
+  await page.eval(() => { window.rpGets = []; });
+  await page.click('#rpSend');
+  await page.waitFor(() => [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')].some((el) => /Laporan gagal terkirim/.test(el.textContent)), { timeout: 10000 });
+  assert.match(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : ''; }), /^Laporan gagal terkirim\. Email gagal dikirim: SMTP uji ditolak\. \(Kode E-709\)$/);
+  await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   await expectGets(['docs', 'log']);
   await page.eval(() => {
     const original = window.atlasApi;

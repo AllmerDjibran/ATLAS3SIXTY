@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 16.4.0 |
-| Tanggal dokumen | 19 November 2026 |
+| Versi aplikasi | 16.4.1 |
+| Tanggal dokumen | 20 November 2026 |
 | Untuk | Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi |
-| Versi manual | 4.20 |
+| Versi manual | 4.21 |
 
 ---
 
