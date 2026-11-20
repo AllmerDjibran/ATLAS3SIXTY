@@ -65,3 +65,20 @@ function jsonOk(array $data = [], int $code = 200): void
 {
     httpRespond(['status' => 'success'] + $data, $code);
 }
+
+// Global Exception & Error Handler untuk menangkap galat tak terduga dalam format JSON standar
+if (PHP_SAPI !== 'cli') {
+    set_exception_handler(function (Throwable $e) {
+        error_log('[atlas_fatal] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo json_encode(atlasWithErrorCode([
+            'status' => 'error',
+            'code' => 'E-500',
+            'message' => 'Terjadi kesalahan sistem internal. Silakan hubungi administrator.'
+        ]));
+        exit;
+    });
+}

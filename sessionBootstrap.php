@@ -48,6 +48,14 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+function pv_cspNonce(): string {
+    static $nonce = null;
+    if ($nonce === null) {
+        $nonce = bin2hex(random_bytes(16));
+    }
+    return $nonce;
+}
+
 if (!headers_sent()) {
     // Jangan bocorkan versi PHP lewat header (bila expose_php aktif).
     header_remove('X-Powered-By');
@@ -55,7 +63,8 @@ if (!headers_sent()) {
     header('X-Frame-Options: DENY');
     // Ke situs lain hanya origin yang dikirim (tile OpenStreetMap mewajibkan Referer)
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+    $pvNonce = pv_cspNonce();
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$pvNonce}' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
     if (pv_requestIsHttps()) {
         header('Strict-Transport-Security: max-age=31536000');
     }
@@ -100,6 +109,45 @@ if ($pvServerInstance !== null) {
     if (($_SESSION['server_instance'] ?? null) !== $pvServerInstance) {
         $_SESSION['server_instance'] = $pvServerInstance;
     }
+}
+
+// ---------- Rate Limiting Sederhana Berbasis IP ----------
+function pv_rateLimitCheck(string $action = 'api', int $maxRequests = 120, int $windowSeconds = 60): bool {
+    if (PHP_SAPI === 'cli') return true;
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+    $key = 'rate_' . md5($ip . '_' . $action);
+    $now = time();
+
+    if (!isset($_SESSION[$key]) || !is_array($_SESSION[$key])) {
+        $_SESSION[$key] = ['count' => 1, 'start' => $now];
+        return true;
+    }
+
+    if ($now - $_SESSION[$key]['start'] > $windowSeconds) {
+        $_SESSION[$key] = ['count' => 1, 'start' => $now];
+        return true;
+    }
+
+    $_SESSION[$key]['count']++;
+    if ($_SESSION[$key]['count'] > $maxRequests) {
+        return false;
+    }
+    return true;
+}
+
+function pv_rateLimitEnforce(string $action = 'api', int $maxRequests = 120, int $windowSeconds = 60): void {
+    if (!pv_rateLimitCheck($action, $maxRequests, $windowSeconds)) {
+        http_response_code(429);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Retry-After: ' . $windowSeconds);
+        echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.']));
+        exit;
+    }
+}
+
+// Perlindungan throttling default untuk request mutasi (POST/PUT/DELETE)
+if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
+    pv_rateLimitEnforce('mutate', 180, 60);
 }
 
 // ---------- CSRF ----------

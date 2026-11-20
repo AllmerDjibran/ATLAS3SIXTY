@@ -90,10 +90,10 @@ try {
                 'entity_id' => (string) $scene['scene_id'],
             ]);
 
-        echo json_encode([
+        echo json_encode(atlasWithErrorCode([
             'status' => 'success',
             'message' => 'Scene berhasil dihapus.'
-        ]);
+        ]));
         exit;
     }
 } catch (PDOException $e) {

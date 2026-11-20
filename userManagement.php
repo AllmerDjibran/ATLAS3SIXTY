@@ -84,7 +84,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => $username,
                     ]);
 
-                echo json_encode(['status' => 'success', 'message' => "Akun '{$username}' berhasil ditambahkan."]);
+                // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun '{$username}' berhasil ditambahkan."]));
                 exit;
 
             case 'update_user':
@@ -148,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => $username,
                     ]);
 
-                echo json_encode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]);
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]));
                 exit;
 
             case 'reset_password':
@@ -188,7 +190,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => (string) $targetUsername,
                     ]);
 
-                echo json_encode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]);
+                // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]));
                 exit;
 
             case 'delete_user':
@@ -226,7 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => (string) $username,
                     ]);
 
-                echo json_encode(['status' => 'success', 'message' => "Akun berhasil dihapus."]);
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun berhasil dihapus."]));
                 exit;
 
             default:

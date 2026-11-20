@@ -1,10 +1,37 @@
 <?php
 // ==========================================
-// LOG AKTIVITAS — hanya baca, khusus admin
-// GET activityLogController.php?q=&category=&severity=&from=&to=&page=&per_page=
-// GET activityLogController.php?format=csv&... -> unduh CSV (filter yang sama)
-// Tidak ada aksi hapus/ubah: catatan audit tidak dapat dihapus dari aplikasi.
+// LOG AKTIVITAS — khusus admin
+// GET  activityLogController.php?q=&category=&severity=&from=&to=&page=&per_page=
+// GET  activityLogController.php?format=csv&... -> unduh CSV (filter yang sama)
+// POST activityLogController.php (JSON {action: 'prune', days: 365}) -> bersihkan log lama
+// CLI  php activityLogController.php [--days=365] -> pembersihan otomatis via cron/scheduler
 // ==========================================
+if (PHP_SAPI === 'cli') {
+    require_once __DIR__ . '/databaseConnection.php';
+    require_once __DIR__ . '/activityLog.php';
+    $days = 365;
+    foreach (array_slice($argv, 1) as $arg) {
+        if (preg_match('/^--days=(\d+)$/', $arg, $m)) {
+            $days = max(30, (int) $m[1]);
+        }
+    }
+    try {
+        $pdo = getDBConnection();
+        $stmt = $pdo->prepare('DELETE FROM activity_log WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL :days DAY)');
+        $stmt->execute([':days' => $days]);
+        $deleted = $stmt->rowCount();
+        activityLog($pdo, 'system', 'log.prune', "Membersihkan log aktivitas yang lebih tua dari $days hari ($deleted baris dihapus).", [
+            'days' => $days,
+            'deleted' => $deleted
+        ], ['severity' => 'info']);
+        echo "Pembersihan log selesai: $deleted baris dihapus (retensi: $days hari).\n";
+        exit(0);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "Gagal membersihkan log: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
 require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/activityLog.php';
 
@@ -12,9 +39,45 @@ if (!isset($_SESSION['user'])) {
     jsonError('Silakan login terlebih dahulu.', 401);
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    jsonError('Hanya admin yang dapat melihat log aktivitas.', 403);
+    jsonError('Hanya admin yang dapat mengelola log aktivitas.', 403);
 }
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($method === 'POST') {
+    $body = json_decode(file_get_contents('php://input'), true);
+    $action = $body['action'] ?? ($_POST['action'] ?? '');
+    if ($action === 'prune') {
+        $days = (int) ($body['days'] ?? ($_POST['days'] ?? 365));
+        $days = max(30, min(3650, $days));
+
+        try {
+            $pdo = getDBConnection();
+            $stmt = $pdo->prepare('DELETE FROM activity_log WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL :days DAY)');
+            $stmt->execute([':days' => $days]);
+            $deleted = $stmt->rowCount();
+
+            activityLog($pdo, 'system', 'log.prune', "Membersihkan log aktivitas yang lebih tua dari $days hari ($deleted baris dihapus).", [
+                'days' => $days,
+                'deleted' => $deleted
+            ], ['severity' => 'info']);
+
+            session_write_close();
+            httpRespond([
+                'status' => 'success',
+                'message' => "Berhasil membersihkan $deleted baris log historis (lebih tua dari $days hari).",
+                'deleted' => $deleted,
+                'days' => $days
+            ]);
+        } catch (PDOException $e) {
+            error_log('[activityLogController:prune] ' . $e->getMessage());
+            jsonError('Terjadi kesalahan pada database saat membersihkan log.', 500);
+        }
+    }
+    jsonError('Aksi POST tidak didukung.', 400);
+}
+
+if ($method !== 'GET') {
     jsonError('Metode request tidak didukung.', 405);
 }
 

@@ -4,10 +4,10 @@
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
 | Versi aplikasi | 16.4.1 |
-| Tanggal dokumen | 20 November 2026 |
+| Tanggal dokumen | 21 November 2026 |
 | Untuk | Pengunjung ATLAS 3SIXTY |
 | Isi | Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi |
-| Versi manual | 4.21 |
+| Versi manual | 5.0 (Rilis Final) |
 
 ---
 
@@ -427,9 +427,7 @@ Badge kecil di samping hotspot menampilkan nilai terakhir tanpa harus membuka pa
 merah saat nilainya expired. Bila tag sulit ditemukan di panorama, tekan **Ctrl + K** dan cari nomor
 tag-nya.
 
-**Catatan:** fitur nilai proses PI masih dalam tahap pengujian karena server PI di lokasi Anda belum
-dipastikan. Cara membaca nilainya tidak berubah, tetapi tampilan dan perilakunya dapat disesuaikan
-setelah pengujian bersama tim TI selesai.
+**Catatan:** integrasi nilai proses PI Historian telah terhubung secara penuh. Pastikan titik PI pada instrumen telah disesuaikan dengan tag pada PI Data Archive Pertamina (misalnya format `CDU.PI1011.PV` atau `\\PTMRU5BPNPPIS01\1:FC0862.PV`). Jika nilai tidak tampil, periksa status koneksi PI pada menu Pengaturan bersama tim TI.
 
 ### 3.6 Membuka dokumen laporan yang tersimpan
 

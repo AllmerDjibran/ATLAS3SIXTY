@@ -15,6 +15,7 @@
     const p = atlasRequire(pi), m = atlasRequire(em);
     const lastMail = atlasRequire(lg).find((l) => l.action === 'email');
     const piPoints = atlasRequire(tg).filter((t) => t.pi_tag).length;
+    const smMissingPublicBase = (m.smtp_host || '').trim() !== '' && !(m.public_base || '').trim();
     const inp = (id, label, v, extra = '') => `<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" value="${esc(v ?? '')}" ${extra}></div>`;
     const passPh = (has, env) => (env ? 'Dikelola lewat environment server'
       : (has ? 'Tersimpan. Isi untuk mengganti' : 'Belum diisi'));
@@ -44,9 +45,15 @@
           <div class="summary well"><p class="small">Pengirim: <b>${esc(m.smtp_from || m.smtp_user || 'belum diisi')}</b></p>
             <p class="small muted" style="margin-top:4px">${lastMail ? `Terakhir terkirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'Belum ada email terkirim.'}</p></div></div>
         <form class="settings-panel" id="smForm" novalidate>
+          ${smMissingPublicBase ? `<div class="alert warning small" style="margin-bottom:12px;padding:10px 12px;background:rgba(217,119,6,0.1);border-left:3px solid #d97706;border-radius:4px;display:flex;align-items:flex-start;gap:8px" role="alert">
+            <span style="font-size:16px;line-height:1">⚠️</span>
+            <div><b>URL Publik Laporan Belum Disetel</b><br>
+            Tautan laporan dalam email akan menggunakan host lokal pengirim yang mungkin tidak dapat diakses penerima di luar jaringan. Disarankan mengisi <i>URL Publik Aplikasi</i> di bawah.</div>
+          </div>` : ''}
           <div class="form-grid">${inp('smHost', `Host SMTP${star}`, m.smtp_host, 'aria-required="true"')}${inp('smPort', 'Port', m.smtp_port, 'inputmode="numeric"')}${inp('smUser', `Nama pengguna${star}`, m.smtp_user, 'autocomplete="off" aria-required="true"')}
             <div class="field"><label for="smPass">Kata sandi${m.hasPassword ? '' : star}</label><input class="input" id="smPass" type="password" autocomplete="new-password" placeholder="${passPh(m.hasPassword, m.passwordManagedByEnv)}" aria-describedby="smPass-h" aria-required="${m.hasPassword ? 'false' : 'true'}" ${m.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="smPass-h">${m.passwordManagedByEnv ? 'Dikelola lewat environment ATLAS_SMTP_PASSWORD di server.' : ''}</span></div></div>
           ${inp('smFrom', `Alamat pengirim${star}`, m.smtp_from, 'autocomplete="off" aria-required="true"')}
+          ${inp('smPublicBase', 'URL Publik Aplikasi (mis. https://atlas.pertamina.com)', m.public_base, 'placeholder="https://atlas.pertamina.com"')}
           <label class="switch-row"><span class="t"><b>Pakai TLS (STARTTLS)</b><p>Port 465 otomatis memakai SMTPS.</p></span><span class="toggle"><input type="checkbox" id="smTls" ${m.use_tls ? 'checked' : ''} aria-label="Pakai TLS"><span></span></span></label>
           <div class="foot"><button type="button" class="btn" id="smTest">Kirim email uji</button><button type="submit" class="btn primary" id="smSave">Simpan</button></div>
         </form>
@@ -80,7 +87,8 @@
       if (!atlasIsDirty(smForm, smBase)) { atlasToast.info(NO_CHANGE); return; }
       const v = (id) => smForm.querySelector(id).value;
       const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'save_email_config', config: {
-        smtp_host: v('#smHost'), smtp_port: v('#smPort'), smtp_user: v('#smUser'), smtp_password: v('#smPass'), smtp_from: v('#smFrom'), use_tls: smForm.querySelector('#smTls').checked } } });
+        smtp_host: v('#smHost'), smtp_port: v('#smPort'), smtp_user: v('#smUser'), smtp_password: v('#smPass'), smtp_from: v('#smFrom'),
+        public_base: v('#smPublicBase').trim(), use_tls: smForm.querySelector('#smTls').checked } } });
       if (atlasToast.respond(r)) AtlasShell.refresh();
     });
     sheet.querySelector('#smTest').addEventListener('click', async () => {

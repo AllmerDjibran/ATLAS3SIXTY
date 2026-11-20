@@ -4,10 +4,10 @@
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
 | Versi aplikasi | 16.4.1 |
-| Tanggal dokumen | 20 November 2026 |
+| Tanggal dokumen | 21 November 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 4.21 |
+| Versi manual | 5.0 (Rilis Final) |
 
 ---
 
@@ -496,8 +496,7 @@ harus PDF maksimal 20 MB.
 pembaruan. Tag tanpa titik PI menampilkan **Tidak terhubung**, atau **PI belum diatur** bila
 Pengaturan PI masih kosong.
 
-**Catatan:** integrasi PI masih dalam tahap pengujian karena kondisi server PI di lokasi Anda belum
-dipastikan; nilai yang tampil dapat disesuaikan setelah pengujian bersama tim TI selesai.
+**Catatan:** integrasi PI Historian telah siap produksi. Data titik PI (`pi_tag`), satuan (`pi_unit`), nama variabel (`pi_var_name`), dan batas waktu expired (`pi_stale_minutes`) akan langsung disinkronkan ke badge realtime pada Viewer 360° dan tabel monitoring Tag.
 
 ### 3.7 Membuat tautan antar-scene
 

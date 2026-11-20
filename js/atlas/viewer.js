@@ -415,6 +415,35 @@ const AtlasViewer = (() => {
         AtlasPanoCache.show('load');
         const url = await AtlasPanoCache.url(src);
         if (!isSceneCurrent(token)) return finish(false);
+
+        // Deteksi WebGL: bila tidak didukung, sediakan mode foto 2D + daftar hotspot
+        const webglOk = (() => {
+          try {
+            const c = document.createElement('canvas');
+            return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+          } catch (e) { return false; }
+        })();
+
+        if (!webglOk) {
+          AtlasPanoCache.hide();
+          container.innerHTML = `<div class="webgl-fallback" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;box-sizing:border-box;">
+            <p style="font-weight:600;font-size:15px;margin:0 0 8px">Akselerasi 3D (WebGL) tidak aktif di peramban ini</p>
+            <p class="muted" style="font-size:13px;max-width:480px;margin:0 0 16px">Viewer 360° membutuhkan WebGL. Anda tetap dapat meninjau foto panorama dan memilih penanda di bawah.</p>
+            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn sm" style="margin-bottom:16px">Buka Foto 2D Panorama</a>
+            <div style="max-height:160px;overflow-y:auto;width:100%;max-width:540px;border-top:1px solid var(--border,#ddd);padding-top:12px">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">
+                ${(state.tags || []).map((t) => `<button type="button" class="btn xs" data-fb-tag="${t.id}">📌 ${escapeHtml(t.label)}</button>`).join('')}
+                ${(state.obs || []).map((o) => `<button type="button" class="btn xs" data-fb-obs="${o.id}">📋 ${escapeHtml(o.title_or_description || o.title)}</button>`).join('')}
+              </div>
+            </div>
+          </div>`;
+          container.querySelectorAll('[data-fb-tag]').forEach((b) => b.addEventListener('click', () => onHotspot('tag', state.tags.find((x) => x.id === Number(b.dataset.fbTag)))));
+          container.querySelectorAll('[data-fb-obs]').forEach((b) => b.addEventListener('click', () => onHotspot('obs', state.obs.find((x) => x.id === Number(b.dataset.fbObs)))));
+          api.loaded = true;
+          renderInspector();
+          return finish(true);
+        }
+
         const target = findSelected();
         const instance = pano = pannellum.viewer(container, {
           type: 'equirectangular', panorama: url, autoLoad: true, escapeHTML: true,

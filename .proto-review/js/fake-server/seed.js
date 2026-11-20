@@ -801,6 +801,29 @@ const ATLAS_SEED = {
    "pi_stale_minutes": null,
    "created_at": "2026-10-06 10:00:00",
    "updated_at": "2026-10-06 10:00:00"
+  },
+  {
+   "id": 22,
+   "scene_id": 1,
+   "icon": "📡",
+   "label": "001-FV-0862",
+   "description": "Desalted Crude G-1-103 ABC To E-1-107AB",
+   "link": null,
+   "pitch": 5,
+   "yaw": 45,
+   "equipment_id": "001-FV-0862",
+   "manufacturer": "Fisher - Emerson",
+   "model": "ED Control Valve",
+   "spec": "4 in 300# RF, WCC, 316SS Trim",
+   "location": "HSC A (G-1-103 to E-1-107AB)",
+   "install_date": "2018-04-12",
+   "datasheet_url": "prototype/assets/datasheet-contoh.pdf",
+   "pi_tag": "001-FV-0862",
+   "pi_unit": "m3/hr",
+   "pi_var_name": "Flow",
+   "pi_stale_minutes": 5,
+   "created_at": "2026-10-06 10:00:00",
+   "updated_at": "2026-11-20 23:00:00"
   }
  ],
  "nav_links": [

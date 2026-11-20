@@ -41,6 +41,27 @@ function piTimeoutMessage() {
     return 'Gagal terhubung ke PI Web API: batas waktu permintaan terlampaui.';
 }
 
+function piCircuitTripped(PDO $pdo): bool {
+    $until = (int) piSetting($pdo, 'pi_circuit_tripped_until', '0');
+    return $until > time();
+}
+
+function piCircuitRecordFailure(PDO $pdo): void {
+    $fails = (int) piSetting($pdo, 'pi_consecutive_failures', '0') + 1;
+    piSetSetting($pdo, 'pi_consecutive_failures', (string) $fails);
+    if ($fails >= 3) {
+        piSetSetting($pdo, 'pi_circuit_tripped_until', (string) (time() + 60));
+    }
+}
+
+function piCircuitRecordSuccess(PDO $pdo): void {
+    $fails = (int) piSetting($pdo, 'pi_consecutive_failures', '0');
+    if ($fails > 0 || (int) piSetting($pdo, 'pi_circuit_tripped_until', '0') > 0) {
+        piSetSetting($pdo, 'pi_consecutive_failures', '0');
+        piSetSetting($pdo, 'pi_circuit_tripped_until', '0');
+    }
+}
+
 function piApproved() {
     return ($_SESSION['status'] ?? 'guest') === 'approved' && isset($_SESSION['user']);
 }
@@ -405,8 +426,10 @@ try {
         piDeadlineStart();
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . '/system/versions', $config);
         if (!$ok) {
+            piCircuitRecordFailure($pdo);
             piRespond(['status' => 'error', 'message' => is_string($data) ? $data : 'Gagal menghubungi PI Web API.'], 502);
         }
+        piCircuitRecordSuccess($pdo);
         piRespond([
             'status' => 'success',
             'message' => 'Terhubung! PI Web API v' . ($data['PIWEBAPIVersion'] ?? $data['PIWebAPI'] ?? '?')
@@ -464,6 +487,18 @@ try {
             ))]);
         }
 
+        // Circuit breaker: jika PI server berulang kali gagal/timeout, hindari blocking worker
+        if (piCircuitTripped($pdo)) {
+            $until = (int) piSetting($pdo, 'pi_circuit_tripped_until', '0');
+            $wait = max(1, $until - time());
+            piRespond(['status' => 'success', 'data' => array_merge($denied, array_map(
+                fn($p) => ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '',
+                    'status' => 'Error', 'code' => 'E-909',
+                    'error' => "PI Web API sementara tidak dapat dihubungi (circuit breaker aktif {$wait}d)"],
+                $paths
+            ))]);
+        }
+
         piDeadlineStart();
         $admin = piIsAdmin();
 
@@ -498,6 +533,11 @@ try {
             }
 
             [$ok, $data, $batchStatus] = piHttp('POST', $config['baseUrl'] . '/batch', $config, $batchBody);
+            if ($ok) {
+                piCircuitRecordSuccess($pdo);
+            } elseif ($batchStatus === 0) {
+                piCircuitRecordFailure($pdo);
+            }
             $parsed = $ok ? piParseBatchResponse($data, $keys) : null;
             if ($parsed !== null) {
                 $results = array_merge($results, $parsed);

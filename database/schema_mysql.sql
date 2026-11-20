@@ -249,6 +249,8 @@ CREATE TABLE `rp_snippets` (
 CREATE TABLE `rp_templates` (
   `id` VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
   `data` MEDIUMTEXT NOT NULL,
+  `previous_data` MEDIUMTEXT NULL,
+  `version` INT NOT NULL DEFAULT 1,
   `updated_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

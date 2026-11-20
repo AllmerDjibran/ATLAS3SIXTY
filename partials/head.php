@@ -25,7 +25,7 @@ $pvIsPhone = preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|Ope
 <!-- atlas-shell.css: lapisan responsif bingkai (tablet & drawer ponsel) -->
 <link rel="stylesheet" href="<?= pv_asset('css/atlas-shell.css') ?>" />
 
-<script>
+<script nonce="<?= pv_cspNonce() ?>">
     // Tema dipilih sebelum CSS dicat supaya tidak berkedip: simpanan pengguna,
     // atau preferensi sistem saat pengguna belum pernah memilih.
     try {

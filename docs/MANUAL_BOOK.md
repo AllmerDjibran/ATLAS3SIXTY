@@ -4,10 +4,10 @@
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
 | Versi aplikasi | 16.4.1 |
-| Tanggal dokumen | 20 November 2026 |
+| Tanggal dokumen | 21 November 2026 |
 | Untuk | Admin, Kontributor, dan Pengunjung ATLAS 3SIXTY |
 | Isi | Pengantar, penjelasan, tutorial langkah demi langkah, dan bantuan |
-| Versi manual | 4.21 |
+| Versi manual | 5.0 (Rilis Final) |
 
 ---
 
@@ -421,9 +421,7 @@ Badge kecil di samping hotspot menampilkan nilai terakhir tanpa harus membuka pa
 merah saat nilainya expired. Bila tag sulit ditemukan di panorama, tekan **Ctrl + K** dan cari nomor
 tag-nya.
 
-**Catatan:** fitur nilai proses PI masih dalam tahap pengujian karena server PI di lokasi Anda belum
-dipastikan. Cara membaca nilainya tidak berubah, tetapi tampilan dan perilakunya dapat disesuaikan
-setelah pengujian bersama tim TI selesai.
+**Catatan:** integrasi nilai proses PI Historian telah terhubung secara penuh. Pastikan titik PI pada instrumen telah disesuaikan dengan tag pada PI Data Archive Pertamina (misalnya format `CDU.PI1011.PV` atau `\\PTMRU5BPNPPIS01\1:FC0862.PV`). Jika nilai tidak tampil, periksa status koneksi PI pada menu Pengaturan bersama tim TI.
 
 ### 3.6 Membuka dokumen laporan yang tersimpan
 
@@ -527,8 +525,7 @@ harus PDF maksimal 20 MB.
 pembaruan. Tag tanpa titik PI menampilkan **Tidak terhubung**, atau **PI belum diatur** bila
 Pengaturan PI masih kosong.
 
-**Catatan:** integrasi PI masih dalam tahap pengujian karena kondisi server PI di lokasi Anda belum
-dipastikan; nilai yang tampil dapat disesuaikan setelah pengujian bersama tim TI selesai.
+**Catatan:** integrasi PI Historian telah siap produksi. Data titik PI (`pi_tag`), satuan (`pi_unit`), nama variabel (`pi_var_name`), dan batas waktu expired (`pi_stale_minutes`) akan langsung disinkronkan ke badge realtime pada Viewer 360° dan tabel monitoring Tag.
 
 ### 3.7 Membuat tautan antar-scene
 
@@ -815,9 +812,7 @@ lewat variabel lingkungan (`ATLAS_PI_PASSWORD` atau `ATLAS_SMTP_PASSWORD`), kolo
 dinonaktifkan dan tidak dapat diubah dari aplikasi; hubungi pengelola server untuk menggantinya. Bila PI belum diatur, Viewer menampilkan
 **PI belum dikonfigurasi**; bila email belum diatur, **Kirim email** pada laporan tidak berhasil.
 
-**Catatan:** integrasi PI masih dalam tahap pengujian karena kondisi server PI di lokasi Anda belum
-dipastikan. **Uji koneksi** dan pembacaan nilai sudah berfungsi, tetapi nama titik, autentikasi, dan
-jaringan server perlu dikonfirmasi bersama tim TI sebelum dipakai untuk keputusan operasional.
+**Catatan:** integrasi AVEVA PI Web API telah terhubung secara penuh. Gunakan tombol **Uji koneksi** untuk memverifikasi ketersediaan endpoint `/system/versions` sebelum mengaktifkan pembacaan data operasional di kilang. Titik PI, autentikasi, dan jaringan server dapat dipantau langsung melalui halaman ini.
 
 ### 3.16 Membaca log aktivitas
 

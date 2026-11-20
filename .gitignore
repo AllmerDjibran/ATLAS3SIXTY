@@ -1,1 +1,6 @@
 Python/
+.env
+.env.*
+data/backups/
+*.sql.gz
+*.sql.bak

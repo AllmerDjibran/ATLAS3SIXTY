@@ -27,6 +27,7 @@ function atlasMap(el, { center = ATLAS_MAP_FALLBACK, zoom = 16, interactive = tr
   layer.on('tileerror', () => {
     if (warned) return;
     warned = true;
+    el.classList.add('map-airgapped');
     const p = document.createElement('p');
     p.className = 'map-offline'; p.setAttribute('role', 'status'); p.textContent = ATLAS_MAP_OFFLINE;
     el.appendChild(p);

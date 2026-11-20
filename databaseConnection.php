@@ -40,13 +40,20 @@ function getDBConnection(): PDO {
         $name = $config['db_name'];
         $user = $config['db_user'];
         $password = $config['db_pass'];
+
+        $appEnv = strtolower((string) (getenv('APP_ENV') ?: (getenv('ATLAS_ENV') ?: 'development')));
+        if ($appEnv === 'production' && ($password === '' || strtolower($user) === 'root')) {
+            throw new RuntimeException('Lingkungan produksi mewajibkan konfigurasi akun database non-root dengan password di environment ATLAS_DB_*.');
+        }
+
         // Port kosong berarti pakai port bawaan klien MySQL (3306), bukan DSN
         // dengan "port=" kosong yang perilakunya bergantung versi klien.
         $dsn = "mysql:host=$host;dbname=$name;charset=utf8mb4";
         if ($port !== '') {
             $dsn = "mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4";
         }
-        $pdo = new PDO($dsn, $user, $password, [
+
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_STRINGIFY_FETCHES => false,
@@ -54,13 +61,36 @@ function getDBConnection(): PDO {
             PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
             // UPDATE tanpa perubahan tetap dihitung sebagai baris yang ditemukan.
             PDO::MYSQL_ATTR_FOUND_ROWS => true,
-        ]);
+        ];
+
+        // Dukungan enkripsi transit SSL/TLS untuk koneksi ke server MySQL enterprise/remote
+        $sslCa = getenv('ATLAS_DB_SSL_CA');
+        if ($sslCa !== false && $sslCa !== '' && file_exists($sslCa)) {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+            $verifyCert = getenv('ATLAS_DB_SSL_VERIFY');
+            if ($verifyCert === '0' || strtolower((string) $verifyCert) === 'false') {
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            } else {
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+            }
+        }
+        $sslCert = getenv('ATLAS_DB_SSL_CERT');
+        $sslKey = getenv('ATLAS_DB_SSL_KEY');
+        if ($sslCert !== false && $sslCert !== '' && file_exists($sslCert)) {
+            $options[PDO::MYSQL_ATTR_SSL_CERT] = $sslCert;
+        }
+        if ($sslKey !== false && $sslKey !== '' && file_exists($sslKey)) {
+            $options[PDO::MYSQL_ATTR_SSL_KEY] = $sslKey;
+        }
+
+        $pdo = new PDO($dsn, $user, $password, $options);
         $pdo->exec("SET time_zone = '+00:00'");
         $pdo->exec('SET SESSION group_concat_max_len = 1048576');
         $cached = $pdo;
         return $pdo;
     } catch (PDOException $e) {
-        error_log('[databaseConnection] ' . $e->getMessage());
+        $cleanMsg = preg_replace('/password=\S+/i', 'password=***', $e->getMessage());
+        error_log('[databaseConnection] ' . $cleanMsg);
         if (PHP_SAPI === 'cli') {
             throw $e;
         }

@@ -101,9 +101,22 @@ function rpUpsert(PDO $pdo, $table) {
     $label = rpEntityLabel($table);
     $message = $existing !== false ? "$label berhasil diperbarui." : "$label berhasil ditambahkan.";
 
-    $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-        ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = CURRENT_TIMESTAMP");
-    $stmt->execute([$id, json_encode($payload)]);
+    if ($table === 'rp_templates') {
+        try {
+            $stmt = $pdo->prepare("INSERT INTO rp_templates (id, data, previous_data, version, updated_at)
+                VALUES (?, ?, NULL, 1, CURRENT_TIMESTAMP)
+                ON DUPLICATE KEY UPDATE previous_data = data, version = version + 1, data = VALUES(data), updated_at = CURRENT_TIMESTAMP");
+            $stmt->execute([$id, json_encode($payload)]);
+        } catch (PDOException $e) {
+            $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = CURRENT_TIMESTAMP");
+            $stmt->execute([$id, json_encode($payload)]);
+        }
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO $table (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = CURRENT_TIMESTAMP");
+        $stmt->execute([$id, json_encode($payload)]);
+    }
 
     activityLog($pdo, 'report', $existing !== false ? 'report.update' : 'report.create',
         $message, ['kind' => rpEntityLabel($table), 'id' => $id], [
@@ -405,8 +418,14 @@ function rpSendEmail(PDO $pdo) {
         $attach = ['path' => $real, 'name' => rpSanitizedName($req['display_name'] ?? basename($real))];
     }
 
+    if (count($to) > 10 && function_exists('set_time_limit')) {
+        @set_time_limit(120);
+    }
+
     $sent = false;
     $smtpError = '';
+    $successfulRecipients = [];
+    $failedRecipients = [];
 
     if ($host === '') {
         // Tanpa host SMTP: fallback ke mail() bawaan PHP (perilaku lama)
@@ -424,58 +443,77 @@ function rpSendEmail(PDO $pdo) {
             $message = $html;
         }
         $sent = @mail(implode(', ', $to), $subject, $message, $headers);
-        $smtpError = 'mail() gagal — isi SMTP Host di Email Setup (mis. smtp.gmail.com) agar kirim lewat SMTP.';
+        if ($sent) {
+            $successfulRecipients = $to;
+        } else {
+            $failedRecipients = $to;
+            $smtpError = 'mail() gagal — isi SMTP Host di Email Setup (mis. smtp.gmail.com) agar kirim lewat SMTP.';
+        }
     } else {
         require_once __DIR__ . '/lib/phpmailer/src/Exception.php';
         require_once __DIR__ . '/lib/phpmailer/src/PHPMailer.php';
         require_once __DIR__ . '/lib/phpmailer/src/SMTP.php';
 
-        $mail = new PHPMailer\PHPMailer\PHPMailer(true);
-        try {
-            $mail->isSMTP();
-            $mail->Host       = $host;
-            $mail->Port       = $port;
-            $mail->SMTPAuth   = ($user !== '' && $pass !== '');
-            $mail->Username   = $user;
-            $mail->Password   = $pass;
-            if ($port === 465) {
-                $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
-            } elseif ($useTls) {
-                $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-            } else {
-                $mail->SMTPSecure = '';
-                $mail->SMTPAutoTLS = false;
+        $chunks = array_chunk($to, 5);
+        $lastError = '';
+
+        foreach ($chunks as $chunk) {
+            $mail = new PHPMailer\PHPMailer\PHPMailer(true);
+            try {
+                $mail->isSMTP();
+                $mail->Host       = $host;
+                $mail->Port       = $port;
+                $mail->SMTPAuth   = ($user !== '' && $pass !== '');
+                $mail->Username   = $user;
+                $mail->Password   = $pass;
+                if ($port === 465) {
+                    $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
+                } elseif ($useTls) {
+                    $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+                } else {
+                    $mail->SMTPSecure = '';
+                    $mail->SMTPAutoTLS = false;
+                }
+                $mail->CharSet = 'UTF-8';
+                $mail->Timeout = 20;
+                $mail->setFrom($from, 'ATLAS 3SIXTY');
+                foreach ($chunk as $addr) $mail->addAddress($addr);
+                $mail->isHTML(true);
+                $mail->Subject = $subject;
+                $mail->Body    = $html;
+                if ($attach) {
+                    $mail->addAttachment($attach['path'], $attach['name']);
+                }
+                $mail->send();
+                foreach ($chunk as $addr) $successfulRecipients[] = $addr;
+            } catch (Throwable $e) {
+                $lastError = $mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage();
+                foreach ($chunk as $addr) $failedRecipients[] = $addr;
             }
-            $mail->CharSet = 'UTF-8';
-            $mail->Timeout = 20;
-            $mail->setFrom($from, 'ATLAS 3SIXTY');
-            foreach ($to as $addr) $mail->addAddress($addr);
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-            $mail->Body    = $html;
-            if ($attach) {
-                $mail->addAttachment($attach['path'], $attach['name']);
-            }
-            $mail->send();
-            $sent = true;
-        } catch (Throwable $e) {
-            $smtpError = $mail->ErrorInfo !== '' ? $mail->ErrorInfo : $e->getMessage();
         }
+
+        $sent = !empty($successfulRecipients);
+        $smtpError = $lastError;
     }
+
+    $successCount = count($successfulRecipients);
+    $failCount = count($failedRecipients);
 
     rpInsertLog($pdo, $sent ? 'email' : 'email_failed', $subject, $to, $attach ? $attach['name'] : '');
     activityLog($pdo, 'report', $sent ? 'report.email' : 'report.email_failed',
         $sent
-            ? 'Mengirim email laporan "' . $subject . '" ke ' . count($to) . ' penerima.'
+            ? 'Mengirim email laporan "' . $subject . '" ke ' . $successCount . ' penerima' . ($failCount > 0 ? " ($failCount gagal)" : "") . '.'
             : 'Pengiriman email laporan "' . $subject . '" gagal.',
         [
             'subject' => $subject,
             'recipients' => array_slice($to, 0, 10),
             'recipient_count' => count($to),
+            'successful_count' => $successCount,
+            'failed_count' => $failCount,
             'attachment' => $attach ? $attach['name'] : null,
-            'error' => $sent ? null : $smtpError,
+            'error' => $sent ? ($failCount > 0 ? $smtpError : null) : $smtpError,
         ], [
-            'severity' => $sent ? 'info' : 'warning',
+            'severity' => $sent ? ($failCount > 0 ? 'warning' : 'info') : 'warning',
             'entity' => 'laporan',
         ]);
     if (!$sent) {
@@ -484,8 +522,10 @@ function rpSendEmail(PDO $pdo) {
             ? ' — Gmail mewajibkan App Password (bukan password akun).' : '';
         rpRespond(['status' => 'error', 'message' => 'Email gagal dikirim: ' . preg_replace('/\s+/', ' ', $smtpError) . $hint], 502);
     }
-    rpRespond(['status' => 'success', 'message' => 'Email berhasil dikirim ke ' . count($to) . ' penerima'
-        . ($attach ? ' (dengan lampiran ' . $attach['name'] . ')' : '') . '.', 'data' => ['sent' => count($to)]]);
+    $statusMsg = 'Email berhasil dikirim ke ' . $successCount . ' penerima'
+        . ($failCount > 0 ? " ($failCount penerima gagal)" : "")
+        . ($attach ? ' (dengan lampiran ' . $attach['name'] . ')' : '') . '.';
+    rpRespond(['status' => 'success', 'message' => $statusMsg, 'data' => ['sent' => $successCount, 'failed' => $failCount]]);
 }
 
 function rpSaveEmailConfig(PDO $pdo) {

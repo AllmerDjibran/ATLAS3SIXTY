@@ -76,10 +76,19 @@ try {
         $hashed = password_hash($newPass, PASSWORD_DEFAULT);
         // Token baru mencabut sesi lama pemilik akun.
         $token = bin2hex(random_bytes(16));
-        $pdo->prepare('UPDATE users SET password = ?, session_token = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
-            ->execute([$hashed, $token, (int) $request['user_id']]);
-        $pdo->prepare('UPDATE password_reset_requests SET handled_at = UTC_TIMESTAMP(), handled_by = ? WHERE id = ?')
-            ->execute([(string) $_SESSION['user'], $id]);
+        // BUG-01 FIX: Bungkus dua UPDATE dalam satu transaksi agar konsisten.
+        // Jika UPDATE kedua gagal, password tidak terlanjur berubah.
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('UPDATE users SET password = ?, session_token = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
+                ->execute([$hashed, $token, (int) $request['user_id']]);
+            $pdo->prepare('UPDATE password_reset_requests SET handled_at = UTC_TIMESTAMP(), handled_by = ? WHERE id = ?')
+                ->execute([(string) $_SESSION['user'], $id]);
+            $pdo->commit();
+        } catch (Throwable $txErr) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $txErr;
+        }
         activityLog($pdo, 'account', 'account.password_reset',
             "Mereset kata sandi akun '{$request['username']}' dari permintaan lupa kata sandi.", [
                 'target' => (string) $request['username'],

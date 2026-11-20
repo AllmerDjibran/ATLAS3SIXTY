@@ -48,7 +48,7 @@ $pvSessionJson = json_encode([
     <head>
         <?php include('partials/head.php'); ?>
         <?php if ($isLoggedIn): ?>
-        <script>
+        <script nonce="<?= pv_cspNonce() ?>">
             // Tab yang ditutup saat koneksi terputus: sesi diakhiri dari server
             // sebelum aplikasi tampil lagi, jadi pengguna harus masuk ulang.
             try {
@@ -76,8 +76,8 @@ $pvSessionJson = json_encode([
         </div>
         <?php endif; ?>
 
-        <script>window.ATLAS_SESSION = <?php echo $pvSessionJson; ?>;</script>
-        <script>window.ATLAS_ASSET_V = <?php echo json_encode($pvLibAssetVersions, JSON_UNESCAPED_SLASHES); ?>;</script>
+        <script nonce="<?= pv_cspNonce() ?>">window.ATLAS_SESSION = <?php echo $pvSessionJson; ?>;</script>
+        <script nonce="<?= pv_cspNonce() ?>">window.ATLAS_ASSET_V = <?php echo json_encode($pvLibAssetVersions, JSON_UNESCAPED_SLASHES); ?>;</script>
 
         <!-- Ikon outline + jembatan API: dipakai layar masuk (tombol sandi) maupun aplikasi -->
         <script src="<?= pv_asset('js/frontend/icons.js') ?>"></script>

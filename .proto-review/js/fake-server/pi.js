@@ -10,6 +10,7 @@
   const SIM_BASE = {
     'CDU.PI1011.PV': 12.4, 'CDU.FT1012.PV': 412.6, 'CDU.TI1013.PV': 71.8, 'CDU.TI1043.PV': 341.6, 'CDU.LI1052.PV': 54.2,
     'NHT.TI2011.PV': 296, 'NHT.VI2021.PV': 4.9, 'TK.LI2201.PV': 13.82, 'UTL.PI3102.PV': 18.6,
+    '\\\\PTMRU5BPNPPIS01\\1:FC0862.PV': 185.6, '1:FC0862.PV': 185.6, '001-FV-0862': 185.6,
   };
   // Simulasi titik yang berhenti update (tag exception-based yang macet): timestamp-nya tidak pernah maju,
   // supaya penanda "Tidak update" di Viewer bisa diperlihatkan.
