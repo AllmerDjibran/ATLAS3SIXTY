@@ -1,7 +1,7 @@
 <?php
 if ($isLoggedIn):
     $shellApproved = ($userStatus === 'approved');
-    $shellRoleLabel = ['admin' => 'Admin', 'contributor' => 'Kontributor', 'visitor' => 'Pengunjung'][$userRole] ?? ucfirst($userRole);
+    $shellRoleLabel = ['admin' => 'Admin', 'contributor' => 'Contributor', 'visitor' => 'Visitor'][$userRole] ?? ucfirst($userRole);
     $shellName = (string) ($_SESSION['user'] ?? '');
     $shellAvatar = (string) ($_SESSION['avatar'] ?? '');
     $shellInitials = strtoupper(substr(preg_replace('/[^a-z]/i', '', $shellName), 0, 2)) ?: '?';
@@ -13,33 +13,33 @@ if ($isLoggedIn):
     // Rute = hash = nama halaman di js/atlas (AtlasShell.register).
     $shellGroups = [
         [null, [
-            ['ringkasan', 'Ringkasan', 'dashboard', ['admin', 'contributor', 'visitor']],
-            ['viewer', 'Viewer 360°', 'viewer', ['admin', 'contributor', 'visitor']],
+            ['ringkasan', 'Dashboard', 'dashboard', ['admin', 'contributor', 'visitor']],
+            ['viewer', '360° Viewer', 'viewer', ['admin', 'contributor', 'visitor']],
         ]],
-        ['Data lapangan', [
-            ['temuan', 'Temuan', 'observations', ['admin', 'contributor', 'visitor']],
-            ['tag', 'Tag peralatan', 'tags', ['admin', 'contributor']],
-            ['tautan', 'Tautan scene', 'links', ['admin', 'contributor']],
-            ['scene', 'Scene', 'scene', ['admin', 'contributor']],
+        ['Field data', [
+            ['temuan', 'Observations', 'observations', ['admin', 'contributor', 'visitor']],
+            ['tag', 'Equipment tags', 'tags', ['admin', 'contributor']],
+            ['tautan', 'Scene links', 'links', ['admin', 'contributor']],
+            ['scene', 'Scenes', 'scene', ['admin', 'contributor']],
         ]],
-        ['Pelaporan', [
-            ['laporan', 'Laporan', 'reports', ['admin', 'contributor', 'visitor']],
-            ['prosedur', 'Prosedur', 'procedures', ['admin', 'contributor', 'visitor']],
+        ['Reporting', [
+            ['laporan', 'Reports', 'reports', ['admin', 'contributor', 'visitor']],
+            ['prosedur', 'Procedures', 'procedures', ['admin', 'contributor', 'visitor']],
         ]],
         ['Admin', [
-            ['pengguna', 'Pengguna', 'users', ['admin']],
-            ['log', 'Log aktivitas', 'activity', ['admin']],
-            ['pengaturan', 'Pengaturan', 'settings', ['admin']],
+            ['pengguna', 'Users', 'users', ['admin']],
+            ['log', 'Activity log', 'activity', ['admin']],
+            ['pengaturan', 'Settings', 'settings', ['admin']],
         ]],
     ];
 ?>
-<aside class="side" aria-label="Navigasi utama">
+<aside class="side" aria-label="Main navigation">
     <a class="brand" href="#ringkasan"><b>ATLAS 3SIXTY</b></a>
-    <div class="scope" id="navScope" title="Ringkasan cakupan scene">
-        <?php echo $shellApproved ? '&nbsp;' : 'Akun menunggu persetujuan'; ?>
+    <div class="scope" id="navScope" title="Scene coverage summary">
+        <?php echo $shellApproved ? '&nbsp;' : 'Account pending approval'; ?>
     </div>
 
-    <nav class="nav shell-nav" aria-label="Navigasi aplikasi">
+    <nav class="nav shell-nav" aria-label="App navigation">
         <?php foreach ($shellGroups as [$shellGroup, $shellItems]): ?>
             <?php
             $visibleItems = array_values(array_filter($shellItems, function ($item) use ($shellApproved, $userRole) {
@@ -77,10 +77,10 @@ if ($isLoggedIn):
                 <span class="me-role"><?php echo htmlspecialchars($shellRoleLabel, ENT_QUOTES); ?></span>
             </div>
             <div class="me-more">
-                <button type="button" class="me-more-btn" id="meMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Menu akun" title="Menu akun"><?php echo pv_icon('more', 18); ?></button>
+                <button type="button" class="me-more-btn" id="meMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu" title="Account menu"><?php echo pv_icon('more', 18); ?></button>
                 <div class="me-menu" id="meMenu" role="menu" hidden>
-                    <a role="menuitem" href="#akun"><?php echo pv_icon('user', 15); ?> Pengaturan akun</a>
-                    <a role="menuitem" class="danger" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>"><?php echo pv_icon('logout', 15); ?> Keluar</a>
+                    <a role="menuitem" href="#akun"><?php echo pv_icon('user', 15); ?> Account settings</a>
+                    <a role="menuitem" class="danger" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>"><?php echo pv_icon('logout', 15); ?> Sign out</a>
                 </div>
             </div>
         </div>
@@ -88,7 +88,7 @@ if ($isLoggedIn):
 </aside>
 
 <header class="top">
-    <button type="button" class="icon-btn shell-nav-toggle" id="shellNavToggle" aria-label="Buka navigasi" aria-expanded="false" aria-controls="appShell">
+    <button type="button" class="icon-btn shell-nav-toggle" id="shellNavToggle" aria-label="Open navigation" aria-expanded="false" aria-controls="appShell">
         <?php echo pv_icon('menu', 18); ?>
     </button>
     <a class="top-brand" href="#ringkasan">ATLAS 3SIXTY</a>
@@ -96,15 +96,15 @@ if ($isLoggedIn):
     <?php if ($shellApproved): ?>
         <form class="search" role="search" id="shellSearch">
             <span class="search-icon"><?php echo pv_icon('search', 16); ?></span>
-            <label class="sr" for="shellSearchInput">Cari tag, scene, atau temuan</label>
-            <input id="shellSearchInput" type="text" placeholder="Cari tag, scene, atau temuan" autocomplete="off">
+            <label class="sr" for="shellSearchInput">Search tags, scenes, or observations</label>
+            <input id="shellSearchInput" type="text" placeholder="Search tags, scenes, or observations" autocomplete="off">
             <kbd>Ctrl K</kbd>
         </form>
     <?php else: ?>
-        <div class="search search-muted">Akun Anda sedang ditinjau admin.</div>
+        <div class="search search-muted">Your account is being reviewed by an admin.</div>
     <?php endif; ?>
 
-    <button type="button" id="btnThemeToggle" class="theme-switch" role="switch" aria-checked="false" aria-label="Mode gelap" title="Tema terang aktif — ganti ke tema gelap">
+    <button type="button" id="btnThemeToggle" class="theme-switch" role="switch" aria-checked="false" aria-label="Dark mode" title="Light theme on — switch to dark theme">
         <span class="theme-switch-ico theme-switch-ico--sun"><?php echo pv_icon('sun', 14); ?></span>
         <span class="theme-switch-ico theme-switch-ico--moon"><?php echo pv_icon('moon', 14); ?></span>
         <span class="theme-switch-knob" aria-hidden="true"></span>

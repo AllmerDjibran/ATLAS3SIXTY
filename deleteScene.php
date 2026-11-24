@@ -10,14 +10,14 @@ require_once __DIR__ . '/activityLog.php';
 
 // Menghapus scene juga menghapus file panoramanya, jadi wajib admin/contributor.
 if (!isset($_SESSION['user'])) {
-    jsonError('Silakan login terlebih dahulu.', 401);
+    jsonError('Please sign in first.', 401);
 }
 if (($_SESSION['status'] ?? 'guest') !== 'approved'
     || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
-    jsonError('Akses ditolak. Hanya admin dan contributor yang dapat menghapus scene.', 403);
+    jsonError('Access denied. Only admins and contributors can delete scenes.', 403);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    jsonError('Metode request tidak didukung.', 405);
+    jsonError('Request method not supported.', 405);
 }
 
 try {
@@ -28,7 +28,7 @@ try {
         $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
 
         if (!$id || $id <= 0) {
-            throw new Exception("ID Scene tidak valid.");
+            throw new Exception("Invalid scene ID.");
         }
 
         // Ambil path file sebelum baris database dihapus.
@@ -38,7 +38,7 @@ try {
 
         if (!$scene) {
             http_response_code(404);
-            throw new Exception("Scene tidak ditemukan.");
+            throw new Exception("Scene not found.");
         }
 
         // Lampiran observation ikut terhapus lewat CASCADE, tetapi file fisiknya
@@ -83,7 +83,7 @@ try {
         uploadDeleteUnreferencedMany($pdo, $paths);
 
         activityLog($pdo, 'scene', 'scene.delete',
-            "Menghapus scene '{$scene['scene_id']}' ({$scene['title']}) beserta tautan, tag, dan temuannya.",
+            "Deleted scene '{$scene['scene_id']}' ({$scene['title']}) with its links, tags, and observations.",
             ['scene_id' => $scene['scene_id'], 'title' => $scene['title']], [
                 'severity' => 'warning',
                 'entity' => 'scene',
@@ -92,7 +92,7 @@ try {
 
         echo json_encode(atlasWithErrorCode([
             'status' => 'success',
-            'message' => 'Scene berhasil dihapus.'
+            'message' => 'Scene deleted successfully.'
         ]));
         exit;
     }
@@ -101,7 +101,7 @@ try {
     http_response_code(500);
     echo json_encode(atlasWithErrorCode([
         'status' => 'error',
-        'message' => 'Terjadi kesalahan pada database.'
+        'message' => 'A database error occurred.'
     ]));
 } catch (Exception $e) {
     $code = http_response_code();

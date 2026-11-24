@@ -19,66 +19,66 @@
     const inc = (id) => links.filter((l) => l.target_scene_id === id);
     const deadEnds = scenes.filter((s) => !out(s.id).length);
     const unreachable = scenes.filter((s) => !inc(s.id).length);
-    const areaOf = (id) => (scenes.find((s) => s.id === id) || {}).area || 'Tanpa area';
-    const areas = [...new Set(scenes.map((s) => s.area || 'Tanpa area'))];
+    const areaOf = (id) => (scenes.find((s) => s.id === id) || {}).area || 'No area';
+    const areas = [...new Set(scenes.map((s) => s.area || 'No area'))];
     if (area && !areas.includes(area)) area = '';
     if (sceneFilter) {
       const picked = scenes.find((s) => String(s.id) === sceneFilter);
-      if (!picked || (area && (picked.area || 'Tanpa area') !== area)) sceneFilter = '';
+      if (!picked || (area && (picked.area || 'No area') !== area)) sceneFilter = '';
     }
-    const sceneOptions = scenes.filter((s) => !area || (s.area || 'Tanpa area') === area);
+    const sceneOptions = scenes.filter((s) => !area || (s.area || 'No area') === area);
     const islands = areas.length > 1 ? areas.filter((a) => !links.some((l) => (areaOf(l.scene_id) === a) !== (areaOf(l.target_scene_id) === a))) : [];
     // Daftar scene bisa ratusan; ringkas agar kalimat pembuka tidak mendorong tabel keluar layar.
     const names = (arr) => (arr.length > 4
-      ? `${arr.slice(0, 4).map((s) => escapeHtml(s.scene_id)).join(', ')} dan ${arr.length - 4} scene lain`
+      ? `${arr.slice(0, 4).map((s) => escapeHtml(s.scene_id)).join(', ')} and ${atlasPlural(arr.length - 4, 'other scene', 'other scenes')}`
       : arr.map((s) => escapeHtml(s.scene_id)).join(', '));
     const notes = [];
-    if (deadEnds.length) notes.push(`<strong>${names(deadEnds)} tidak punya tautan keluar.</strong>`);
-    if (unreachable.length) notes.push(`<strong>${names(unreachable)} tidak bisa dicapai.</strong>`);
-    if (islands.length) notes.push(`Area ${islands.map((a) => escapeHtml(a.toLowerCase())).join(' dan ')} belum terhubung ke area lain.`);
+    if (deadEnds.length) notes.push(`<strong>${names(deadEnds)} ${deadEnds.length === 1 ? 'has' : 'have'} no outgoing links.</strong>`);
+    if (unreachable.length) notes.push(`<strong>${names(unreachable)} cannot be reached.</strong>`);
+    if (islands.length) notes.push(`Area ${islands.map((a) => escapeHtml(a.toLowerCase())).join(' and ')} ${islands.length === 1 ? 'is' : 'are'} not connected to other areas yet.`);
     const s = scenes.find((x) => x.id === sel);
     const write = AtlasShell.canWrite();
     const html = `<div class="view page-view">
       <section class="page-head">
         <div class="title-row">
-          <div><h1>Tautan scene</h1><p class="sub">${links.length} tautan antar ${scenes.length} scene. ${notes.join(' ') || 'Semua scene bisa dicapai dan ditinggalkan.'}</p></div>
-          <div class="actions">${write && s ? `<button type="button" class="btn primary" id="linkAdd" data-requires="write">Tambah tautan dari ${escapeHtml(s.scene_id)}</button>` : ''}</div>
+          <div><h1>Scene links</h1><p class="sub">${atlasPlural(links.length, 'link', 'links')} between ${atlasPlural(scenes.length, 'scene', 'scenes')}. ${notes.join(' ') || 'Every scene can be reached and left.'}</p></div>
+          <div class="actions">${write && s ? `<button type="button" class="btn primary" id="linkAdd" data-requires="write">Add link from ${escapeHtml(s.scene_id)}</button>` : ''}</div>
         </div>
         ${scenes.length ? `<div class="toolbar">
-          <div class="filter">${atlasIcon('cari')}<label class="sr" for="linkQ">Cari scene</label><input id="linkQ" placeholder="Cari ID, judul, atau area" value="${escapeHtml(q)}" autocomplete="off"></div>
+          <div class="filter">${atlasIcon('cari')}<label class="sr" for="linkQ">Search scenes</label><input id="linkQ" placeholder="Search ID, title, or area" value="${escapeHtml(q)}" autocomplete="off"></div>
           <label class="sr" for="linkArea">Area</label>
-          <select class="select" id="linkArea"><option value="">Semua area</option>${areas.map((a) => `<option ${area === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
+          <select class="select" id="linkArea"><option value="">All areas</option>${areas.map((a) => `<option ${area === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
           <label class="sr" for="linkScene">Scene</label>
-          <select class="select" id="linkScene"><option value="">Semua scene</option>${sceneOptions.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}</select>
-          <span class="grow"></span><span class="count" id="linkCount">${scenes.length} scene</span>
+          <select class="select" id="linkScene"><option value="">All scenes</option>${sceneOptions.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}</select>
+          <span class="grow"></span><span class="count" id="linkCount">${atlasPlural(scenes.length, 'scene', 'scenes')}</span>
         </div>` : ''}
       </section>
       ${scenes.length ? `<div class="split pane-split links-split">
-        <section class="page-table links-table" aria-label="Daftar scene dan jumlah tautan">
-          <table class="data" id="linkTable"><thead><tr><th>Scene</th><th class="num">Keluar</th><th class="num">Masuk</th><th>Catatan</th></tr></thead><tbody>
-            ${scenes.map((x) => { const o = out(x.id).length, i = inc(x.id).length; const note = !o ? '<span class="neg">Tidak bisa ditinggalkan</span>' : !i ? '<span class="neg">Tidak bisa dicapai</span>' : islands.includes(x.area || 'Tanpa area') ? '<span class="muted">Hanya di dalam area</span>' : '';
-              return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, x.area || 'Tanpa area'].join(' '))}" data-area="${escapeHtml(x.area || 'Tanpa area')}" aria-selected="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`; }).join('')}
+        <section class="page-table links-table" aria-label="Scene list and link counts">
+          <table class="data" id="linkTable"><thead><tr><th>Scene</th><th class="num">Out</th><th class="num">In</th><th>Notes</th></tr></thead><tbody>
+            ${scenes.map((x) => { const o = out(x.id).length, i = inc(x.id).length; const note = !o ? '<span class="neg">Cannot be left</span>' : !i ? '<span class="neg">Cannot be reached</span>' : islands.includes(x.area || 'No area') ? '<span class="muted">Only within area</span>' : '';
+              return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, x.area || 'No area'].join(' '))}" data-area="${escapeHtml(x.area || 'No area')}" aria-selected="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`; }).join('')}
           </tbody></table>
-          <p class="muted small" id="linkNoMatch" hidden>Tidak ada scene yang cocok dengan pencarian.</p>
+          <p class="muted small" id="linkNoMatch" hidden>No scenes match the search.</p>
         </section>
         ${s ? `<article class="detail" aria-labelledby="h-tl">
           <div class="head">
-            <div class="sel-kind"><span class="plate">${escapeHtml(s.scene_id)}</span><span class="muted">${escapeHtml(s.area || 'Tanpa area')}</span></div>
+            <div class="sel-kind"><span class="plate">${escapeHtml(s.scene_id)}</span><span class="muted">${escapeHtml(s.area || 'No area')}</span></div>
             <h2 id="h-tl">${escapeHtml(s.title)}</h2>
             <div id="tlHorizon"></div>
           </div>
           <div class="body">
-            <div><h3 class="section-title">Keluar dari scene ini</h3>
-              ${out(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Label panah</th><th>Tujuan</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
-                <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Ubah</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Hapus</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-              : `<div class="empty"><span class="grow">Belum ada panah keluar. Orang yang masuk ke ${escapeHtml(s.scene_id)} harus memakai daftar scene untuk pindah.</span></div>`}
+            <div><h3 class="section-title">Out of this scene</h3>
+              ${out(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Arrow label</th><th>Target</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
+                <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Edit</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+              : `<div class="empty"><span class="grow">No outgoing arrows yet. People who enter ${escapeHtml(s.scene_id)} must use the scene list to move on.</span></div>`}
             </div>
-            <div><h3 class="section-title">Masuk ke scene ini</h3>
-              ${inc(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Dari</th><th>Label panah</th></tr></thead><tbody>${inc(s.id).map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Belum ada scene yang menautkan ke sini.</p>'}
+            <div><h3 class="section-title">Into this scene</h3>
+              ${inc(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>From</th><th>Arrow label</th></tr></thead><tbody>${inc(s.id).map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No scene links here yet.</p>'}
             </div>
           </div>
         </article>` : ''}
-      </div>` : '<div class="empty"><span class="grow">Belum ada scene, jadi belum ada tautan.</span></div>'}
+      </div>` : '<div class="empty"><span class="grow">No scenes yet, so no links yet.</span></div>'}
     </div>`;
     if (!update) sheet.innerHTML = html;
     else {
@@ -96,7 +96,7 @@
       ...tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),
       ...obs.filter((o) => o.scene_id === s.id && o.status !== 'Closed').map((o) => ({ kind: 'obs', yaw: Number(o.yaw), label: o.title, status: ATLAS_STATUS_KEY[o.status] || 'open' })),
       ...out(s.id).map((l) => ({ kind: 'link', yaw: Number(l.yaw), label: l.label })),
-    ], fov: { yaw: Number(s.default_yaw || 0), width: 90 }, northOffset: s.north_offset, big: true, label: `Posisi tag, temuan, dan panah tautan di ${s.scene_id}` });
+    ], fov: { yaw: Number(s.default_yaw || 0), width: 90 }, northOffset: s.north_offset, big: true, label: `Positions of tags, observations, and link arrows in ${s.scene_id}` });
     sheet.querySelectorAll('tr[data-sel]').forEach((tr) => {
       const go = () => { const id = Number(tr.dataset.sel); if (sel !== id) { sel = id; paint(sheet, data, 'selection'); } };
       tr.onclick = go;
@@ -119,17 +119,17 @@
           if (hit) shown++;
         }
         noMatch.hidden = shown > 0;
-        count.textContent = `${shown} dari ${rows.length} scene`;
+        count.textContent = `${shown} of ${atlasPlural(rows.length, 'scene', 'scenes')}`;
       };
       const fillScenes = () => {
-        const options = scenes.filter((x) => !area || (x.area || 'Tanpa area') === area);
-        linkScene.innerHTML = `<option value="">Semua scene</option>${options.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}`;
+        const options = scenes.filter((x) => !area || (x.area || 'No area') === area);
+        linkScene.innerHTML = `<option value="">All scenes</option>${options.map((x) => `<option value="${x.id}" ${String(x.id) === sceneFilter ? 'selected' : ''}>${escapeHtml(x.scene_id)} ${escapeHtml(x.title || '')}</option>`).join('')}`;
       };
       linkQ.oninput = () => { q = linkQ.value; applyFilter(); };
       linkArea.onchange = () => {
         area = linkArea.value;
         const picked = scenes.find((x) => String(x.id) === sceneFilter);
-        if (sceneFilter && area && (picked?.area || 'Tanpa area') !== area) sceneFilter = '';
+        if (sceneFilter && area && (picked?.area || 'No area') !== area) sceneFilter = '';
         fillScenes();
         applyFilter();
       };
@@ -148,7 +148,7 @@
     sheet.querySelectorAll('[data-edit-link]').forEach((b) => b.addEventListener('click', () => { AtlasViewer.queue({ sceneId: sel, editLink: Number(b.dataset.editLink) }); location.hash = '#viewer'; }));
     sheet.querySelectorAll('[data-del-link]').forEach((b) => b.addEventListener('click', async () => {
       const l = links.find((x) => x.id === Number(b.dataset.delLink));
-      const ok = await atlasConfirm({ title: 'Hapus tautan?', message: `Panah "${l.label || 'tanpa label'}" dari ${l.scene_code} ke ${l.target_scene_name} dihapus.`, confirmText: 'Hapus tautan', danger: true });
+      const ok = await atlasConfirm({ title: 'Delete link?', message: `Arrow "${l.label || 'no label'}" from ${l.scene_code} to ${l.target_scene_name} will be deleted.`, confirmText: 'Delete link', danger: true });
       if (!ok) return;
       const r = await atlasApi('navLinkController.php', { method: 'DELETE', form: { id: String(l.id) } });
       if (atlasToast.respond(r)) {

@@ -4,7 +4,7 @@
 // Kata sandi hasil reset ditampilkan sekali di dalam halaman, lalu dilupakan saat ditutup atau saat pindah layar.
 // ==========================================
 (() => {
-  const ROLE = { admin: 'Admin', contributor: 'Kontributor', visitor: 'Pengunjung' };
+  const ROLE = { admin: 'Admin', contributor: 'Contributor', visitor: 'Visitor' };
   const PAGE = 10;   // $limit di getAccounts.php aplikasi
   const st = { adding: false, pw: null, q: '', page: 1, status: '', req: [] };
   const esc = escapeHtml;
@@ -38,80 +38,80 @@
     const who = (u) => `<span class="who">${avatar(u)}${esc(u.username)}</span>`;
     const roleSelect = (attr, id, value, label) => `<label class="sr" for="${id}">${esc(label)}</label><select class="select" id="${id}" ${attr}>${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 
-    const pendTable = pend.length ? `<table class="data" id="pendTable"><thead><tr><th>Akun</th><th class="num">Diminta</th><th>Peran saat disetujui</th><th></th></tr></thead><tbody>
+    const pendTable = pend.length ? `<table class="data" id="pendTable"><thead><tr><th>Account</th><th class="num">Requested</th><th>Role on approval</th><th></th></tr></thead><tbody>
         ${pend.map((u) => `<tr><td>${who(u)}</td><td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</td>
-          <td>${roleSelect('', 'role-' + u.id, u.role, 'Peran ' + u.username)}</td>
-          <td class="row-acts"><button type="button" class="btn sm text danger" data-reject="${u.id}">Tolak</button> <button type="button" class="btn sm primary" data-approve="${u.id}">Setujui</button></td></tr>`).join('')}
-      </tbody></table>` : '<div class="empty"><span class="grow">Tidak ada permintaan akses yang menunggu.</span></div>';
+          <td>${roleSelect('', 'role-' + u.id, u.role, 'Role for ' + u.username)}</td>
+          <td class="row-acts"><button type="button" class="btn sm text danger" data-reject="${u.id}">Reject</button> <button type="button" class="btn sm primary" data-approve="${u.id}">Approve</button></td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty"><span class="grow">No access requests waiting.</span></div>';
 
-    const actTable = actAll.length ? `<table class="data" id="activeTable"><thead><tr><th>Akun</th><th>Peran</th><th>Terakhir aktif</th><th class="num">Sejak</th><th></th></tr></thead><tbody>
+    const actTable = actAll.length ? `<table class="data" id="activeTable"><thead><tr><th>Account</th><th>Role</th><th>Last active</th><th class="num">Since</th><th></th></tr></thead><tbody>
         ${act.map((u) => { const self = me && u.id === me.id; return `<tr><td>${who(u)}</td>
-          <td>${self ? ROLE[u.role] : roleSelect(`data-role-of="${u.id}"`, 'ar-' + u.id, u.role, 'Peran ' + u.username)}</td>
-          <td>${u.last_seen ? esc(atlasFmt.recent(atlasLocalIso(atlasUtcLocal(u.last_seen)))) : '<span class="muted">Belum pernah</span>'}</td><td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</td>
-          <td class="row-acts">${self ? '<span class="muted small">Akun Anda</span>' : `<button type="button" class="btn sm text" data-reset="${u.id}">Reset kata sandi</button> <button type="button" class="btn sm text danger" data-del-user="${u.id}">Hapus</button>`}</td></tr>`; }).join('')}
+          <td>${self ? ROLE[u.role] : roleSelect(`data-role-of="${u.id}"`, 'ar-' + u.id, u.role, 'Role for ' + u.username)}</td>
+          <td>${u.last_seen ? esc(atlasFmt.recent(atlasLocalIso(atlasUtcLocal(u.last_seen)))) : '<span class="muted">Never</span>'}</td><td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</td>
+          <td class="row-acts">${self ? '<span class="muted small">Your account</span>' : `<button type="button" class="btn sm text" data-reset="${u.id}">Reset password</button> <button type="button" class="btn sm text danger" data-del-user="${u.id}">Delete</button>`}</td></tr>`; }).join('')}
       </tbody></table>
-      ${pages > 1 ? `<div class="pager" id="activePager"><button type="button" class="btn sm" id="pgPrev" ${st.page === 1 ? 'disabled' : ''}>Sebelumnya</button><span class="muted num">Halaman ${st.page} dari ${pages}</span><button type="button" class="btn sm" id="pgNext" ${st.page === pages ? 'disabled' : ''}>Berikutnya</button></div>` : ''}`
-      : '<div class="empty"><span class="grow">Tidak ada akun aktif.</span></div>';
+      ${pages > 1 ? `<div class="pager" id="activePager"><button type="button" class="btn sm" id="pgPrev" ${st.page === 1 ? 'disabled' : ''}>Previous</button><span class="muted num">Page ${st.page} of ${pages}</span><button type="button" class="btn sm" id="pgNext" ${st.page === pages ? 'disabled' : ''}>Next</button></div>` : ''}`
+      : '<div class="empty"><span class="grow">No active accounts.</span></div>';
 
-    const rejLine = rej.length ? `<div class="rej"><p class="small muted">${rej.length} permintaan ditolak. Akun ini tidak bisa masuk sampai dipulihkan ke antrean.</p>
-        <ul>${rej.map((u) => `<li>${who(u)} <span class="muted small">diminta ${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</span> <button type="button" class="btn sm text" data-restore="${u.id}">Pulihkan</button></li>`).join('')}</ul></div>` : '';
+    const rejLine = rej.length ? `<div class="rej"><p class="small muted">${atlasPlural(rej.length, 'request', 'requests')} rejected. These accounts cannot sign in until they are restored to the queue.</p>
+        <ul>${rej.map((u) => `<li>${who(u)} <span class="muted small">requested ${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</span> <button type="button" class="btn sm text" data-restore="${u.id}">Restore</button></li>`).join('')}</ul></div>` : '';
 
     const status = st.status;
     const showPending = !status || status === 'pending';
     const showActive = !status || status === 'approved';
     const showRejected = !status || status === 'rejected';
-    const rejectedBlock = rej.length ? rejLine : status === 'rejected' ? '<div class="empty"><span class="grow">Tidak ada akun yang ditolak.</span></div>' : '';
+    const rejectedBlock = rej.length ? rejLine : status === 'rejected' ? '<div class="empty"><span class="grow">No rejected accounts.</span></div>' : '';
     const req = st.req || [];
-    const reqBlock = req.length ? `<section aria-label="Permintaan reset kata sandi">
-        <h2 class="section-title">Permintaan reset kata sandi <span class="muted num" style="font-weight:400">${req.length}</span></h2>
-        <table class="data" id="resetTable"><thead><tr><th>Akun</th><th class="num">Diminta</th><th></th></tr></thead><tbody>
+    const reqBlock = req.length ? `<section aria-label="Password reset requests">
+        <h2 class="section-title">Password reset requests <span class="muted num" style="font-weight:400">${req.length}</span></h2>
+        <table class="data" id="resetTable"><thead><tr><th>Account</th><th class="num">Requested</th><th></th></tr></thead><tbody>
           ${req.map((u) => `<tr><td>${who(u)} <span class="muted small">${esc(ROLE[u.role] || u.role || '')}</span></td>
             <td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.requested_at)))}</td>
-            <td class="row-acts"><button type="button" class="btn sm text" data-reset-done="${u.id}">Tandai selesai</button> <button type="button" class="btn sm primary" data-reset-apply="${u.id}">Reset kata sandi</button></td></tr>`).join('')}
+            <td class="row-acts"><button type="button" class="btn sm text" data-reset-done="${u.id}">Mark as done</button> <button type="button" class="btn sm primary" data-reset-apply="${u.id}">Reset password</button></td></tr>`).join('')}
         </tbody></table>
       </section>` : '';
 
     const mainList = `
       ${reqBlock}
-      ${showPending ? `<h2 class="section-title"${req.length ? ' style="margin-top:40px"' : ''}>Menunggu persetujuan <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}` : ''}
-      ${showActive ? `<h2 class="section-title"${showPending ? ' style="margin-top:40px"' : ''}>Akun aktif <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}` : ''}
-      ${showRejected ? `${status === 'rejected' ? `<h2 class="section-title">Akun ditolak <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}` : ''}`;
+      ${showPending ? `<h2 class="section-title"${req.length ? ' style="margin-top:40px"' : ''}>Pending approval <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}` : ''}
+      ${showActive ? `<h2 class="section-title"${showPending ? ' style="margin-top:40px"' : ''}>Active accounts <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}` : ''}
+      ${showRejected ? `${status === 'rejected' ? `<h2 class="section-title">Rejected accounts <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}` : ''}`;
 
-    const right = st.adding ? `<div class="panel-head"><h2 id="h-uf">Tambah akun</h2></div>
+    const right = st.adding ? `<div class="panel-head"><h2 id="h-uf">Add account</h2></div>
         <form class="panel-body uf" id="userForm" novalidate>
-          <div class="field"><label for="uf-name">Nama pengguna</label><input class="input" id="uf-name" autocomplete="off"></div>
-          <div class="field"><label for="uf-pass">Kata sandi awal</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">Minimal 8 karakter dan minimal 4 karakter berbeda, tidak sama dengan nama pengguna. Sampaikan ke pemilik akun.</span></div>
-          <div class="field"><label for="uf-role">Peran</label><select class="select" id="uf-role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'visitor' ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="hint">Akun yang ditambahkan admin langsung aktif.</span></div>
+          <div class="field"><label for="uf-name">Username</label><input class="input" id="uf-name" autocomplete="off"></div>
+          <div class="field"><label for="uf-pass">Initial password</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">At least 8 characters and at least 4 different characters, not the same as the username. Share it with the account owner.</span></div>
+          <div class="field"><label for="uf-role">Role</label><select class="select" id="uf-role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'visitor' ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="hint">Accounts added by an admin are active right away.</span></div>
           <span class="err" id="ufErr" role="alert" hidden></span>
-          <div class="sel-actions"><button type="submit" class="btn primary">Tambah akun</button><button type="button" class="btn" id="ufCancel">Batal</button></div>
+          <div class="sel-actions"><button type="submit" class="btn primary">Add account</button><button type="button" class="btn" id="ufCancel">Cancel</button></div>
         </form>`
-      : `<div class="panel-head"><h2 id="h-roles">Yang bisa dilakukan tiap peran</h2></div>
-        <div class="panel-body"><table class="data role-table"><thead><tr><th>Fitur</th><th class="c">Pengunjung</th><th class="c">Kontributor</th><th class="c">Admin</th></tr></thead>
-          <tbody>${[['Viewer, temuan, laporan', 1, 1, 1], ['Menjalankan simulasi', 1, 1, 1], ['Mencatat temuan', 0, 1, 1], ['Mengubah scene dan tag', 0, 1, 1], ['Mengirim laporan', 0, 1, 1], ['Akun dan pengaturan', 0, 0, 1]]
-            .map(([f, ...v]) => `<tr><td>${f}</td>${v.map((x) => `<td class="c">${x ? '<span class="yes">Ya</span>' : '<span class="dash" aria-label="tidak">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      : `<div class="panel-head"><h2 id="h-roles">What each role can do</h2></div>
+        <div class="panel-body"><table class="data role-table"><thead><tr><th>Feature</th><th class="c">Visitor</th><th class="c">Contributor</th><th class="c">Admin</th></tr></thead>
+          <tbody>${[['Viewer, observations, reports', 1, 1, 1], ['Run simulations', 1, 1, 1], ['Record observations', 0, 1, 1], ['Edit scenes and tags', 0, 1, 1], ['Send reports', 0, 1, 1], ['Accounts and settings', 0, 0, 1]]
+            .map(([f, ...v]) => `<tr><td>${f}</td>${v.map((x) => `<td class="c">${x ? '<span class="yes">Yes</span>' : '<span class="dash" aria-label="no">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
     const target = partial ? document.createElement('div') : sheet;
     target.innerHTML = `<div class="view page-view users-view">
       <section class="page-head users-head">
         <div class="title-row">
-          <div><h1>Pengguna</h1><p class="sub">${req.length ? `${req.length} permintaan reset kata sandi menunggu. ` : ''}${pend.length ? `${pend.length} permintaan akses menunggu, paling lama sejak ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'Tidak ada permintaan akses yang menunggu.'} ${actAll.length} akun aktif${needle ? ` cocok dengan "${esc(st.q.trim())}"` : ''}.</p></div>
-          <div class="actions">${st.adding ? '' : '<button type="button" class="btn primary" id="userAdd">Tambah akun</button>'}</div>
+          <div><h1>Users</h1><p class="sub">${req.length ? `${atlasPlural(req.length, 'password reset request', 'password reset requests')} waiting. ` : ''}${pend.length ? `${atlasPlural(pend.length, 'access request', 'access requests')} waiting, the oldest since ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'No access requests waiting.'} ${atlasPlural(actAll.length, 'active account', 'active accounts')}${needle ? ` matching "${esc(st.q.trim())}"` : ''}.</p></div>
+          <div class="actions">${st.adding ? '' : '<button type="button" class="btn primary" id="userAdd">Add account</button>'}</div>
         </div>
         <div class="toolbar">
-          <div class="filter">${atlasIcon('cari')}<label class="sr" for="userQ">Cari akun</label><input id="userQ" placeholder="Cari nama akun" value="${esc(st.q)}" autocomplete="off"></div>
-          <label class="sr" for="userStatus">Status akun</label>
+          <div class="filter">${atlasIcon('cari')}<label class="sr" for="userQ">Search accounts</label><input id="userQ" placeholder="Search account name" value="${esc(st.q)}" autocomplete="off"></div>
+          <label class="sr" for="userStatus">Account status</label>
           <select class="select" id="userStatus">
-            <option value="">Semua status</option>
-            <option value="pending" ${status === 'pending' ? 'selected' : ''}>Menunggu persetujuan</option>
-            <option value="approved" ${status === 'approved' ? 'selected' : ''}>Akun aktif</option>
-            <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Akun ditolak</option>
+            <option value="">All statuses</option>
+            <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending approval</option>
+            <option value="approved" ${status === 'approved' ? 'selected' : ''}>Active accounts</option>
+            <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Rejected accounts</option>
           </select>
         </div>
       </section>
-      ${st.pw ? `<div class="notice" id="pwNotice" role="status"><span class="grow">Kata sandi baru untuk <b>${esc(st.pw.user)}</b>: <span class="mono pw" id="pwValue">${esc(st.pw.pass)}</span>. Sampaikan ke pemilik akun; kata sandi ini tidak ditampilkan lagi setelah ditutup.</span>
-        <button type="button" class="btn sm" id="pwCopy">Salin</button><button type="button" class="btn sm" id="pwHide">Tutup</button></div>` : ''}
+      ${st.pw ? `<div class="notice" id="pwNotice" role="status"><span class="grow">New password for <b>${esc(st.pw.user)}</b>: <span class="mono pw" id="pwValue">${esc(st.pw.pass)}</span>. Share it with the account owner; it will not be shown again after you close this.</span>
+        <button type="button" class="btn sm" id="pwCopy">Copy</button><button type="button" class="btn sm" id="pwHide">Close</button></div>` : ''}
       <div class="split users-split">
-        <section class="page-table users-main" aria-label="Daftar akun">
+        <section class="page-table users-main" aria-label="Account list">
           ${mainList}
         </section>
         <section class="panel users-side">${right}</section>
@@ -131,7 +131,7 @@
     }));
     sheet.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', async () => {
       const u = find(b.dataset.reject);
-      if (!(await atlasConfirm({ title: 'Tolak permintaan?', message: `Akun "${u.username}" tidak bisa masuk sampai dipulihkan ke antrean.`, confirmText: 'Tolak permintaan', danger: true }))) return;
+      if (!(await atlasConfirm({ title: 'Reject request?', message: `Account "${u.username}" cannot sign in until it is restored to the queue.`, confirmText: 'Reject request', danger: true }))) return;
       await done(await update(u, { status: 'rejected' }));
     }));
     sheet.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => done(await update(find(b.dataset.restore), { status: 'pending' }))));
@@ -139,7 +139,7 @@
 
     sheet.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
       const u = find(b.dataset.reset);
-      const pass = await atlasPrompt({ title: 'Reset kata sandi', label: `Kata sandi baru untuk ${u.username}`, value: tempPassword(), confirmText: 'Reset kata sandi' });
+      const pass = await atlasPrompt({ title: 'Reset password', label: `New password for ${u.username}`, value: tempPassword(), confirmText: 'Reset password' });
       if (pass === null) return;
       const res = await atlasApi('userManagement.php', { method: 'POST', form: { action: 'reset_password', id: String(u.id), new_password: pass } });
       if (!atlasToast.respond(res)) return;
@@ -149,13 +149,13 @@
     // Antrean "lupa kata sandi" dari layar Masuk.
     sheet.querySelectorAll('[data-reset-done]').forEach((b) => b.addEventListener('click', async () => {
       const r = req.find((x) => x.id === Number(b.dataset.resetDone));
-      if (!(await atlasConfirm({ title: 'Tandai permintaan selesai?', message: `Pastikan kata sandi akun "${r.username}" sudah disampaikan ke pemiliknya.`, confirmText: 'Tandai selesai' }))) return;
+      if (!(await atlasConfirm({ title: 'Mark request as done?', message: `Make sure the password for account "${r.username}" has been shared with its owner.`, confirmText: 'Mark as done' }))) return;
       const res = await atlasApi('passwordResetController.php', { method: 'POST', form: { action: 'done', id: String(r.id) } });
       if (atlasToast.respond(res)) AtlasShell.refresh();
     }));
     sheet.querySelectorAll('[data-reset-apply]').forEach((b) => b.addEventListener('click', async () => {
       const r = req.find((x) => x.id === Number(b.dataset.resetApply));
-      const pass = await atlasPrompt({ title: 'Reset kata sandi', label: `Kata sandi baru untuk ${r.username}`, value: tempPassword(), confirmText: 'Reset kata sandi' });
+      const pass = await atlasPrompt({ title: 'Reset password', label: `New password for ${r.username}`, value: tempPassword(), confirmText: 'Reset password' });
       if (pass === null) return;
       const res = await atlasApi('passwordResetController.php', { method: 'POST', form: { action: 'reset_password', id: String(r.id), new_password: pass } });
       if (!atlasToast.respond(res)) return;
@@ -165,7 +165,7 @@
 
     sheet.querySelectorAll('[data-del-user]').forEach((b) => b.addEventListener('click', async () => {
       const u = find(b.dataset.delUser);
-      if (!(await atlasConfirm({ title: 'Hapus akun?', message: `Akun "${u.username}" dihapus permanen dan tidak bisa masuk lagi. Temuan dan laporan yang pernah dibuatnya tetap ada.`, confirmText: 'Hapus akun', danger: true }))) return;
+      if (!(await atlasConfirm({ title: 'Delete account?', message: `Account "${u.username}" is deleted permanently and can no longer sign in. Observations and reports it created are kept.`, confirmText: 'Delete account', danger: true }))) return;
       await done(await atlasApi('userManagement.php', { method: 'POST', form: { action: 'delete_user', id: String(u.id) } }));
     }));
 
@@ -178,8 +178,8 @@
     ustat.addEventListener('change', () => { st.status = ustat.value; st.page = 1; paint(sheet, all, true); });
     sheet.querySelector('#pwHide')?.addEventListener('click', () => { st.pw = null; AtlasShell.refresh(); });
     sheet.querySelector('#pwCopy')?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(st.pw.pass); atlasToast.success('Kata sandi disalin.'); }
-      catch (e) { const r = document.createRange(); r.selectNodeContents(sheet.querySelector('#pwValue')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); atlasToast.info('Kata sandi sudah dipilih. Tekan Ctrl+C untuk menyalin.'); }
+      try { await navigator.clipboard.writeText(st.pw.pass); atlasToast.success('Password copied.'); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents(sheet.querySelector('#pwValue')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); atlasToast.info('Password selected. Press Ctrl+C to copy.'); }
     });
 
     sheet.querySelector('#userAdd')?.addEventListener('click', () => { st.adding = true; AtlasShell.refresh(); });

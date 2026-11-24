@@ -103,7 +103,7 @@ if ($pvServerInstance !== null) {
         }
         if (!defined('PV_CSRF_MANUAL')
             && !in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
-            jsonError('Server dinyalakan ulang. Silakan masuk kembali.', 401);
+            jsonError('The server was restarted. Please sign in again.', 401);
         }
     }
     if (($_SESSION['server_instance'] ?? null) !== $pvServerInstance) {
@@ -140,7 +140,7 @@ function pv_rateLimitEnforce(string $action = 'api', int $maxRequests = 120, int
         http_response_code(429);
         header('Content-Type: application/json; charset=utf-8');
         header('Retry-After: ' . $windowSeconds);
-        echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Terlalu banyak permintaan. Silakan tunggu beberapa saat.']));
+        echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Too many requests. Please wait a moment.']));
         exit;
     }
 }
@@ -168,7 +168,7 @@ function pv_csrfValid($fallback = null): bool {
 function pv_csrfReject(): void {
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(atlasWithErrorCode(['status' => 'error', 'message' => 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.']));
+    echo json_encode(atlasWithErrorCode(['status' => 'error', 'message' => 'Form session expired. Reload the page and try again.']));
     exit;
 }
 
@@ -223,7 +223,7 @@ function pv_refreshSessionUser(PDO $pdo): ?string {
 $pvRefreshReason = pv_refreshSessionUser(getDBConnection());
 if ($pvRefreshReason === 'concurrent' && !defined('PV_CSRF_MANUAL')) {
     unset($_SESSION['user'], $_SESSION['user_id'], $_SESSION['role'], $_SESSION['status'], $_SESSION['token']);
-    jsonError('Sesi Anda berakhir karena akun ini login di perangkat lain.', 401);
+    jsonError('Your session ended because this account signed in on another device.', 401);
 }
 
 // ---------- Kebijakan password ----------
@@ -233,13 +233,13 @@ const PV_PASSWORD_MIN_LENGTH = 8;
 /** Return pesan error bila password tidak memenuhi kebijakan, atau null bila valid */
 function pv_passwordPolicyError(string $username, string $password): ?string {
     if (mb_strlen($password) < PV_PASSWORD_MIN_LENGTH) {
-        return 'Password minimal ' . PV_PASSWORD_MIN_LENGTH . ' karakter.';
+        return 'Password must be at least ' . PV_PASSWORD_MIN_LENGTH . ' characters.';
     }
     if ($username !== '' && mb_strtolower(trim($password)) === mb_strtolower(trim($username))) {
-        return 'Password tidak boleh sama dengan username.';
+        return 'Password cannot be the same as the username.';
     }
     if (count(array_unique(mb_str_split($password))) < 4) {
-        return 'Password terlalu mudah ditebak, gunakan kombinasi karakter yang lebih beragam.';
+        return 'Password is too easy to guess; use a more varied mix of characters.';
     }
     return null;
 }

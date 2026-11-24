@@ -1,0 +1,4 @@
+# Pengecualian pemindai tests/js/english-ui.test.js.
+# Satu frasa per baris; frasa ini dibuang dari teks sebelum diperiksa.
+# Isi hanya untuk nama diri atau istilah yang memang tidak diterjemahkan, beserta alasannya.
+Pertamina HSC RU Balikpapan   # nama unit klien

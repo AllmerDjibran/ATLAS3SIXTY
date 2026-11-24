@@ -42,3 +42,20 @@ test('login admin membuka #ringkasan', async () => {
   assert.equal(state.route, 'ringkasan');
   assert.deepEqual(appErrors(), []);
 });
+
+test('bingkai aplikasi berbahasa Inggris', async () => {
+  await fresh(page, server, { as: 'admin', route: 'ringkasan' });
+  const shell = await page.eval(() => ({
+    lang: document.documentElement.lang,
+    nav: [...document.querySelectorAll('.shell-nav a[data-route] span:not(.count)')].map((s) => s.textContent.trim()),
+    groups: [...document.querySelectorAll('.shell-nav .nav-group')].map((g) => g.textContent.trim()),
+    menu: [...document.querySelectorAll('#meMenu [role="menuitem"]')].map((a) => a.textContent.trim()),
+    role: document.querySelector('.me-role')?.textContent.trim(),
+  }));
+  assert.equal(shell.lang, 'en');
+  assert.deepEqual(shell.nav, ['Dashboard', '360° Viewer', 'Observations', 'Equipment tags', 'Scene links', 'Scenes',
+    'Reports', 'Procedures', 'Users', 'Activity log', 'Settings']);
+  assert.deepEqual(shell.groups, ['Field data', 'Reporting', 'Admin']);
+  assert.deepEqual(shell.menu, ['Account settings', 'Sign out']);
+  assert.equal(shell.role, 'Admin');
+});

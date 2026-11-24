@@ -11,7 +11,7 @@ const UM_STATUSES = ['pending', 'approved', 'rejected'];
 // atau karakter yang bermasalah di HTML (& < > " ').
 function umUsernameError(string $username): ?string {
     if (mb_strlen($username) > 50 || preg_match('/[\x00-\x1F\x7F<>"\'&]/', $username)) {
-        return 'Username maksimal 50 karakter dan tidak boleh mengandung karakter < > " \' &.';
+        return 'Username can be at most 50 characters and cannot contain < > " \' &.';
     }
     return null;
 }
@@ -27,16 +27,16 @@ function umAssertAdminRemains(PDO $pdo, int $targetId): void {
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND status = 'approved' AND id != ?");
     $stmt->execute([$targetId]);
     if ((int) $stmt->fetchColumn() === 0) {
-        throw new Exception('Tidak dapat menurunkan atau menghapus admin aktif terakhir.', 409);
+        throw new Exception('Cannot demote or delete the last active admin.', 409);
     }
 }
 
 // Pastikan hanya admin yang sudah approved yang dapat mengakses file ini
 if (!isset($_SESSION['user'])) {
-    jsonError('Silakan login terlebih dahulu.', 401);
+    jsonError('Please sign in first.', 401);
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    jsonError('Akses ditolak. Hanya admin yang dapat mengelola akun.', 403);
+    jsonError('Access denied. Only admins can manage accounts.', 403);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -51,14 +51,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $role     = $_POST['role'] ?? 'visitor';
 
                 if ($username === '' || $password === '') {
-                    throw new Exception('Username dan password wajib diisi.', 422);
+                    throw new Exception('Username and password are required.', 422);
                 }
                 $usernameError = umUsernameError($username);
                 if ($usernameError !== null) {
                     throw new Exception($usernameError, 422);
                 }
                 if (!in_array($role, UM_ROLES, true)) {
-                    throw new Exception('Role tidak valid.', 422);
+                    throw new Exception('Invalid role.', 422);
                 }
                 $passwordError = pv_passwordPolicyError($username, $password);
                 if ($passwordError !== null) {
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username COLLATE utf8mb4_unicode_ci = ?");
                 $stmtCheck->execute([$username]);
                 if ($stmtCheck->fetchColumn() > 0) {
-                    throw new Exception('Username sudah digunakan.', 409);
+                    throw new Exception('Username is already taken.', 409);
                 }
 
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtInsert->execute([$username, $hashedPassword, $role, $status]);
 
                 activityLog($pdo, 'account', 'account.add',
-                    "Menambahkan akun '$username' dengan peran $role.",
+                    "Added account '$username' with role $role.",
                     ['role' => $role, 'status' => $status], [
                         'entity' => 'akun',
                         'entity_id' => $username,
@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun '{$username}' berhasil ditambahkan."]));
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User '{$username}' added successfully."]));
                 exit;
 
             case 'update_user':
@@ -96,14 +96,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $role     = $_POST['role'] ?? 'visitor';
 
                 if ($id <= 0 || $username === '') {
-                    throw new Exception('Data tidak valid.', 422);
+                    throw new Exception('Invalid data.', 422);
                 }
                 $usernameError = umUsernameError($username);
                 if ($usernameError !== null) {
                     throw new Exception($usernameError, 422);
                 }
                 if (!in_array($role, UM_ROLES, true) || !in_array($status, UM_STATUSES, true)) {
-                    throw new Exception('Role atau status tidak valid.', 422);
+                    throw new Exception('Invalid role or status.', 422);
                 }
 
                 // Menurunkan role/status admin harus menyisakan admin aktif lain.
@@ -117,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtSelf->execute([$id]);
                     $self = $stmtSelf->fetch(PDO::FETCH_ASSOC);
                     if ($self && ($self['role'] !== $role || $self['status'] !== $status)) {
-                        throw new Exception('Anda tidak dapat mengubah role atau status akun sendiri.', 409);
+                        throw new Exception('You cannot change the role or status of your own account.', 409);
                     }
                 }
 
@@ -125,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtCheck = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username COLLATE utf8mb4_unicode_ci = ? AND id != ?");
                 $stmtCheck->execute([$username, $id]);
                 if ($stmtCheck->fetchColumn() > 0) {
-                    throw new Exception('Username sudah digunakan oleh akun lain.', 409);
+                    throw new Exception('Username is already used by another account.', 409);
                 }
 
                 $stmtBefore = $pdo->prepare('SELECT username, role, status FROM users WHERE id = ?');
@@ -135,12 +135,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
                 $stmtUpdate->execute([$username, $status, $role, $id]);
                 if ($stmtUpdate->rowCount() === 0) {
-                    throw new Exception('Akun tidak ditemukan.', 404);
+                    throw new Exception('Account not found.', 404);
                 }
 
                 $changedRole = $before && ($before['role'] !== $role || $before['status'] !== $status);
                 activityLog($pdo, 'account', 'account.update',
-                    "Memperbarui akun '$username' (peran $role, status $status).",
+                    "Updated account '$username' (role $role, status $status).",
                     [
                         'before' => $before ? ['username' => $before['username'], 'role' => $before['role'], 'status' => $before['status']] : null,
                         'after' => ['username' => $username, 'role' => $role, 'status' => $status],
@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => $username,
                     ]);
 
-                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun berhasil diperbarui."]));
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User updated successfully."]));
                 exit;
 
             case 'reset_password':
@@ -158,13 +158,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newPass  = $_POST['new_password'] ?? '';
 
                 if ($id <= 0 || trim($newPass) === '') {
-                    throw new Exception('ID atau password baru tidak valid.', 422);
+                    throw new Exception('Invalid ID or new password.', 422);
                 }
                 $stmtName = $pdo->prepare("SELECT username FROM users WHERE id = ?");
                 $stmtName->execute([$id]);
                 $targetUsername = $stmtName->fetchColumn();
                 if ($targetUsername === false) {
-                    throw new Exception('Akun tidak ditemukan.', 404);
+                    throw new Exception('Account not found.', 404);
                 }
                 $passwordError = pv_passwordPolicyError((string) $targetUsername, $newPass);
                 if ($passwordError !== null) {
@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtReset->execute([$hashedPassword, $newToken, $id]);
 
                 activityLog($pdo, 'account', 'account.password_reset',
-                    "Mereset kata sandi akun '$targetUsername'.", [
+                    "Reset the password of account '$targetUsername'.", [
                         'target' => (string) $targetUsername,
                     ], [
                         'severity' => 'warning',
@@ -192,26 +192,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Password akun berhasil diperbarui."]));
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User password updated successfully."]));
                 exit;
 
             case 'delete_user':
                 $id = (int)($_POST['id'] ?? 0);
 
                 if ($id <= 0) {
-                    throw new Exception('ID user tidak valid.', 422);
+                    throw new Exception('Invalid user ID.', 422);
                 }
 
                 // Jangan biarkan admin menghapus akunnya sendiri yang sedang aktif
                 if ($id == ($_SESSION['user_id'] ?? 0)) {
-                    throw new Exception('Anda tidak dapat menghapus akun Anda sendiri.', 409);
+                    throw new Exception('You cannot delete your own account.', 409);
                 }
 
                 $stmtUser = $pdo->prepare("SELECT username FROM users WHERE id = ?");
                 $stmtUser->execute([$id]);
                 $username = $stmtUser->fetchColumn();
                 if ($username === false) {
-                    throw new Exception('Akun tidak ditemukan.', 404);
+                    throw new Exception('Account not found.', 404);
                 }
 
                 umAssertAdminRemains($pdo, $id);
@@ -222,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("DELETE FROM user_presence WHERE username = ?")->execute([(string) $username]);
 
                 activityLog($pdo, 'account', 'account.delete',
-                    "Menghapus akun '$username'.", [
+                    "Deleted account '$username'.", [
                         'target' => (string) $username,
                     ], [
                         'severity' => 'warning',
@@ -230,15 +230,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity_id' => (string) $username,
                     ]);
 
-                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "Akun berhasil dihapus."]));
+                echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User deleted successfully."]));
                 exit;
 
             default:
-                throw new Exception('Aksi tidak dikenali.', 405);
+                throw new Exception('Unknown action.', 405);
         }
     } catch (PDOException $e) {
         error_log('[userManagement] ' . $e->getMessage());
-        jsonError('Terjadi kesalahan pada database.', 500);
+        jsonError('A database error occurred.', 500);
     } catch (Exception $e) {
         // Exception biasa = pesan validasi yang memang ditujukan ke user
         $code = (int) $e->getCode();

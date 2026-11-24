@@ -136,7 +136,7 @@ test('REP-local: simpan/hapus memperbarui hanya daftar terkait, termasuk depende
   });
   await page.click(`[data-snip-del="${dependency.snip}"]`);
   await page.waitFor((id) => !document.querySelector(`[data-snip-del="${id}"]`), {}, dependency.snip);
-  assert.match(await page.eval((id) => document.querySelector(`[data-tpl-edit="${id}"]`).closest('li').textContent, dependency.tpl), new RegExp(`${dependency.count - 1} bagian`));
+  assert.match(await page.eval((id) => document.querySelector(`[data-tpl-edit="${id}"]`).closest('li').textContent, dependency.tpl), new RegExp(`(?<!\\d)${dependency.count - 1} sections?\\b`));
   await page.click(`[data-tpl-edit="${dependency.tpl}"]`);
   assert.equal(await page.eval((id) => !!document.querySelector(`#tplForm [name=snip][value="${id}"]`), dependency.snip), false);
   await expectGets(['snippets', 'templates']);
@@ -352,7 +352,7 @@ test('BUG-31: scene yang sudah dihapus tetap membatasi grup; perlu konfirmasi un
   assert.equal(group.scope, 'selected'); assert.deepEqual(group.sceneIds, ['999999']);
   await page.click('[data-rtab="susun"]');
   await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1');
-  assert.match(await page.eval(() => document.querySelector('#rpPreview').contentDocument.body.textContent), /\(0 scene\)/);
+  assert.match(await page.eval(() => document.querySelector('#rpPreview').contentDocument.body.textContent), /\(0 scenes\)/);
   await page.click('[data-rtab="kelola"]');
   await page.waitFor(() => !!document.querySelector('[data-grp-edit="scope-deleted"]'));
   await page.click('[data-grp-edit="scope-deleted"]');
@@ -474,10 +474,10 @@ test('REP-09: pratinjau mengisi panel, margin file 64 px, dan warna lencana meng
     return { cards, badges, overflow };
   });
   const want = { terbuka: 'rgb(37, 99, 235)', dikerjakan: 'rgb(217, 119, 6)', selesai: 'rgb(22, 163, 74)' };
-  assert.equal(tone.cards.terbuka, want.terbuka);
-  assert.equal(tone.cards.dikerjakan, want.dikerjakan);
-  assert.equal(tone.cards.selesai, want.selesai);
-  assert.deepEqual(tone.badges, [['Dikerjakan', want.dikerjakan], ['Terbuka', want.terbuka], ['Selesai', want.selesai]]);
+  assert.equal(tone.cards.open, want.terbuka);
+  assert.equal(tone.cards['in progress'], want.dikerjakan);
+  assert.equal(tone.cards.closed, want.selesai);
+  assert.deepEqual(tone.badges, [['In progress', want.dikerjakan], ['Open', want.terbuka], ['Closed', want.selesai]]);
   assert.equal(tone.overflow, 0, 'tidak ada teks sel yang meluber');
 });
 
@@ -502,18 +502,18 @@ test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak 
   await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   assert.deepEqual(await page.eval(() => window.mailCalls), ['send_email']);
   assert.equal(await page.eval(() => window.rpMailControls.every(([s, el]) => document.querySelector(s) === el) && document.querySelector('#rpTo').value === 'reader@example.test' && !document.querySelector('#rpAttach').checked), true);
-  assert.equal(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.success .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : null; }), 'Laporan sudah terkirim');
+  assert.equal(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.success .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : null; }), 'Report sent');
   await page.eval(() => {
     const original = window.atlasApi;
     window.atlasApi = (...args) => args[1]?.json?.action === 'send_email'
-      ? Promise.resolve({ status: 'error', message: 'Email gagal dikirim: SMTP uji ditolak.', code: 'E-709' })
+      ? Promise.resolve({ status: 'error', message: 'Email could not be sent: SMTP uji ditolak.', code: 'E-709' })
       : original(...args);
   });
   await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   await page.eval(() => { window.rpGets = []; });
   await page.click('#rpSend');
-  await page.waitFor(() => [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')].some((el) => /Laporan gagal terkirim/.test(el.textContent)), { timeout: 10000 });
-  assert.match(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : ''; }), /^Laporan gagal terkirim\. Email gagal dikirim: SMTP uji ditolak\. \(Kode E-709\)$/);
+  await page.waitFor(() => [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')].some((el) => /The report could not be sent/.test(el.textContent)), { timeout: 10000 });
+  assert.match(await page.eval(() => { const els = [...document.querySelectorAll('.atlas-toast.error .atlas-toast-msg')]; return els.length ? els[els.length - 1].textContent : ''; }), /^The report could not be sent\. Email could not be sent: SMTP uji ditolak\. \(Code E-709\)$/);
   await page.waitFor(() => !document.querySelector('#rpSend')?.disabled);
   await expectGets(['docs', 'log']);
   await page.eval(() => {

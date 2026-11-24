@@ -6,7 +6,7 @@
 // ==========================================
 function atlasRing(items, colors = {}, { label = '', names = {} } = {}) {
   const total = items.reduce((a, i) => a + i.value, 0);
-  if (!total) return '<p class="muted chart-empty">Belum ada data.</p>';
+  if (!total) return '<p class="muted chart-empty">No data yet.</p>';
   const R = 44, C = 2 * Math.PI * R;
   const color = (n) => colors[n] || 'var(--chart-mark)';
   let off = 0;
@@ -22,7 +22,7 @@ function atlasRing(items, colors = {}, { label = '', names = {} } = {}) {
     <text x="56" y="62" text-anchor="middle" class="ring-total">${total}</text></svg><ul class="ring-legend">${legend}</ul></div>`;
 }
 
-function atlasBars(items, { empty = 'Belum ada data.' } = {}) {
+function atlasBars(items, { empty = 'No data yet.' } = {}) {
   if (!items.length) return `<p class="muted chart-empty">${escapeHtml(empty)}</p>`;
   const max = Math.max(1, ...items.map((i) => i.value));
   return `<ul class="bar-rows">${items.map((i) => `<li><span class="bl" title="${escapeHtml(i.name)}">${escapeHtml(i.name)}</span><span class="num">${i.value}</span><span class="bt" aria-hidden="true"><i style="width:${(i.value / max * 100).toFixed(1)}%"></i></span></li>`).join('')}</ul>`;

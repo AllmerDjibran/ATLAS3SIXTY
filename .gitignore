@@ -4,3 +4,7 @@ Python/
 data/backups/
 *.sql.gz
 *.sql.bak
+.*
+FadhilWorkspace/
+CLAUDE.md
+docs

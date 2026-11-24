@@ -71,11 +71,11 @@ test('BUG-05/06/07/08: simulasi memakai run server, langkah opsional tidak mengh
   await page.eval(() => AtlasViewer.emit('step-click', { id: 1 }));
   await page.waitFor(() => !!document.querySelector('#runTasks button[data-task]'));
   await page.click('#runTasks button[data-task="1"]');
-  await page.waitFor(() => /tidak sesuai prosedur/i.test(document.querySelector('#runFeedback')?.textContent || ''));
+  await page.waitFor(() => /does not follow the procedure/i.test(document.querySelector('#runFeedback')?.textContent || ''));
   await page.click('#runTasks button[data-task="0"]');
   await page.waitFor(() => document.querySelectorAll('.run-steps li.done').length === 1 && !document.querySelector('#runWait'));
   await page.eval(() => AtlasViewer.emit('step-click', { id: 2 }));
-  await page.waitFor(() => /Langkah 3/.test(document.querySelector('.run-task h3')?.textContent || ''));
+  await page.waitFor(() => /Step 3/.test(document.querySelector('.run-task h3')?.textContent || ''));
   await page.click('#runTasks button[data-task="0"]');
   await page.waitFor(() => document.querySelectorAll('.run-steps li.done').length === 2 && !document.querySelector('#runWait'));
 
@@ -93,7 +93,7 @@ test('BUG-05/06/07/08: simulasi memakai run server, langkah opsional tidak mengh
   });
   await page.click('#runFinish');
   await page.waitFor(() => !!document.querySelector('#runRetry'), { timeout: 15000 });
-  assert.match(await runPanel(), /belum tersimpan/i);
+  assert.match(await runPanel(), /not saved yet/i);
   assert.equal(await page.eval(() => !!document.querySelector('#runRetry')), true);
   await page.click('#runRetry');
   await page.waitFor(() => /Hasil tersimpan/.test(document.querySelector('#runResult')?.textContent || ''), { timeout: 15000 });
@@ -143,7 +143,7 @@ test('BUG-07: penjaga navigasi aktif selama simulasi dan pembatalan tidak menyim
   await page.waitFor(() => !!document.querySelector('#runPanel') && window.AtlasViewer?.loaded, { timeout: 20000 });
 
   await page.eval(() => AtlasShell.go('ringkasan'));
-  await page.waitFor(() => /Tinggalkan halaman ini\?/.test(document.querySelector('.atlas-dialog-backdrop:not([hidden])')?.textContent || ''), { timeout: 5000 });
+  await page.waitFor(() => /Leave this page\?/.test(document.querySelector('.atlas-dialog-backdrop:not([hidden])')?.textContent || ''), { timeout: 5000 });
   await page.click('.atlas-dialog-backdrop:not([hidden]) [data-dialog-cancel]');
   await page.waitFor(() => document.querySelector('#appSheet')?.dataset.route === 'viewer' && !!document.querySelector('#runPanel'), { timeout: 15000 });
 

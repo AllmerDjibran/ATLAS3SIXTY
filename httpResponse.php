@@ -4,6 +4,12 @@
 // Setiap payload error juga diberi field "code" (lihat errorCodes.php).
 require_once __DIR__ . '/errorCodes.php';
 
+// Bentuk tunggal/jamak bahasa Inggris beserta angkanya: atlasPlural(1, 'row', 'rows') -> "1 row".
+function atlasPlural(int $n, string $one, string $many): string
+{
+    return $n . ' ' . ($n === 1 ? $one : $many);
+}
+
 function httpRespond(array $payload, ?int $code = null): void
 {
     if ($code === null) {
@@ -77,7 +83,7 @@ if (PHP_SAPI !== 'cli') {
         echo json_encode(atlasWithErrorCode([
             'status' => 'error',
             'code' => 'E-500',
-            'message' => 'Terjadi kesalahan sistem internal. Silakan hubungi administrator.'
+            'message' => 'An internal system error occurred. Please contact the administrator.'
         ]));
         exit;
     });

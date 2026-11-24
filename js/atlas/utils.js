@@ -11,7 +11,7 @@ function escapeHtml(str) {
 
 function atlasRequire(response) {
   if (response?.status !== 'success') {
-    const error = new Error(atlasErrText(response, 'Data tidak bisa dimuat. Coba lagi.'));
+    const error = new Error(atlasErrText(response, 'Data could not be loaded. Try again.'));
     error.atlasCode = response?.code || '';
     throw error;
   }
@@ -23,22 +23,22 @@ function atlasErrCode(result, fallback = '') {
   return (result && (result.code || result.error_code)) || result?.atlasCode || fallback;
 }
 
-// Pesan galat siap tampil: "<pesan> (Kode E-###)". Pesan tanpa kode dibiarkan.
-function atlasErrText(result, fallback = 'Terjadi kesalahan.') {
+// Pesan galat siap tampil: "<pesan> (Code E-###)". Pesan tanpa kode dibiarkan.
+function atlasErrText(result, fallback = 'Something went wrong.') {
   if (result && typeof result === 'object') {
     const message = result.message || fallback;
     const code = atlasErrCode(result);
-    return code ? `${message} (Kode ${code})` : message;
+    return code ? `${message} (Code ${code})` : message;
   }
   const message = String(result || fallback);
   return message;
 }
 
 // Galat per item (mis. nilai PI) yang membawa field error + code sendiri.
-function atlasItemErr(item, fallback = 'Galat') {
+function atlasItemErr(item, fallback = 'Error') {
   const message = (item && item.error) || fallback;
   const code = item && item.code;
-  return code ? `${message} (Kode ${code})` : message;
+  return code ? `${message} (Code ${code})` : message;
 }
 
 // Arah kompas sebuah yaw Pannellum. northOffset bermakna sama dengan opsi northOffset Pannellum.
@@ -47,37 +47,42 @@ function atlasHeading(yaw, northOffset) {
   return (((Number(northOffset) + Number(yaw)) % 360) + 360) % 360;
 }
 
+// Bentuk tunggal/jamak bahasa Inggris beserta angkanya: atlasPlural(1, 'day', 'days') -> "1 day".
+function atlasPlural(n, one, many) {
+  return `${n} ${Number(n) === 1 ? one : many}`;
+}
+
 const atlasFmt = (() => {
-  const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const parts = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(s || '')); return m ? { y: +m[1], mo: +m[2], d: +m[3], h: m[4], mi: m[5] } : null; };
   const dayNum = (y, mo, d) => Date.UTC(y, mo - 1, d) / 86400000;
   const today = () => { const n = AtlasClock.now(); return dayNum(n.getFullYear(), n.getMonth() + 1, n.getDate()); };
   const api = {
-    date(s) { const p = parts(s); return p ? `${p.d} ${BULAN[p.mo - 1]} ${p.y}` : ''; },
-    dateShort(s) { const p = parts(s); return p ? `${p.d} ${BULAN[p.mo - 1]}` : ''; },
-    dateTime(s) { const p = parts(s); return p ? `${p.d} ${BULAN[p.mo - 1]} ${p.y}${p.h ? ` ${p.h}:${p.mi}` : ''}` : ''; },
+    date(s) { const p = parts(s); return p ? `${p.d} ${MONTHS[p.mo - 1]} ${p.y}` : ''; },
+    dateShort(s) { const p = parts(s); return p ? `${p.d} ${MONTHS[p.mo - 1]}` : ''; },
+    dateTime(s) { const p = parts(s); return p ? `${p.d} ${MONTHS[p.mo - 1]} ${p.y}${p.h ? ` ${p.h}:${p.mi}` : ''}` : ''; },
     time(s) { const p = parts(s); return p && p.h ? `${p.h}:${p.mi}` : ''; },
     number(v, decimals = 0) {
       if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '';
-      return new Intl.NumberFormat('id-ID', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Number(v));
+      return new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Number(v));
     },
     // Tenggat relatif terhadap hari ini (AtlasClock): {text, overdue, days} atau null.
     relativeDue(due) {
       const p = parts(due); if (!p) return null;
       const days = dayNum(p.y, p.mo, p.d) - today();
-      if (days < 0) return { text: `Lewat ${-days} hari`, overdue: true, days };
-      if (days === 0) return { text: 'Hari ini', overdue: false, days };
-      if (days === 1) return { text: 'Besok', overdue: false, days };
-      return { text: `${days} hari lagi`, overdue: false, days };
+      if (days < 0) return { text: `${atlasPlural(-days, 'day', 'days')} overdue`, overdue: true, days };
+      if (days === 0) return { text: 'Today', overdue: false, days };
+      if (days === 1) return { text: 'Tomorrow', overdue: false, days };
+      return { text: `In ${atlasPlural(days, 'day', 'days')}`, overdue: false, days };
     },
-    // Waktu kejadian untuk kolom "terakhir aktif": Hari ini 13:58 / Kemarin 16:05 / 27 Okt 09:12.
+    // Waktu kejadian untuk kolom "terakhir aktif": Today 13:58 / Yesterday 16:05 / 27 Oct 09:12.
     recent(s) {
       const p = parts(s); if (!p) return '';
       const diff = today() - dayNum(p.y, p.mo, p.d);
       const hm = p.h ? ` ${p.h}:${p.mi}` : '';
-      if (diff === 0) return `Hari ini${hm}`;
-      if (diff === 1) return `Kemarin${hm}`;
-      return `${p.d} ${BULAN[p.mo - 1]}${hm}`;
+      if (diff === 0) return `Today${hm}`;
+      if (diff === 1) return `Yesterday${hm}`;
+      return `${p.d} ${MONTHS[p.mo - 1]}${hm}`;
     },
   };
   return api;
@@ -170,7 +175,7 @@ const atlasToast = (() => {
     const ms = opts.timeout ?? AUTO_MS[type];
     if (!ms) {
       const close = document.createElement('button');
-      close.type = 'button'; close.className = 'atlas-toast-close'; close.setAttribute('aria-label', 'Tutup pesan'); close.innerHTML = atlasIcon('tutup', 14);
+      close.type = 'button'; close.className = 'atlas-toast-close'; close.setAttribute('aria-label', 'Close message'); close.innerHTML = atlasIcon('tutup', 14);
       close.addEventListener('click', () => dismiss(el));
       el.appendChild(close);
     } else {
@@ -184,11 +189,11 @@ const atlasToast = (() => {
     success: (m, o) => show('success', m, o), error: (m, o) => show('error', m, o),
     warning: (m, o) => show('warning', m, o), info: (m, o) => show('info', m, o),
     // Menampilkan pesan dari balasan controller; mengembalikan true bila sukses.
-    respond(result, fallback = 'Terjadi kesalahan.') {
-      if (result && result.status === 'success') { show('success', result.message || 'Berhasil.'); return true; }
+    respond(result, fallback = 'Something went wrong.') {
+      if (result && result.status === 'success') { show('success', result.message || 'Success.'); return true; }
       show('error', atlasErrText(result, fallback)); return false;
     },
-    connectionError: () => show('error', 'Gagal terhubung ke server. Coba lagi. (Kode E-001)'),
+    connectionError: () => show('error', 'Could not connect to the server. Try again. (Code E-001)'),
   };
 })();
 
@@ -227,7 +232,7 @@ const atlasDialog = (() => {
     if (opener && document.contains(opener)) opener.focus();
     if (s) s(isPrompt ? (ok ? input.value : null) : !!ok);
   }
-  function open({ title = 'Konfirmasi', message = '', confirmText = 'Lanjutkan', cancelText = 'Batal', danger = false, prompt = null }) {
+  function open({ title = 'Confirm', message = '', confirmText = 'Continue', cancelText = 'Cancel', danger = false, prompt = null }) {
     if (!backdrop) build();
     if (settle) finish(null);
     opener = document.activeElement;
@@ -250,7 +255,7 @@ const atlasDialog = (() => {
   return { open, finish };
 })();
 const atlasConfirm = (opts) => atlasDialog.open(opts);
-const atlasPrompt = (opts) => atlasDialog.open({ confirmText: 'Simpan', ...opts, prompt: { label: opts.label || opts.message, value: opts.value, type: opts.type } });
+const atlasPrompt = (opts) => atlasDialog.open({ confirmText: 'Save', ...opts, prompt: { label: opts.label || opts.message, value: opts.value, type: opts.type } });
 
 // Waktu lokal "YYYY-MM-DD HH:MM" dari Date, angka milidetik, atau string ISO.
 function atlasLocalIso(v) {
@@ -289,13 +294,13 @@ function atlasIsDirty(root, baseline) {
   return Object.keys(now).some((key) => now[key] !== (baseline || {})[key]);
 }
 
-Object.assign(window, { ATLAS_TAG_ICON_DEFAULT, atlasLocalIso, atlasAvatarHtml, escapeHtml, atlasHeading, atlasFmt, atlasCsv, atlasDownload, atlasSafeUrl, atlasIcon, atlasToast, atlasDialog, atlasConfirm, atlasPrompt, atlasSnapshot, atlasIsDirty, atlasErrCode, atlasErrText, atlasItemErr });
+Object.assign(window, { atlasPlural, ATLAS_TAG_ICON_DEFAULT, atlasLocalIso, atlasAvatarHtml, escapeHtml, atlasHeading, atlasFmt, atlasCsv, atlasDownload, atlasSafeUrl, atlasIcon, atlasToast, atlasDialog, atlasConfirm, atlasPrompt, atlasSnapshot, atlasIsDirty, atlasErrCode, atlasErrText, atlasItemErr });
 
-// Label jenis temuan (nilai database tetap bahasa Inggris sesuai CHECK constraint).
+// Label jenis temuan = nilai database (bahasa Inggris sesuai CHECK constraint).
 const ATLAS_OBS_TYPE_LABEL = {
-  'Asset Integrity Issue': 'Integritas aset', Scaffolding: 'Scaffolding', 'Access Control': 'Kontrol akses', 'Safety Hazard': 'Bahaya keselamatan',
-  Environmental: 'Lingkungan', Corrosion: 'Korosi', 'Leak / Spill': 'Bocor / tumpahan', 'Equipment Damage': 'Kerusakan peralatan',
-  Housekeeping: 'Housekeeping', 'Work Permit': 'Izin kerja', Other: 'Lainnya',
+  'Asset Integrity Issue': 'Asset Integrity Issue', Scaffolding: 'Scaffolding', 'Access Control': 'Access Control', 'Safety Hazard': 'Safety Hazard',
+  Environmental: 'Environmental', Corrosion: 'Corrosion', 'Leak / Spill': 'Leak / Spill', 'Equipment Damage': 'Equipment Damage',
+  Housekeeping: 'Housekeeping', 'Work Permit': 'Work Permit', Other: 'Other',
 };
 const ATLAS_OBS_TYPE_ICON = {
   'Asset Integrity Issue': 'bolt', Scaffolding: 'scaffold', 'Access Control': 'fence', 'Safety Hazard': 'alert',
@@ -467,10 +472,10 @@ const atlasLightbox = (() => {
   function build() {
     box = document.createElement('div');
     box.className = 'atlas-lightbox'; box.hidden = true;
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Lampiran temuan');
-    box.innerHTML = `<div class="lb-stage"><img alt="Lampiran temuan" hidden><video controls hidden></video></div>
-      <div class="lb-bar"><button type="button" class="btn sm" data-lb="prev">${atlasIcon('kiri', 14)}Sebelumnya</button><span class="lb-count"></span>
-      <button type="button" class="btn sm" data-lb="next">Berikutnya${atlasIcon('kanan', 14)}</button><button type="button" class="btn sm primary" data-lb="close">Tutup</button></div>`;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Observation attachment');
+    box.innerHTML = `<div class="lb-stage"><img alt="Observation attachment" hidden><video controls hidden></video></div>
+      <div class="lb-bar"><button type="button" class="btn sm" data-lb="prev">${atlasIcon('kiri', 14)}Previous</button><span class="lb-count"></span>
+      <button type="button" class="btn sm" data-lb="next">Next${atlasIcon('kanan', 14)}</button><button type="button" class="btn sm primary" data-lb="close">Close</button></div>`;
     document.body.appendChild(box);
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-lb]');
@@ -490,7 +495,7 @@ const atlasLightbox = (() => {
     const video = ATLAS_IS_VIDEO(list[idx]);
     img.hidden = video; vid.hidden = !video;
     if (video) { vid.src = url; img.removeAttribute('src'); } else { img.src = url; vid.pause(); vid.removeAttribute('src'); }
-    box.querySelector('.lb-count').textContent = `${idx + 1} dari ${list.length}`;
+    box.querySelector('.lb-count').textContent = `${idx + 1} of ${list.length}`;
     box.querySelectorAll('[data-lb="prev"],[data-lb="next"]').forEach((b) => { b.hidden = list.length < 2; });
   }
   function close() {

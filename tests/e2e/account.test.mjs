@@ -56,7 +56,7 @@ test('tombol titik tiga membuka menu Pengaturan akun dan Keluar', async () => {
   }));
   assert.equal(open.hidden, false);
   assert.equal(open.expanded, 'true');
-  assert.deepEqual(open.items, ['Pengaturan akun', 'Keluar']);
+  assert.deepEqual(open.items, ['Account settings', 'Sign out']);
   assert.equal(open.hrefs[0], '#akun');
   assert.match(open.hrefs[1], /^auth\.php\?logout=true&.*csrf=/);
 
@@ -80,9 +80,9 @@ test('Pengaturan akun terbuka dari menu untuk semua peran', async () => {
     role: document.querySelector('.account-profile .small.muted')?.textContent || '',
     menuHidden: document.getElementById('meMenu').hidden,
   }));
-  assert.equal(view.heading, 'Pengaturan akun');
+  assert.equal(view.heading, 'Account settings');
   assert.equal(view.name, 'admin');
-  assert.match(view.pwStart, /Ubah kata sandi/);
+  assert.match(view.pwStart, /Change password/);
   assert.equal(view.avatar, true);
   assert.match(view.role, /Admin/);
   assert.equal(view.menuHidden, true, 'menu tertutup setelah memilih halaman');
@@ -130,7 +130,7 @@ test('ganti kata sandi: verifikasi sandi sekarang lalu dua kolom sandi baru', as
     const err = document.getElementById('pwErr');
     return err && !err.hidden ? err.textContent.trim() : null;
   }, { timeout: 15000 });
-  assert.match(wrong, /Kata sandi sekarang salah/);
+  assert.match(wrong, /Current password is incorrect/);
 
   await page.type('#pwCurrent', ACCOUNTS.admin[1]);
   await page.eval(() => document.getElementById('pwForm').requestSubmit());
@@ -143,7 +143,7 @@ test('ganti kata sandi: verifikasi sandi sekarang lalu dua kolom sandi baru', as
     const err = document.getElementById('pwErr');
     return err && !err.hidden ? err.textContent.trim() : null;
   }, { timeout: 15000 });
-  assert.match(mismatch, /tidak sama/);
+  assert.match(mismatch, /do not match/);
 
   await page.type('#pwConfirm', 'BaruAdmin#2026');
   await page.eval(() => document.getElementById('pwForm').requestSubmit());
@@ -169,11 +169,11 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
     tabs: document.querySelectorAll('.auth .tabs button').length,
     submit: document.querySelector('#resetForm button[type="submit"]')?.textContent.trim() || '',
   }));
-  assert.equal(form.title, 'Lupa kata sandi');
+  assert.equal(form.title, 'Forgot password');
   assert.equal(form.reset, true);
   assert.equal(form.pass, false, 'hanya field nama pengguna yang tampil');
   assert.equal(form.tabs, 0, 'tab Masuk/Minta akses disembunyikan');
-  assert.match(form.submit, /^Minta reset password/);
+  assert.match(form.submit, /^Request password reset/);
 
   await page.type('#resetUser', 'admin');
   await page.eval(() => document.getElementById('resetForm').requestSubmit());
@@ -182,7 +182,7 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
     const notice = document.querySelector('.auth-form .notice');
     return notice ? notice.textContent.trim() : null;
   }, { timeout: 15000 });
-  assert.equal(sent, 'Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.');
+  assert.equal(sent, 'Request sent. Please contact an admin to speed up the process.');
   assert.equal(await page.eval(() => !!document.getElementById('resetForm')), false);
   assert.equal(await page.eval(() => !!document.querySelector('.auth-form a[href="index.php"]')), true);
 
@@ -190,7 +190,7 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
   await loginForm(ACCOUNTS.admin[0], ACCOUNTS.admin[1]);
   await visit('pengguna');
   const queue = await page.waitFor(() => {
-    const section = document.querySelector('section[aria-label="Permintaan reset kata sandi"]');
+    const section = document.querySelector('section[aria-label="Password reset requests"]');
     if (!section) return null;
     return {
       text: section.textContent.replace(/\s+/g, ' ').trim(),
@@ -210,7 +210,7 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
     return !!(backdrop && !backdrop.hidden && backdrop.querySelector('[data-dialog-ok]'));
   }, { timeout: 10000 });
   await page.click('[data-dialog-ok]');
-  await page.waitFor(() => !document.querySelector('section[aria-label="Permintaan reset kata sandi"]'), { timeout: 15000 });
+  await page.waitFor(() => !document.querySelector('section[aria-label="Password reset requests"]'), { timeout: 15000 });
   assert.equal(await page.eval(() => !!document.querySelector('#resetTable')), false);
   assert.deepEqual(appErrors(), []);
 });

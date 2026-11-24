@@ -38,9 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
         gate.setAttribute('aria-modal', 'true');
         gate.style.cssText = 'position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(12,13,14,.74);padding:24px';
         gate.innerHTML = `<div style="max-width:420px;background:#fff;color:#131416;border-radius:12px;padding:28px 28px 24px;box-shadow:0 24px 64px rgba(0,0,0,.35)">
-            <p style="margin:0;font-size:18px;line-height:24px;font-weight:600">Koneksi terputus</p>
-            <p style="margin:10px 0 0;font-size:13px;line-height:19px">Sesi Anda telah berakhir karena koneksi terputus. Sambungkan kembali perangkat ke jaringan, lalu masuk lagi.</p>
-            <p id="pvOfflineHint" style="margin:12px 0 0;font-size:12px;line-height:17px;color:#5d5f60">Menunggu koneksi…</p>
+            <p style="margin:0;font-size:18px;line-height:24px;font-weight:600">Connection lost</p>
+            <p style="margin:10px 0 0;font-size:13px;line-height:19px">Your session ended because the connection was lost. Reconnect this device to the network, then sign in again.</p>
+            <p id="pvOfflineHint" style="margin:12px 0 0;font-size:12px;line-height:17px;color:#5d5f60">Waiting for connection…</p>
         </div>`;
         document.body.appendChild(gate);
         document.body.style.overflow = 'hidden';
@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (leaving) return;
         clearTimeout(retryTimer);
         const hint = document.getElementById('pvOfflineHint');
-        if (hint) hint.textContent = navigator.onLine ? 'Koneksi kembali. Mengalihkan ke halaman masuk…' : 'Menunggu koneksi…';
+        if (hint) hint.textContent = navigator.onLine ? 'Connection restored. Redirecting to sign in…' : 'Waiting for connection…';
         if (!navigator.onLine) return; // lanjut saat event online
         try {
             await fetch('auth.php?action=session_check', { cache: 'no-store' });

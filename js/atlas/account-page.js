@@ -6,7 +6,7 @@
 // ==========================================
 (() => {
   const esc = escapeHtml;
-  const ROLE = { admin: 'Admin', contributor: 'Kontributor', visitor: 'Pengunjung' };
+  const ROLE = { admin: 'Admin', contributor: 'Contributor', visitor: 'Visitor' };
   let st = { data: null, stage: 'idle', current: '', avatar: '' };
 
   const avatarNode = (name, path, extra = '') => (path
@@ -36,38 +36,38 @@
     sheet.innerHTML = `<div class="view account-view">
       <section class="page-head account-head">
         <div class="title-row">
-          <div><h1>Pengaturan akun</h1><p class="sub">Kelola nama pengguna, foto profil, dan kata sandi akun Anda.</p></div>
+          <div><h1>Account settings</h1><p class="sub">Manage your username, profile photo, and password.</p></div>
         </div>
       </section>
       <div class="split account-split">
-        <section class="page-table account-main" aria-label="Profil akun">
+        <section class="page-table account-main" aria-label="Account profile">
           <div class="panel">
-            <div class="panel-head"><h2>Profil</h2></div>
+            <div class="panel-head"><h2>Profile</h2></div>
             <div class="panel-body account-profile">
               <div class="account-avatar">
                 <span class="account-avatar-pic" id="acctAvatar">${avatarNode(d.username, st.avatar)}</span>
                 <div class="account-avatar-acts">
-                  <button type="button" class="btn" id="acctPick">Unggah foto</button>
-                  ${st.avatar ? '<button type="button" class="btn text danger" id="acctRemove">Hapus foto</button>' : ''}
-                  <p class="hint">JPG, PNG, atau WEBP, maksimal 2 MB.</p>
+                  <button type="button" class="btn" id="acctPick">Upload photo</button>
+                  ${st.avatar ? '<button type="button" class="btn text danger" id="acctRemove">Remove photo</button>' : ''}
+                  <p class="hint">JPG, PNG, or WEBP, up to 2 MB.</p>
                   <input type="file" id="acctFile" accept="image/png,image/jpeg,image/webp" hidden>
                 </div>
               </div>
               <form class="uf" id="acctNameForm" novalidate>
                 <div class="field">
-                  <label for="acctName">Nama pengguna</label>
+                  <label for="acctName">Username</label>
                   <input class="input" id="acctName" value="${esc(d.username)}" autocomplete="username">
-                  <span class="hint">Maksimal 50 karakter. Nama ini dipakai untuk masuk.</span>
+                  <span class="hint">Up to 50 characters. You use this name to sign in.</span>
                 </div>
                 <span class="err" id="acctNameErr" role="alert" hidden></span>
-                <div class="sel-actions"><button type="submit" class="btn primary">Simpan nama</button></div>
+                <div class="sel-actions"><button type="submit" class="btn primary">Save username</button></div>
               </form>
-              <p class="small muted">Peran: <b>${esc(ROLE[d.role] || d.role)}</b> · Bergabung sejak ${esc(atlasFmt.date(atlasUtcLocal(d.created_at)))}</p>
+              <p class="small muted">Role: <b>${esc(ROLE[d.role] || d.role)}</b> · Member since ${esc(atlasFmt.date(atlasUtcLocal(d.created_at)))}</p>
             </div>
           </div>
         </section>
-        <section class="panel account-side" aria-label="Kata sandi">
-          <div class="panel-head"><h2>Kata sandi</h2></div>
+        <section class="panel account-side" aria-label="Password">
+          <div class="panel-head"><h2>Password</h2></div>
           <div class="panel-body" id="pwBox"></div>
         </section>
       </div>
@@ -81,30 +81,30 @@
     const box = sheet.querySelector('#pwBox');
     if (!box) return;
     if (st.stage === 'verify') {
-      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Masukkan kata sandi sekarang untuk melanjutkan.</p>
+      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Enter your current password to continue.</p>
         <form class="uf" id="pwForm" novalidate>
-          <div class="field"><label for="pwCurrent">Kata sandi sekarang</label>
+          <div class="field"><label for="pwCurrent">Current password</label>
             <div class="pwd"><input class="input" id="pwCurrent" type="password" autocomplete="current-password">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button></div></div>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div></div>
           <span class="err" id="pwErr" role="alert" hidden></span>
-          <div class="sel-actions"><button type="submit" class="btn primary">Konfirmasi</button><button type="button" class="btn" id="pwCancel">Batal</button></div>
+          <div class="sel-actions"><button type="submit" class="btn primary">Confirm</button><button type="button" class="btn" id="pwCancel">Cancel</button></div>
         </form>`;
     } else if (st.stage === 'new') {
-      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Kata sandi sekarang cocok. Isi kata sandi baru dua kali.</p>
+      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Current password confirmed. Enter the new password twice.</p>
         <form class="uf" id="pwForm" novalidate>
-          <div class="field"><label for="pwNew">Kata sandi baru</label>
+          <div class="field"><label for="pwNew">New password</label>
             <div class="pwd"><input class="input" id="pwNew" type="password" autocomplete="new-password" aria-describedby="pwNew-h">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button></div>
-            <span class="hint" id="pwNew-h">Minimal 8 karakter, minimal 4 karakter berbeda, dan tidak sama dengan nama pengguna.</span></div>
-          <div class="field"><label for="pwConfirm">Ulangi kata sandi baru</label>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div>
+            <span class="hint" id="pwNew-h">At least 8 characters, at least 4 different characters, and not the same as the username.</span></div>
+          <div class="field"><label for="pwConfirm">Repeat new password</label>
             <div class="pwd"><input class="input" id="pwConfirm" type="password" autocomplete="new-password">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Tampilkan kata sandi" onclick="atlasTogglePwd(this)">Tampilkan</button></div></div>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div></div>
           <span class="err" id="pwErr" role="alert" hidden></span>
-          <div class="sel-actions"><button type="submit" class="btn primary">Simpan kata sandi</button><button type="button" class="btn" id="pwCancel">Batal</button></div>
+          <div class="sel-actions"><button type="submit" class="btn primary">Save password</button><button type="button" class="btn" id="pwCancel">Cancel</button></div>
         </form>`;
     } else {
-      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Ganti kata sandi secara berkala. Sesi di perangkat ini tetap aktif setelah kata sandi diubah.</p>
-        <div class="sel-actions"><button type="button" class="btn primary" id="pwStart">Ubah kata sandi</button></div>`;
+      box.innerHTML = `<p class="small muted" style="margin-bottom:12px">Change your password regularly. The session on this device stays active after the password changes.</p>
+        <div class="sel-actions"><button type="button" class="btn primary" id="pwStart">Change password</button></div>`;
       box.querySelector('#pwStart').addEventListener('click', () => {
         st.stage = 'verify';
         st.current = '';
@@ -127,7 +127,7 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const value = form.querySelector('#pwCurrent').value;
-        if (value === '') { err.textContent = 'Kata sandi sekarang wajib diisi.'; err.hidden = false; return; }
+        if (value === '') { err.textContent = 'Current password is required.'; err.hidden = false; return; }
         const res = await atlasApi('accountController.php', { method: 'POST', form: { action: 'verify_password', current_password: value } });
         if (res.status !== 'success') { err.textContent = atlasErrText(res); err.hidden = false; return; }
         st.current = value;
@@ -140,7 +140,7 @@
         e.preventDefault();
         const newPass = form.querySelector('#pwNew').value;
         const confirm = form.querySelector('#pwConfirm').value;
-        if (newPass !== confirm) { err.textContent = 'Kata sandi baru dan konfirmasi tidak sama.'; err.hidden = false; return; }
+        if (newPass !== confirm) { err.textContent = 'New password and confirmation do not match.'; err.hidden = false; return; }
         const res = await atlasApi('accountController.php', { method: 'POST', form: {
           action: 'change_password', current_password: st.current, new_password: newPass, confirm_password: confirm,
         } });
@@ -165,7 +165,7 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = input.value.trim();
-      if (name === '') { err.textContent = 'Username wajib diisi.'; err.hidden = false; return; }
+      if (name === '') { err.textContent = 'Username is required.'; err.hidden = false; return; }
       const res = await atlasApi('accountController.php', { method: 'POST', form: { action: 'update_username', username: name } });
       if (!atlasToast.respond(res)) { err.textContent = atlasErrText(res); err.hidden = false; return; }
       st.data.username = res.username || name;
@@ -189,7 +189,7 @@
     });
 
     sheet.querySelector('#acctRemove')?.addEventListener('click', async () => {
-      if (!(await atlasConfirm({ title: 'Hapus foto profil?', message: 'Foto profil diganti kembali menjadi inisial nama akun.', confirmText: 'Hapus foto', danger: true }))) return;
+      if (!(await atlasConfirm({ title: 'Remove profile photo?', message: 'The profile photo is replaced by the account initials again.', confirmText: 'Remove photo', danger: true }))) return;
       const res = await atlasApi('accountController.php', { method: 'POST', form: { action: 'remove_avatar' } });
       if (!atlasToast.respond(res)) return;
       st.avatar = '';

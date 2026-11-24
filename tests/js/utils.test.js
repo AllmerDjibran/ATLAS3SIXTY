@@ -338,11 +338,11 @@ async function main() {
 
     console.log('\n=== Kode galat ===');
     test('atlasErrText menambahkan kode dari balasan server', () => {
-        assert.equal(sandbox.atlasErrText({ message: 'Scene gagal disimpan.', code: 'E-306' }), 'Scene gagal disimpan. (Kode E-306)');
+        assert.equal(sandbox.atlasErrText({ message: 'Scene could not be saved.', code: 'E-306' }), 'Scene could not be saved. (Code E-306)');
     });
     test('atlasErrText memakai pesan cadangan tanpa kode', () => {
-        assert.equal(sandbox.atlasErrText({}, 'Coba lagi.'), 'Coba lagi.');
-        assert.equal(sandbox.atlasErrText(null, 'Coba lagi.'), 'Coba lagi.');
+        assert.equal(sandbox.atlasErrText({}, 'Try again.'), 'Try again.');
+        assert.equal(sandbox.atlasErrText(null, 'Try again.'), 'Try again.');
     });
     test('atlasErrCode membaca code, error_code, dan atlasCode', () => {
         assert.equal(sandbox.atlasErrCode({ code: 'E-101' }), 'E-101');
@@ -352,16 +352,53 @@ async function main() {
         assert.equal(sandbox.atlasErrCode(error), 'E-004');
     });
     test('atlasItemErr memakai error + code per item', () => {
-        assert.equal(sandbox.atlasItemErr({ error: 'Batch status 400', code: 'E-511' }), 'Batch status 400 (Kode E-511)');
-        assert.equal(sandbox.atlasItemErr({ error: 'Galat PI' }), 'Galat PI');
+        assert.equal(sandbox.atlasItemErr({ error: 'Batch status 400', code: 'E-511' }), 'Batch status 400 (Code E-511)');
+        assert.equal(sandbox.atlasItemErr({ error: 'PI error' }), 'PI error');
     });
     test('atlasRequire melempar pesan berkode dan menyimpan atlasCode', () => {
         let thrown = null;
-        try { sandbox.atlasRequire({ status: 'error', message: 'Akses ditolak.', code: 'E-102' }); } catch (e) { thrown = e; }
+        try { sandbox.atlasRequire({ status: 'error', message: 'Access denied.', code: 'E-102' }); } catch (e) { thrown = e; }
         assert.ok(thrown && typeof thrown.message === 'string');
-        assert.equal(thrown.message, 'Akses ditolak. (Kode E-102)');
+        assert.equal(thrown.message, 'Access denied. (Code E-102)');
         assert.equal(thrown.atlasCode, 'E-102');
     });
+
+    console.log('\n=== Format bahasa Inggris ===');
+    {
+        const { sandbox } = loadUtils();
+        // Jam dipatok: Selasa 17 Nov 2026 10:00 waktu lokal.
+        sandbox.AtlasClock = { now: () => new Date(2026, 10, 17, 10, 0, 0) };
+        test('atlasPlural memilih bentuk tunggal/jamak', () => {
+            assert.equal(sandbox.atlasPlural(1, 'day', 'days'), '1 day');
+            assert.equal(sandbox.atlasPlural(2, 'day', 'days'), '2 days');
+            assert.equal(sandbox.atlasPlural(0, 'row', 'rows'), '0 rows');
+        });
+        test('tanggal memakai nama bulan Inggris', () => {
+            assert.equal(sandbox.atlasFmt.date('2026-11-17'), '17 Nov 2026');
+            assert.equal(sandbox.atlasFmt.dateShort('2026-05-03'), '3 May');
+            assert.equal(sandbox.atlasFmt.dateTime('2026-08-05 09:07'), '5 Aug 2026 09:07');
+            assert.equal(sandbox.atlasFmt.date('2026-10-01'), '1 Oct 2026');
+            assert.equal(sandbox.atlasFmt.date('2026-12-24'), '24 Dec 2026');
+        });
+        test('angka memakai pemisah Inggris', () => {
+            assert.equal(sandbox.atlasFmt.number(1234.5, 1), '1,234.5');
+        });
+        test('tenggat relatif berbahasa Inggris', () => {
+            assert.equal(sandbox.atlasFmt.relativeDue('2026-11-17').text, 'Today');
+            assert.equal(sandbox.atlasFmt.relativeDue('2026-11-18').text, 'Tomorrow');
+            assert.equal(sandbox.atlasFmt.relativeDue('2026-11-20').text, 'In 3 days');
+            assert.equal(sandbox.atlasFmt.relativeDue('2026-11-16').text, '1 day overdue');
+            assert.equal(sandbox.atlasFmt.relativeDue('2026-11-15').text, '2 days overdue');
+        });
+        test('waktu terakhir berbahasa Inggris', () => {
+            assert.ok(sandbox.atlasFmt.recent('2026-11-17 08:15').startsWith('Today'));
+            assert.ok(sandbox.atlasFmt.recent('2026-11-16 08:15').startsWith('Yesterday'));
+        });
+        test('label status dan jenis temuan berbahasa Inggris', () => {
+            assert.equal(sandbox.ATLAS_OBS_TYPE_LABEL['Leak / Spill'], 'Leak / Spill');
+            assert.equal(sandbox.ATLAS_OBS_TYPE_LABEL['Asset Integrity Issue'], 'Asset Integrity Issue');
+        });
+    }
 
     console.log('\n=== Penilaian simulasi prosedur ===');
     const scoreSource = fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'atlas', 'procedure-score.js'), 'utf8');

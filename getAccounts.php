@@ -14,13 +14,13 @@ $wantsJson = $asJson || isset($_GET['ajax']);
 // Daftar akun hanya untuk admin yang approved
 if (!isset($_SESSION['user'])) {
     if ($wantsJson) {
-        jsonError('Silakan login terlebih dahulu.', 401);
+        jsonError('Please sign in first.', 401);
     }
     return; // di-include oleh halaman: jangan render apa pun
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
     if ($wantsJson) {
-        jsonError('Akses ditolak.', 403);
+        jsonError('Access denied.', 403);
     }
     return; // di-include oleh halaman: jangan render apa pun
 }
@@ -94,7 +94,7 @@ try {
     error_log('[getAccounts] ' . $e->getMessage());
     if ($wantsJson) {
         ob_end_clean();
-        jsonError('Daftar akun tidak bisa dimuat. Coba lagi.', 500);
+        jsonError('The account list could not be loaded. Try again.', 500);
     }
     $users = [];
     $totalPages = 1;
@@ -144,29 +144,29 @@ if (count($users) > 0) {
         $htmlRows .= "</td>";
 
         // Kolom waktu: UTC dari basis data, ditampilkan sebagai waktu lokal oleh JS
-        $htmlRows .= "<td data-label='Dibuat' class='acct-date' data-utc='" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "</td>";
-        $htmlRows .= "<td data-label='Diubah' class='acct-date' data-utc='" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "</td>";
+        $htmlRows .= "<td data-label='Created' class='acct-date' data-utc='" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['created_at'] ?? '', ENT_QUOTES) . "</td>";
+        $htmlRows .= "<td data-label='Updated' class='acct-date' data-utc='" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "'>" . htmlspecialchars($user['updated_at'] ?? '', ENT_QUOTES) . "</td>";
 
         // Kolom Aksi (Tombol Simpan, Reset Pass, Hapus menggunakan class pemicu JS)
-        $htmlRows .= "<td data-label='Aksi' class='acct-actions'>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-save btnUpdateUser' data-id='{$userId}'>" . pv_icon('save', 14) . " Simpan</button>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-reset btnResetPass' data-id='{$userId}' data-username='{$usernameVal}'>" . pv_icon('refresh', 14) . " Reset Pass</button>";
-        $htmlRows .= "<button type='button' class='acct-btn acct-btn-del btnDeleteUser' data-id='{$userId}'>" . pv_icon('trash', 14) . " Hapus</button>";
+        $htmlRows .= "<td data-label='Actions' class='acct-actions'>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-save btnUpdateUser' data-id='{$userId}'>" . pv_icon('save', 14) . " Save</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-reset btnResetPass' data-id='{$userId}' data-username='{$usernameVal}'>" . pv_icon('refresh', 14) . " Reset password</button>";
+        $htmlRows .= "<button type='button' class='acct-btn acct-btn-del btnDeleteUser' data-id='{$userId}'>" . pv_icon('trash', 14) . " Delete</button>";
         $htmlRows .= "</td>";
         $htmlRows .= "</tr>";
     }
 } else {
-    $htmlRows = "<tr><td colspan='7' class='acct-empty'>Tidak ada data ditemukan.</td></tr>";
+    $htmlRows = "<tr><td colspan='7' class='acct-empty'>No data found.</td></tr>";
 }
 
 // 4. Render Navigasi Paginasi
 // Tanpa JS inline: tombol hanya membawa data-page, klik ditangani user-management.js
 // (kata kunci pencarian diambil dari input #searchUsername, bukan dari HTML ini)
 if ($totalPages > 1) {
-    $htmlPagination .= "<p class='page-info'>Halaman {$page} dari {$totalPages}</p><div class='page-btns'>";
+    $htmlPagination .= "<p class='page-info'>Page {$page} of {$totalPages}</p><div class='page-btns'>";
     if ($page > 1) {
         $prev = $page - 1;
-        $htmlPagination .= "<a href='#' class='pg-link' data-page='{$prev}'>« Sebelumnya</a> ";
+        $htmlPagination .= "<a href='#' class='pg-link' data-page='{$prev}'>« Previous</a> ";
     }
     for ($i = 1; $i <= $totalPages; $i++) {
         $activeClass = ($i == $page) ? ' active' : '';
@@ -174,11 +174,11 @@ if ($totalPages > 1) {
     }
     if ($page < $totalPages) {
         $next = $page + 1;
-        $htmlPagination .= " <a href='#' class='pg-link' data-page='{$next}'>Berikutnya »</a>";
+        $htmlPagination .= " <a href='#' class='pg-link' data-page='{$next}'>Next »</a>";
     }
     $htmlPagination .= "</div>";
 } else {
-    $htmlPagination .= "<p class='page-info'>Halaman 1 dari 1</p>";
+    $htmlPagination .= "<p class='page-info'>Page 1 of 1</p>";
 }
 
 // Bersihkan semua output buffer sebelumnya agar bersih dari spasi/error/tag HTML liar

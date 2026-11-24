@@ -70,7 +70,7 @@ const AtlasViewer = (() => {
       if (state.selected && !findSelected()) state.selected = null;
       renderHead(); renderHorizon(); renderInspector(); markSelected();
       if (pano && api.loaded) startPi();
-    } catch (e) { if (isSceneCurrent(token) && request === dataToken) showError(e.atlasCode ? e.message : `${e.message} (Kode E-006)`); }
+    } catch (e) { if (isSceneCurrent(token) && request === dataToken) showError(e.atlasCode ? e.message : `${e.message} (Code E-006)`); }
   }
 
   // ---------- hotspot ----------
@@ -102,8 +102,8 @@ const AtlasViewer = (() => {
     return [
       ...extra,
       ...state.tags.map((t) => make('tag', t, t.label, '')),
-      ...state.obs.filter((o) => o.status !== 'Closed').map((o) => make('obs', o, 'Temuan', 'obs')),
-      ...state.links.map((l) => make('link', l, l.label || ('Ke ' + l.target_scene_name), 'go')),
+      ...state.obs.filter((o) => o.status !== 'Closed').map((o) => make('obs', o, 'Observation', 'obs')),
+      ...state.links.map((l) => make('link', l, l.label || ('To ' + l.target_scene_name), 'go')),
     ];
   }
   function onHotspot(kind, item) {
@@ -134,7 +134,7 @@ const AtlasViewer = (() => {
     const token = sceneToken;
     const r = await atlasApi(`observationController.php?id=${id}`);
     if (!isSceneCurrent(token) || !state.obs.includes(o)) return;
-    if (r.status !== 'success' || !r.data) { showError(atlasErrText(r, 'Detail temuan tidak bisa dimuat.')); return; }
+    if (r.status !== 'success' || !r.data) { showError(atlasErrText(r, 'Observation details could not be loaded.')); return; }
     o.media = (Array.isArray(r.data.media) ? r.data.media : [])
       .map((m) => (typeof m === 'string' ? m : m && m.path)).filter(Boolean);
     o.created_at = r.data.created_at || o.created_at;
@@ -148,36 +148,36 @@ const AtlasViewer = (() => {
         <div id="panoView" class="pano-view"></div>
         <div id="panoStatus" class="hidden" role="status" aria-live="polite">
           <div class="pano-status-spinner" aria-hidden="true"></div>
-          <div class="pano-status-text">Memuat panorama…</div>
+          <div class="pano-status-text">Loading panorama…</div>
           <div class="pano-status-bar" aria-hidden="true"><div class="pano-status-fill"></div></div>
           <div class="pano-status-detail" aria-live="off"></div>
         </div>
         <div class="scrim-top" aria-hidden="true"></div>
         <div class="pano-head">
           <div><div class="crumb" id="panoCrumb"></div><h1 id="panoTitle"></h1></div>
-          <div class="scene-pick"><label class="sr" for="scenePick">Pilih scene</label><select id="scenePick"></select></div>
+          <div class="scene-pick"><label class="sr" for="scenePick">Choose scene</label><select id="scenePick"></select></div>
         </div>
         <div class="viewer-edit" id="viewerEdit"></div>
         <div class="pano-msg" id="panoMsg" hidden></div>
         <div class="pano-foot">
-          <div class="legend"><span id="headingText"></span><span class="k"><i class="lg-tag"></i>Tag</span><span class="k"><i class="lg-obs"></i>Temuan</span><span class="k"><i class="lg-link"></i>Tautan</span><span class="hint-click">Klik pita untuk berputar ke arah itu</span></div>
+          <div class="legend"><span id="headingText"></span><span class="k"><i class="lg-tag"></i>Tag</span><span class="k"><i class="lg-obs"></i>Observation</span><span class="k"><i class="lg-link"></i>Link</span><span class="hint-click">Click the strip to turn toward that direction</span></div>
           <div id="horizon"></div>
           <div class="pano-tools">
-            <button type="button" data-zoom="in" aria-label="Perbesar" title="Perbesar">${atlasIcon('plus')}</button>
-            <button type="button" data-zoom="out" aria-label="Perkecil" title="Perkecil">${atlasIcon('minus')}</button>
-            <button type="button" data-fullscreen aria-label="Layar penuh" title="Layar penuh">${atlasIcon('layar')}</button>
+            <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">${atlasIcon('plus')}</button>
+            <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">${atlasIcon('minus')}</button>
+            <button type="button" data-fullscreen aria-label="Full screen" title="Full screen">${atlasIcon('layar')}</button>
           </div>
         </div>
       </div>
-      <aside class="inspector" id="inspector" aria-label="Detail pilihan"></aside>
+      <aside class="inspector" id="inspector" aria-label="Selection details"></aside>
     </div></div>`;
   }
   function renderHead() {
     const s = state.scene; if (!s) return;
-    document.getElementById('panoCrumb').innerHTML = `<span>${escapeHtml(s.area || 'Tanpa area')}</span><span>/</span><span>${escapeHtml(s.scene_id)}</span>`;
+    document.getElementById('panoCrumb').innerHTML = `<span>${escapeHtml(s.area || 'No area')}</span><span>/</span><span>${escapeHtml(s.scene_id)}</span>`;
     document.getElementById('panoTitle').textContent = s.title;
-    const areas = [...new Set(state.scenes.map((x) => x.area || 'Tanpa area'))];
-    document.getElementById('scenePick').innerHTML = areas.map((a) => `<optgroup label="${escapeHtml(a)}">${state.scenes.filter((x) => (x.area || 'Tanpa area') === a).map((x) => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${escapeHtml(x.scene_id)}  ${escapeHtml(x.title)}</option>`).join('')}</optgroup>`).join('');
+    const areas = [...new Set(state.scenes.map((x) => x.area || 'No area'))];
+    document.getElementById('scenePick').innerHTML = areas.map((a) => `<optgroup label="${escapeHtml(a)}">${state.scenes.filter((x) => (x.area || 'No area') === a).map((x) => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${escapeHtml(x.scene_id)}  ${escapeHtml(x.title)}</option>`).join('')}</optgroup>`).join('');
   }
   function marks() {
     const extra = api.extraMarks ? api.extraMarks() : [];
@@ -192,29 +192,29 @@ const AtlasViewer = (() => {
   function renderHorizon() {
     const el = document.getElementById('horizon'); if (!el) return;
     const v = api.current();
-    horizon = atlasHorizon(el, { marks: marks(), fov: v.yaw === null ? null : { yaw: v.yaw, width: v.hfov }, northOffset: state.scene.north_offset, dark: true, big: true, onPick: (yaw) => api.lookAt(yaw), label: `Cakrawala 360 derajat scene ${state.scene.scene_id}` });
+    horizon = atlasHorizon(el, { marks: marks(), fov: v.yaw === null ? null : { yaw: v.yaw, width: v.hfov }, northOffset: state.scene.north_offset, dark: true, big: true, onPick: (yaw) => api.lookAt(yaw), label: `360-degree horizon of scene ${state.scene.scene_id}` });
   }
   function headingText(yaw) {
     const h = atlasHeading(yaw, state.scene.north_offset);
-    return h === null ? `Yaw ${Math.round(n180(yaw))}°` : `Arah pandang ${Math.round(h)}°`;
+    return h === null ? `Yaw ${Math.round(n180(yaw))}°` : `Heading ${Math.round(h)}°`;
   }
 
   async function renderInspector() {
     const el = document.getElementById('inspector'); if (!el || !state.scene) return;
     if (inspectorOverride) { el.innerHTML = ''; await inspectorOverride(el); return; }
     const sel = findSelected();
-    let top = '<section><p class="muted">Pilih tag atau temuan di panorama untuk melihat detailnya.</p></section>';
+    let top = '<section><p class="muted">Select a tag or observation in the panorama to see its details.</p></section>';
     if (sel && state.selected.kind === 'tag') top = tagPanel(sel);
     if (sel && state.selected.kind === 'obs') top = obsPanel(sel);
     const all = state.obs;
     el.innerHTML = `${top}
-      <section aria-labelledby="h-obs"><h3 class="section-title" id="h-obs">Temuan di scene ini</h3>
+      <section aria-labelledby="h-obs"><h3 class="section-title" id="h-obs">Observations in this scene</h3>
         ${all.length ? `<ul class="obs-mini scroll-5">${all.map((o) => {
           const icon = ATLAS_OBS_TYPE_ICON[o.type] || 'clipboard';
           return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span class="t">${escapeHtml(o.title)}</span></button></li>`;
-        }).join('')}</ul>` : '<p class="muted">Belum ada temuan di scene ini.</p>'}
+        }).join('')}</ul>` : '<p class="muted">No observations in this scene yet.</p>'}
       </section>
-      <section aria-labelledby="h-map"><h3 class="section-title" id="h-map">Posisi di area</h3><div id="minimapSlot"></div></section>`;
+      <section aria-labelledby="h-map"><h3 class="section-title" id="h-map">Position in area</h3><div id="minimapSlot"></div></section>`;
     el.querySelectorAll('[data-pick-obs]').forEach((b) => b.addEventListener('click', () => {
       const o = state.obs.find((x) => x.id === Number(b.dataset.pickObs));
       api.select('obs', o.id); api.lookAt(Number(o.yaw), Number(o.pitch));
@@ -233,26 +233,26 @@ const AtlasViewer = (() => {
     if (sel && state.selected.kind === 'tag' && sel.pi_tag) paintPi();
     api.emit('inspector-rendered', el);
   }
-  const STATUS_LABEL = { Open: 'Terbuka', 'In Progress': 'Dikerjakan', Closed: 'Selesai' };
+  const STATUS_LABEL = { Open: 'Open', 'In Progress': 'In progress', Closed: 'Closed' };
   const STATUS_KEY = { Open: 'open', 'In Progress': 'progress', Closed: 'closed' };
   const statusClass = (s) => ({ Open: 's-terbuka', 'In Progress': 's-dikerjakan', Closed: 's-selesai' })[s] || '';
   window.atlasStatusLabel = STATUS_LABEL; window.atlasStatusClass = statusClass;
 
-  function fileName(p) { return String(p).startsWith('idb:') ? 'Datasheet (diunggah)' : String(p).split('/').pop(); }
+  function fileName(p) { return String(p).startsWith('idb:') ? 'Datasheet (uploaded)' : String(p).split('/').pop(); }
   function tagPanel(t) {
     const row = (k, v) => (v ? `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>` : '');
     return `<section class="sel-panel" data-sel="tag-${t.id}">
-      <div class="sel-kind">${t.icon && t.icon !== ATLAS_TAG_ICON_DEFAULT ? `<span class="tag-icon" aria-hidden="true">${escapeHtml(t.icon)}</span>` : ''}<span class="plate">${escapeHtml(t.label)}</span><span class="muted">Tag peralatan</span></div>
+      <div class="sel-kind">${t.icon && t.icon !== ATLAS_TAG_ICON_DEFAULT ? `<span class="tag-icon" aria-hidden="true">${escapeHtml(t.icon)}</span>` : ''}<span class="plate">${escapeHtml(t.label)}</span><span class="muted">Equipment tag</span></div>
       <h2 class="sel-title">${escapeHtml(t.description || t.label)}</h2>
-      <dl class="kv">${row('Equipment ID', t.equipment_id)}${row('Pabrikan', t.manufacturer)}${row('Model', t.model)}${row('Spesifikasi', t.spec)}${row('Lokasi', t.location)}${t.install_date ? `<dt>Dipasang</dt><dd class="num">${escapeHtml(atlasFmt.date(t.install_date))}</dd>` : ''}
-        ${atlasSafeUrl(t.link) ? `<dt>Tautan</dt><dd><a class="link" id="tagLink" href="${escapeHtml(atlasSafeUrl(t.link))}" target="_blank" rel="noopener">Buka tautan</a></dd>` : ''}
-        ${t.pi_var_name ? `<dt>Variabel PI</dt><dd class="mono">${escapeHtml(t.pi_var_name)}</dd>` : ''}
-        <dt>Datasheet</dt><dd>${t.datasheet_url ? `<a class="link" data-file="${escapeHtml(t.datasheet_url)}" target="_blank" rel="noopener">${escapeHtml(fileName(t.datasheet_url))}</a>` : '<span class="neg">Belum diunggah</span>'}</dd></dl>
+      <dl class="kv">${row('Equipment ID', t.equipment_id)}${row('Manufacturer', t.manufacturer)}${row('Model', t.model)}${row('Specification', t.spec)}${row('Location', t.location)}${t.install_date ? `<dt>Installed</dt><dd class="num">${escapeHtml(atlasFmt.date(t.install_date))}</dd>` : ''}
+        ${atlasSafeUrl(t.link) ? `<dt>Link</dt><dd><a class="link" id="tagLink" href="${escapeHtml(atlasSafeUrl(t.link))}" target="_blank" rel="noopener">Open link</a></dd>` : ''}
+        ${t.pi_var_name ? `<dt>PI variable</dt><dd class="mono">${escapeHtml(t.pi_var_name)}</dd>` : ''}
+        <dt>Datasheet</dt><dd>${t.datasheet_url ? `<a class="link" data-file="${escapeHtml(t.datasheet_url)}" target="_blank" rel="noopener">${escapeHtml(fileName(t.datasheet_url))}</a>` : '<span class="neg">Not uploaded</span>'}</dd></dl>
       <div id="selActions" class="sel-actions"></div>
     </section>
-    <section aria-labelledby="h-pi"><h3 class="section-title" id="h-pi">Nilai PI Historian</h3>
-      ${t.pi_tag ? `<div class="live"><span class="v num" id="piValue">-</span><span class="u" id="piUnit">${escapeHtml(t.pi_unit || '')}</span></div><p class="small muted" id="piMeta">Membaca nilai... · <span class="mono">${escapeHtml(t.pi_tag)}</span></p>`
-        : '<p class="muted">Tag ini tidak terhubung ke titik PI.</p>'}
+    <section aria-labelledby="h-pi"><h3 class="section-title" id="h-pi">PI Historian value</h3>
+      ${t.pi_tag ? `<div class="live"><span class="v num" id="piValue">-</span><span class="u" id="piUnit">${escapeHtml(t.pi_unit || '')}</span></div><p class="small muted" id="piMeta">Reading value... · <span class="mono">${escapeHtml(t.pi_tag)}</span></p>`
+        : '<p class="muted">This tag is not linked to a PI point.</p>'}
     </section>`;
   }
   // ---------- PI Historian ----------
@@ -268,20 +268,20 @@ const AtlasViewer = (() => {
     && AtlasClock.now().getTime() - Date.parse(c.timestamp) > piStaleMinutes(t) * 60000);
   function piAgo(ts) {
     const diff = AtlasClock.now().getTime() - Date.parse(ts);
-    if (!(diff >= 0)) return 'baru saja';
-    if (diff < 60000) return `${Math.floor(diff / 1000)} detik lalu`;
-    if (diff < 3600000) return `${Math.floor(diff / 60000)} menit lalu`;
-    if (diff < 86400000) return `${Math.floor(diff / 3600000)} jam lalu`;
-    return `${Math.floor(diff / 86400000)} hari lalu`;
+    if (!(diff >= 0)) return 'just now';
+    if (diff < 60000) return `${atlasPlural(Math.floor(diff / 1000), 'second', 'seconds')} ago`;
+    if (diff < 3600000) return `${atlasPlural(Math.floor(diff / 60000), 'minute', 'minutes')} ago`;
+    if (diff < 86400000) return `${atlasPlural(Math.floor(diff / 3600000), 'hour', 'hours')} ago`;
+    return `${atlasPlural(Math.floor(diff / 86400000), 'day', 'days')} ago`;
   }
   function piText(c) {
     if (!c) return '-';
-    if (c.status === 'Not Configured') return 'PI belum dikonfigurasi';
-    if (c.error || c.status === 'Error') return atlasItemErr(c, 'Galat PI');
+    if (c.status === 'Not Configured') return 'PI not configured';
+    if (c.error || c.status === 'Error') return atlasItemErr(c, 'PI error');
     if (c.value === null || c.value === undefined) return '-';
     if (typeof c.value === 'object' && c.value.Name) return String(c.value.Name);   // digital state
     const n = Number(c.value);
-    return Number.isNaN(n) ? String(c.value) : new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(n);
+    return Number.isNaN(n) ? String(c.value) : new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(n);
   }
   function paintBadge(badge, t) {
     const c = piCache[t.pi_tag];
@@ -291,7 +291,7 @@ const AtlasViewer = (() => {
     const unit = t.pi_unit || c.uom || '';
     badge.textContent = piText(c) + (unit ? ' ' + unit : '');
     badge.classList.toggle('stale', piIsStale(c, t));
-    badge.title = piIsStale(c, t) ? 'Tidak update sejak ' + piAgo(c.timestamp) : 'Diperbarui ' + piAgo(c.timestamp);
+    badge.title = piIsStale(c, t) ? 'Not updated since ' + piAgo(c.timestamp) : 'Updated ' + piAgo(c.timestamp);
   }
   function paintPi() {
     document.querySelectorAll('#panoView .hs-tag .pi-badge').forEach((badge) => {
@@ -303,7 +303,7 @@ const AtlasViewer = (() => {
     if (!v || !meta || !t || !t.pi_tag) return;
     const c = piCache[t.pi_tag];
     const tagHtml = `<span class="mono">${escapeHtml(t.pi_tag)}</span>`;
-    const retry = '<button type="button" class="link" id="piRetry">Coba lagi</button>';
+    const retry = '<button type="button" class="link" id="piRetry">Try again</button>';
     if (piError && !c) {
       meta.innerHTML = `<span class="neg">${escapeHtml(piError)}</span> ${retry}`;
       document.getElementById('piRetry').addEventListener('click', () => startPi());
@@ -312,10 +312,10 @@ const AtlasViewer = (() => {
     if (!c) return;
     v.textContent = piText(c);
     const unit = document.getElementById('piUnit'); if (unit) unit.textContent = c.status === 'Not Configured' ? '' : t.pi_unit || c.uom || '';
-    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml + (piError ? ` · <span class="neg" title="${escapeHtml(piError)}">gagal diperbarui</span> ${retry}` : ''); if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi()); return; }
+    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml + (piError ? ` · <span class="neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : ''); if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi()); return; }
     const stale = piIsStale(c, t);
-    const errNote = piError ? ` · <span class="neg" title="${escapeHtml(piError)}">gagal diperbarui</span> ${retry}` : '';
-    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Tidak update sejak' : 'Diperbarui'} ${escapeHtml(piAgo(c.timestamp))}</span> · ${tagHtml} · dibaca tiap ${piCfg ? piCfg.pollInterval : 60} detik${errNote}`;
+    const errNote = piError ? ` · <span class="neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : '';
+    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Not updated since' : 'Updated'} ${escapeHtml(piAgo(c.timestamp))}</span> · ${tagHtml} · read every ${piCfg ? piCfg.pollInterval : 60} seconds${errNote}`;
     if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi());
   }
   // Membaca semua titik PI di scene aktif dalam satu batch tiap pollInterval detik; penanda basi dihitung ulang tiap detik.
@@ -329,7 +329,7 @@ const AtlasViewer = (() => {
     const refreshCfg = async () => {
       const r = await atlasApi('piController.php?action=settings');
       if (!valid()) return false;
-      if (r.status !== 'success') { piError = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); return false; }
+      if (r.status !== 'success') { piError = atlasErrText(r, 'PI values could not be read from the server.'); return false; }
       piCfg = r.data;
       return true;
     };
@@ -345,7 +345,7 @@ const AtlasViewer = (() => {
       for (let i = 0; i < paths.length; i += 100) {
         const r = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: paths.slice(i, i + 100) } });
         if (!valid()) return;
-        if (r.status !== 'success') { error = atlasErrText(r, 'Nilai PI tidak bisa dibaca dari server.'); break; }
+        if (r.status !== 'success') { error = atlasErrText(r, 'PI values could not be read from the server.'); break; }
         if (Array.isArray(r.data)) values.push(...r.data);
       }
       if (error) piError = error;
@@ -372,11 +372,11 @@ const AtlasViewer = (() => {
     return `<section class="sel-panel" data-sel="obs-${o.id}">
       <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><span class="id">${escapeHtml(o.observation_id)}</span></div>
       <h2 class="sel-title">${escapeHtml(o.title)}</h2>
-      <dl class="kv"><dt>Jenis</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
-        <dt>Tenggat</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` · <span class="${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">Tanpa tenggat</span>'}</dd></dl>
+      <dl class="kv"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
+        <dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` · <span class="${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
       ${o.description ? `<p class="sel-desc">${escapeHtml(o.description)}</p>` : ''}
-      ${o.media && o.media.length ? `<div class="media-row">${o.media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Buka lampiran ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : ''}
-      <div id="selActions" class="sel-actions"><a class="btn sm" href="#temuan" data-open-obs="${o.id}">Buka di Temuan</a></div>
+      ${o.media && o.media.length ? `<div class="media-row">${o.media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Open attachment ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : ''}
+      <div id="selActions" class="sel-actions"><a class="btn sm" href="#temuan" data-open-obs="${o.id}">Open in Observations</a></div>
     </section>`;
   }
 
@@ -410,7 +410,7 @@ const AtlasViewer = (() => {
         if (state.selected?.kind === 'obs') hydrateObs(state.selected.id);
         const src = await atlasFileUrl(s.panorama);
         if (!isSceneCurrent(token)) return finish(false);
-        if (!src) throw new Error('File panorama scene ini tidak ditemukan. Ganti foto dari layar Scene.');
+        if (!src) throw new Error('The panorama file for this scene was not found. Replace the photo from the Scenes page.');
         AtlasPanoCache.setActive(src);
         AtlasPanoCache.show('load');
         const url = await AtlasPanoCache.url(src);
@@ -427,9 +427,9 @@ const AtlasViewer = (() => {
         if (!webglOk) {
           AtlasPanoCache.hide();
           container.innerHTML = `<div class="webgl-fallback" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;box-sizing:border-box;">
-            <p style="font-weight:600;font-size:15px;margin:0 0 8px">Akselerasi 3D (WebGL) tidak aktif di peramban ini</p>
-            <p class="muted" style="font-size:13px;max-width:480px;margin:0 0 16px">Viewer 360° membutuhkan WebGL. Anda tetap dapat meninjau foto panorama dan memilih penanda di bawah.</p>
-            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn sm" style="margin-bottom:16px">Buka Foto 2D Panorama</a>
+            <p style="font-weight:600;font-size:15px;margin:0 0 8px">3D acceleration (WebGL) is not enabled in this browser</p>
+            <p class="muted" style="font-size:13px;max-width:480px;margin:0 0 16px">The 360° Viewer needs WebGL. You can still review the panorama photo and choose markers below.</p>
+            <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn sm" style="margin-bottom:16px">Open 2D panorama photo</a>
             <div style="max-height:160px;overflow-y:auto;width:100%;max-width:540px;border-top:1px solid var(--border,#ddd);padding-top:12px">
               <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">
                 ${(state.tags || []).map((t) => `<button type="button" class="btn xs" data-fb-tag="${t.id}">📌 ${escapeHtml(t.label)}</button>`).join('')}
@@ -457,11 +457,11 @@ const AtlasViewer = (() => {
         });
         instance.on('error', (m) => {
           if (!isSceneCurrent(token) || pano !== instance) return finish(false);
-          AtlasPanoCache.hide(); showError('Panorama tidak bisa dimuat: ' + String(m).replace(/<[^>]+>/g, '') + ' (Kode E-007)'); finish(false);
+          AtlasPanoCache.hide(); showError('The panorama could not be loaded: ' + String(m).replace(/<[^>]+>/g, '') + ' (Code E-007)'); finish(false);
         });
         renderHorizon(); renderInspector();
       } catch (e) {
-        if (isSceneCurrent(token)) { AtlasPanoCache.hide(); showError(`${e.message} (Kode E-007)`); }
+        if (isSceneCurrent(token)) { AtlasPanoCache.hide(); showError(`${e.message} (Code E-007)`); }
         finish(false);
       }
     };
@@ -502,7 +502,7 @@ const AtlasViewer = (() => {
       if (mount !== mountToken || !isMounted()) return;
       state.scenes = atlasRequire(sc).slice().sort((a, b) => a.id - b.id);
       if (!state.scenes.length) {
-        sheet.querySelector('.pano').innerHTML = `<div class="pano-empty"><h1>Viewer 360°</h1><p>Belum ada scene. Tambahkan panorama pertama dari layar Scene.</p>${AtlasShell.canWrite() ? '<a class="btn primary" href="#scene" data-requires="write">Tambah scene</a>' : ''}</div>`;
+        sheet.querySelector('.pano').innerHTML = `<div class="pano-empty"><h1>360° Viewer</h1><p>No scenes yet. Add the first panorama from the Scenes page.</p>${AtlasShell.canWrite() ? '<a class="btn primary" href="#scene" data-requires="write">Add scene</a>' : ''}</div>`;
         return;
       }
       sheet.querySelector('#scenePick').addEventListener('change', (e) => openScene(Number(e.target.value)));
@@ -511,8 +511,8 @@ const AtlasViewer = (() => {
         const el = document.getElementById('pano');
         try {
           if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-          else if (el.requestFullscreen) el.requestFullscreen().catch(() => atlasToast.info('Layar penuh tidak tersedia di jendela ini.'));
-        } catch (e) { atlasToast.info('Layar penuh tidak tersedia di jendela ini.'); }
+          else if (el.requestFullscreen) el.requestFullscreen().catch(() => atlasToast.info('Full screen is not available in this window.'));
+        } catch (e) { atlasToast.info('Full screen is not available in this window.'); }
       });
       sheet.addEventListener('click', (e) => {
         const a = e.target.closest('[data-open-obs]');

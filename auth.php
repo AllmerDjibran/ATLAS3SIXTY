@@ -98,7 +98,7 @@ function pv_endSession(string $reason): void {
     $pvEndRole = (string) ($_SESSION['role'] ?? '');
     if ($pvEndUser !== '' && $reason === 'concurrent') {
         activityLog(getDBConnection(), 'auth', 'session.force_end',
-            'Sesi diakhiri karena akun masuk di perangkat lain.',
+            'Session ended because the account signed in on another device.',
             ['reason' => $reason], [
                 'severity' => 'warning',
                 'username' => $pvEndUser,
@@ -166,17 +166,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Token CSRF wajib untuk semua aksi POST
     if (!pv_csrfValid($_POST['csrf'] ?? null)) {
         if ($action_type === 'login') {
-            $_SESSION['login_error'] = 'Sesi formulir kedaluwarsa, silakan coba lagi. (Kode E-106)';
+            $_SESSION['login_error'] = 'Form session expired, please try again. (Code E-106)';
             header('Location: index.php');
             exit;
         }
         if ($action_type === 'register') {
-            $_SESSION['reg_message'] = "<div class='alert error'>Sesi formulir kedaluwarsa, silakan coba lagi. (Kode E-106)</div>";
+            $_SESSION['reg_message'] = "<div class='alert error'>Form session expired, please try again. (Code E-106)</div>";
             header('Location: index.php');
             exit;
         }
         if ($action_type === 'reset_request') {
-            $_SESSION['reset_error'] = 'Sesi formulir kedaluwarsa, silakan coba lagi. (Kode E-106)';
+            $_SESSION['reset_error'] = 'Form session expired, please try again. (Code E-106)';
             header('Location: index.php?mode=reset');
             exit;
         }
@@ -204,11 +204,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtCheck->execute([$regUser]);
 
             if (mb_strlen($regUser) > 50 || preg_match('/[\x00-\x1F\x7F<>"\'&]/', $regUser)) {
-                $_SESSION['reg_message'] = "<div class='alert error'>Username maksimal 50 karakter dan tidak boleh mengandung karakter &lt; &gt; &quot; &#039; &amp;. (Kode E-110)</div>";
+                $_SESSION['reg_message'] = "<div class='alert error'>Username can be at most 50 characters and cannot contain &lt; &gt; &quot; &#039; &amp;. (Code E-110)</div>";
             } elseif ($stmtCheck->fetchColumn() > 0) {
-                $_SESSION['reg_message'] = "<div class='alert error'>Username sudah terdaftar, gunakan yang lain. (Kode E-111)</div>";
+                $_SESSION['reg_message'] = "<div class='alert error'>Username is already registered; choose another one. (Code E-111)</div>";
             } elseif ($passwordError !== null) {
-                $_SESSION['reg_message'] = "<div class='alert error'>" . htmlspecialchars($passwordError, ENT_QUOTES) . " (Kode E-112)</div>";
+                $_SESSION['reg_message'] = "<div class='alert error'>" . htmlspecialchars($passwordError, ENT_QUOTES) . " (Code E-112)</div>";
             } elseif ($regPass === $regPass2) {
                 try {
                     $hashedPassword = password_hash($regPass, PASSWORD_DEFAULT);
@@ -221,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
 
                     activityLog($pdo, 'auth', 'user.register',
-                        "Pendaftaran akun baru '$regUser' menunggu persetujuan.",
+                        "New account registration '$regUser' is pending approval.",
                         ['username' => $regUser, 'status' => 'pending'], [
                             'username' => $regUser,
                             'role' => '',
@@ -229,20 +229,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'entity_id' => $regUser,
                         ]);
 
-                    $_SESSION['reg_message'] = "<div class='alert sukses'>Pendaftaran berhasil disimpan! Menunggu persetujuan admin.</div>";
+                    $_SESSION['reg_message'] = "<div class='alert sukses'>Registration saved successfully! Waiting for admin approval.</div>";
                 } catch (PDOException $e) {
                     if ($e->getCode() == 23000) {
-                        $_SESSION['reg_message'] = "<div class='alert error'>Username sudah terdaftar, gunakan yang lain. (Kode E-111)</div>";
+                        $_SESSION['reg_message'] = "<div class='alert error'>Username is already registered; choose another one. (Code E-111)</div>";
                     } else {
                         error_log('[auth register] ' . $e->getMessage());
-                        $_SESSION['reg_message'] = "<div class='alert error'>Gagal menyimpan data. Silakan coba lagi. (Kode E-116)</div>";
+                        $_SESSION['reg_message'] = "<div class='alert error'>Could not save the data. Please try again. (Code E-116)</div>";
                     }
                 }
             } else {
-                $_SESSION['reg_message'] = "<div class='alert error'>Password tidak sama. (Kode E-113)</div>";
+                $_SESSION['reg_message'] = "<div class='alert error'>Passwords do not match. (Code E-113)</div>";
             }
         } else {
-            $_SESSION['reg_message'] = "<div class='alert error'>Semua kolom wajib diisi! (Kode E-114)</div>";
+            $_SESSION['reg_message'] = "<div class='alert error'>All fields are required! (Code E-114)</div>";
         }
         
         header("Location: index.php");
@@ -252,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else if ($action_type === 'reset_request') {
         $resetUser = trim($_POST['resetUser'] ?? '');
         if ($resetUser === '') {
-            $_SESSION['reset_error'] = 'Username wajib diisi. (Kode E-109)';
+            $_SESSION['reset_error'] = 'Username is required. (Code E-109)';
             header('Location: index.php?mode=reset');
             exit;
         }
@@ -275,7 +275,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                    handled_at = NULL, handled_by = NULL");
                 $stmt->execute([(int) $resetAccount['id'], (string) $resetAccount['username']]);
                 activityLog($pdo, 'auth', 'auth.password_reset_request',
-                    "Permintaan reset kata sandi untuk akun '{$resetAccount['username']}'.",
+                    "Password reset request for account '{$resetAccount['username']}'.",
                     ['username' => $resetAccount['username']], [
                         'severity' => 'warning',
                         'username' => $resetAccount['username'],
@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
             }
         }
-        $_SESSION['reset_message'] = 'Permintaan sudah dikirim, mohon hubungi admin untuk mempercepat proses.';
+        $_SESSION['reset_message'] = 'Request sent. Please contact an admin to speed up the process.';
         header('Location: index.php?mode=reset');
         exit;
 
@@ -296,7 +296,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!empty($inputUser) && !empty($inputPass) && pv_loginLocked($pdo, $inputUser)) {
             activityLog($pdo, 'auth', 'login.blocked',
-                "Percobaan masuk untuk akun '$inputUser' ditolak sementara karena terlalu banyak kegagalan.",
+                "Sign-in for account '$inputUser' temporarily blocked after too many failures.",
                 ['username' => $inputUser, 'window_minutes' => 15], [
                     'severity' => 'warning',
                     'username' => $inputUser,
@@ -304,7 +304,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'entity' => 'akun',
                     'entity_id' => $inputUser,
                 ]);
-            $_SESSION['login_error'] = "Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit. (Kode E-107)";
+            $_SESSION['login_error'] = "Too many failed sign-in attempts. Try again in 15 minutes. (Code E-107)";
         } elseif (!empty($inputUser) && !empty($inputPass)) {
             $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? ORDER BY id LIMIT 1");
             $stmt->execute([$inputUser]);
@@ -331,13 +331,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 // Hapus pesan error login sebelumnya jika ada
                 unset($_SESSION['login_error']);
-                activityLog($pdo, 'auth', 'login.success', 'Masuk ke aplikasi berhasil.');
+                activityLog($pdo, 'auth', 'login.success', 'Signed in to the app.');
                 header("Location: index.php");
                 exit;
             } else {
                 pv_recordLoginFailure($pdo, $inputUser);
                 activityLog($pdo, 'auth', 'login.fail',
-                    "Percobaan masuk gagal untuk akun '$inputUser'.",
+                    "Failed sign-in attempt for account '$inputUser'.",
                     ['username' => $inputUser, 'reason' => 'kredensial_salah'], [
                         'severity' => 'warning',
                         'username' => $inputUser,
@@ -345,10 +345,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'entity' => 'akun',
                         'entity_id' => $inputUser,
                     ]);
-                $_SESSION['login_error'] = "Username atau password salah! (Kode E-108)";
+                $_SESSION['login_error'] = "Incorrect username or password! (Code E-108)";
             }
         } else {
-            $_SESSION['login_error'] = "Harap isi semua kolom! (Kode E-109)";
+            $_SESSION['login_error'] = "Please fill in all fields! (Code E-109)";
         }
 
         // Redirect kembali ke halaman login/index untuk menampilkan pesan error lewat session
@@ -365,7 +365,7 @@ if (isset($_GET['logout'])) {
         $pvLogoutReason = ($_GET['reason'] ?? '') === 'offline' ? 'offline' : 'manual';
         if (isset($_SESSION['user'])) {
             activityLog($pdo, 'auth', 'logout',
-                $pvLogoutReason === 'offline' ? 'Keluar karena koneksi terputus.' : 'Keluar dari aplikasi.',
+                $pvLogoutReason === 'offline' ? 'Signed out because the connection was lost.' : 'Signed out of the app.',
                 ['reason' => $pvLogoutReason], ['severity' => $pvLogoutReason === 'offline' ? 'warning' : 'info']);
         }
         pv_endSession($pvLogoutReason);

@@ -170,7 +170,7 @@ function obsLooksVideo(string $tmp, string $ext): bool {
 
 function obsSaveMedia(array $file, PDO $pdo) {
     if ($file['error'] !== UPLOAD_ERR_OK) {
-        throw new ObsInputException('Gagal mengunggah media (kode error ' . $file['error'] . ').');
+        throw new ObsInputException('Could not upload media (error code ' . $file['error'] . ').');
     }
 
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -178,7 +178,7 @@ function obsSaveMedia(array $file, PDO $pdo) {
 
     if ($info !== false) {
         if ($file['size'] > OBS_MAX_PHOTO_BYTES) {
-            throw new ObsInputException('Ukuran foto maksimal 8 MB.');
+            throw new ObsInputException('Photos can be at most 8 MB.');
         }
         $extMap = [
             IMAGETYPE_JPEG => 'jpg',
@@ -186,19 +186,19 @@ function obsSaveMedia(array $file, PDO $pdo) {
             IMAGETYPE_WEBP => 'webp'
         ];
         if (!isset($extMap[$info[2]])) {
-            throw new ObsInputException('Format foto harus JPG, PNG, atau WEBP.');
+            throw new ObsInputException('Photos must be JPG, PNG, or WEBP.');
         }
         if (!uploadVerifyMime($file['tmp_name'], ['image/jpeg', 'image/png', 'image/webp'])) {
-            throw new ObsInputException('Tipe konten foto tidak sesuai dengan ekstensinya.');
+            throw new ObsInputException('Photo content type does not match its extension.');
         }
         $ext = $extMap[$info[2]];
     } else {
         // Bukan gambar: harus video dengan ekstensi & MIME yang diizinkan
         if (!in_array($ext, OBS_VIDEO_EXTS, true)) {
-            throw new ObsInputException('Format tidak didukung. Foto: JPG/PNG/WEBP. Video: MP4/WEBM/MOV.');
+            throw new ObsInputException('Unsupported format. Photos: JPG/PNG/WEBP. Videos: MP4/WEBM/MOV.');
         }
         if ($file['size'] > OBS_MAX_VIDEO_BYTES) {
-            throw new ObsInputException('Ukuran video maksimal 25 MB.');
+            throw new ObsInputException('Videos can be at most 25 MB.');
         }
         $mime = null;
         if (function_exists('finfo_open')) {
@@ -208,26 +208,26 @@ function obsSaveMedia(array $file, PDO $pdo) {
         }
         if ($mime !== null) {
             if (strpos((string) $mime, 'video/') !== 0) {
-                throw new ObsInputException('File bukan video yang valid.');
+                throw new ObsInputException('The file is not a valid video.');
             }
         } elseif (!obsLooksVideo($file['tmp_name'], $ext)) {
             // fileinfo tidak tersedia: tetap periksa header kontainer video
-            throw new ObsInputException('File bukan video yang valid.');
+            throw new ObsInputException('The file is not a valid video.');
         }
     }
 
     if (uploadQuotaExceeded((int) $file['size'])) {
-        throw new ObsInputException('Penyimpanan upload penuh. Hapus media lama atau hubungi administrator.', 413);
+        throw new ObsInputException('Upload storage is full. Delete old media or contact the administrator.', 413);
     }
 
     $dir = __DIR__ . '/' . OBS_PHOTO_DIR;
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-        throw new ObsInputException('Gagal membuat folder upload media.');
+        throw new ObsInputException('Could not create the media upload folder.');
     }
 
     $name = 'obs_' . bin2hex(random_bytes(10)) . '.' . $ext;
     if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
-        throw new ObsInputException('Gagal menyimpan media yang diunggah.');
+        throw new ObsInputException('Could not save the uploaded media.');
     }
 
     $relativePath = OBS_PHOTO_DIR . $name;
@@ -259,12 +259,12 @@ function obsDeletePhoto($path, PDO $pdo) {
 function obsSyncAttachments(PDO $pdo, $observationId, array $finalPaths, $now) {
     $final = array_values(array_unique($finalPaths));
     if (count($final) > OBS_MAX_MEDIA) {
-        throw new ObsInputException('Maksimal ' . OBS_MAX_MEDIA . ' media per observation.');
+        throw new ObsInputException('At most ' . OBS_MAX_MEDIA . ' media per observation.');
     }
 
     foreach ($final as $p) {
         if (obsMediaRealPath($p) === false) {
-            throw new ObsInputException('Media tidak valid: ' . basename($p));
+            throw new ObsInputException('Invalid media: ' . basename($p));
         }
     }
 
@@ -305,15 +305,15 @@ function obsFetchMedia(PDO $pdo, $observationId) {
 function obsReadInput(PDO $pdo) {
     $title = trim($_POST['title'] ?? '');
     if ($title === '') {
-        throw new ObsInputException('Judul wajib diisi.');
+        throw new ObsInputException('Title is required.');
     }
     if (strlen($title) > 200) {
-        throw new ObsInputException('Judul maksimal 200 karakter.');
+        throw new ObsInputException('Title can be at most 200 characters.');
     }
 
     $description = trim($_POST['description'] ?? '');
     if (strlen($description) > 5000) {
-        throw new ObsInputException('Deskripsi maksimal 5000 karakter.');
+        throw new ObsInputException('Description can be at most 5000 characters.');
     }
 
     // Scene
@@ -321,38 +321,38 @@ function obsReadInput(PDO $pdo) {
     $stmt = $pdo->prepare('SELECT id FROM scenes WHERE id = ?');
     $stmt->execute([$sceneId]);
     if (!$stmt->fetchColumn()) {
-        throw new ObsInputException('Scene tidak ditemukan.', 404);
+        throw new ObsInputException('Scene not found.', 404);
     }
 
     // Posisi marker
     $pitchRaw = $_POST['pitch'] ?? '';
     $yawRaw   = $_POST['yaw'] ?? '';
     if (!is_numeric($pitchRaw) || !is_numeric($yawRaw)) {
-        throw new ObsInputException('Posisi marker (pitch/yaw) wajib ditentukan dari viewer.');
+        throw new ObsInputException('The marker position (pitch/yaw) must be set from the viewer.');
     }
     $pitch = (float)$pitchRaw;
     $yaw   = (float)$yawRaw;
     if ($pitch < -90 || $pitch > 90) {
-        throw new ObsInputException('Pitch harus berada di antara -90 dan 90.');
+        throw new ObsInputException('Pitch must be between -90 and 90.');
     }
     $yaw = fmod(fmod($yaw, 360) + 360, 360);
 
     // Status
     $status = $_POST['status'] ?? 'Open';
     if (!in_array($status, OBS_STATUSES, true)) {
-        throw new ObsInputException('Status tidak valid.');
+        throw new ObsInputException('Invalid status.');
     }
 
     // Tipe (opsional; harus salah satu CHECK(type) tabel observations)
     $type = trim($_POST['type'] ?? '');
     if ($type !== '' && !array_key_exists($type, OBS_TYPES)) {
-        throw new ObsInputException('Tipe observation tidak dikenal.');
+        throw new ObsInputException('Unknown observation type.');
     }
 
     // PIC (opsional)
     $pic = trim($_POST['pic'] ?? '');
     if (strlen($pic) > 100) {
-        throw new ObsInputException('PIC maksimal 100 karakter.');
+        throw new ObsInputException('PIC can be at most 100 characters.');
     }
 
     // Due date (opsional, format YYYY-MM-DD)
@@ -360,7 +360,7 @@ function obsReadInput(PDO $pdo) {
     if ($due !== '') {
         $d = DateTime::createFromFormat('Y-m-d', $due);
         if (!$d || $d->format('Y-m-d') !== $due) {
-            throw new ObsInputException('Format due date tidak valid.');
+            throw new ObsInputException('Invalid due date format.');
         }
     } else {
         $due = null;
@@ -457,7 +457,7 @@ function obsActionDetail(PDO $pdo) {
     $id = (int)$_GET['id'];
     $row = obsFetchOne($pdo, $id);
     if (!$row) {
-        throw new ObsInputException('Observation tidak ditemukan.', 404);
+        throw new ObsInputException('Observation not found.', 404);
     }
 
     $row['media'] = obsFetchMedia($pdo, $row['observation_id']);
@@ -482,10 +482,10 @@ function obsActionUploadMedia(PDO $pdo) {
     }
 
     if (!isset($_FILES['file'])) {
-        throw new ObsInputException('Tidak ada file yang diunggah.', 422);
+        throw new ObsInputException('No file was uploaded.', 422);
     }
     $path = obsSaveMedia($_FILES['file'], $pdo);
-    obsRespond(['status' => 'success', 'message' => 'Media berhasil diunggah.', 'path' => $path]);
+    obsRespond(['status' => 'success', 'message' => 'Media uploaded successfully.', 'path' => $path]);
 }
 
 function obsActionSave(PDO $pdo) {
@@ -513,7 +513,7 @@ function obsActionSave(PDO $pdo) {
             $stmt->execute([$id]);
             $old = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$old) {
-                throw new ObsInputException('Observation yang akan diedit tidak ditemukan.', 404);
+                throw new ObsInputException('The observation to edit was not found.', 404);
             }
         }
 
@@ -556,7 +556,7 @@ function obsActionSave(PDO $pdo) {
             if ($hasMediaSync) {
                 $removedMedia = obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
-            $message = 'Observation berhasil diperbarui.';
+            $message = 'Observation updated successfully.';
         } else {
             $observationId = obsNewPublicId($pdo);
 
@@ -592,7 +592,7 @@ function obsActionSave(PDO $pdo) {
             if ($hasMediaSync && count($mediaPaths) > 0) {
                 $removedMedia = obsSyncAttachments($pdo, $observationId, $mediaPaths, $now);
             }
-            $message = 'Observation berhasil ditambahkan.';
+            $message = 'Observation added successfully.';
         }
 
         $pdo->commit();
@@ -604,13 +604,13 @@ function obsActionSave(PDO $pdo) {
             throw $e;
         }
         error_log('[observationController] ' . $e->getMessage());
-        obsRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada server.'], 500);
+        obsRespond(['status' => 'error', 'message' => 'A server error occurred.'], 500);
     }
 
     foreach ($removedMedia as $path) obsDeletePhoto($path, $pdo);
 
     activityLog($pdo, 'observation', $old ? 'observation.update' : 'observation.create',
-        ($old ? 'Memperbarui' : 'Menambahkan') . " temuan '{$input['title']}'.",
+        ($old ? 'Updated' : 'Added') . " observation '{$input['title']}'.",
         [
             'title' => $input['title'],
             'scene_id' => $input['scene_id'],
@@ -634,14 +634,14 @@ function obsActionSetStatus(PDO $pdo) {
     $id = (int)($_POST['id'] ?? 0);
     $status = $_POST['status'] ?? '';
     if (!in_array($status, OBS_STATUSES, true)) {
-        throw new ObsInputException('Status tidak valid.');
+        throw new ObsInputException('Invalid status.');
     }
 
     $stmt = $pdo->prepare('SELECT status, observation_id FROM observations WHERE id = ?');
     $stmt->execute([$id]);
     $old = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$old) {
-        throw new ObsInputException('Observation tidak ditemukan.', 404);
+        throw new ObsInputException('Observation not found.', 404);
     }
 
     if ($old['status'] !== $status) {
@@ -651,7 +651,7 @@ function obsActionSetStatus(PDO $pdo) {
         obsLogStatus($pdo, $old['observation_id'], $status, $now);
 
         activityLog($pdo, 'observation', 'observation.status',
-            "Mengubah status temuan '{$old['observation_id']}' menjadi $status.",
+            "Changed status of observation '{$old['observation_id']}' to $status.",
             ['from' => $old['status'], 'to' => $status], [
                 'severity' => 'warning',
                 'entity' => 'temuan',
@@ -661,7 +661,7 @@ function obsActionSetStatus(PDO $pdo) {
 
     obsRespond([
         'status'  => 'success',
-        'message' => 'Status observation berhasil diperbarui.',
+        'message' => 'Observation status updated successfully.',
         'data'    => obsFetchOne($pdo, $id)
     ]);
 }
@@ -673,7 +673,7 @@ function obsActionDelete(PDO $pdo) {
     $stmt->execute([$id]);
     $deletedObs = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$deletedObs) {
-        throw new ObsInputException('Observation tidak ditemukan.', 404);
+        throw new ObsInputException('Observation not found.', 404);
     }
     $observationId = $deletedObs['observation_id'];
 
@@ -689,7 +689,7 @@ function obsActionDelete(PDO $pdo) {
     }
 
     activityLog($pdo, 'observation', 'observation.delete',
-        "Menghapus temuan '{$deletedObs['title']}'.",
+        "Deleted observation '{$deletedObs['title']}'.",
         ['title' => $deletedObs['title']], [
             'severity' => 'warning',
             'entity' => 'temuan',
@@ -698,7 +698,7 @@ function obsActionDelete(PDO $pdo) {
 
     obsRespond([
         'status'  => 'success',
-        'message' => 'Observation berhasil dihapus.'
+        'message' => 'Observation deleted successfully.'
     ]);
 }
 
@@ -711,10 +711,10 @@ function obsActionDelete(PDO $pdo) {
 function obsActionBulkUpdate(PDO $pdo, array $payload) {
     $updates = is_array($payload['updates'] ?? null) ? $payload['updates'] : [];
     if (!count($updates)) {
-        throw new ObsInputException('Tidak ada perubahan untuk disimpan.', 422);
+        throw new ObsInputException('No changes to save.', 422);
     }
     if (count($updates) > 500) {
-        throw new ObsInputException('Maksimal 500 temuan per penyimpanan massal.', 422);
+        throw new ObsInputException('At most 500 observations per bulk save.', 422);
     }
 
     $saved = 0;
@@ -750,7 +750,7 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
 
             if (array_key_exists('status', $u)) {
                 if (!in_array($u['status'], OBS_STATUSES, true)) {
-                    throw new ObsInputException('Status observation tidak valid.', 422);
+                    throw new ObsInputException('Invalid observation status.', 422);
                 }
                 if ($u['status'] !== $old['status']) {
                     $set[] = 'status = :status';
@@ -763,7 +763,7 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
                 $type = trim((string)$u['type']);
                 if ($type === '') $type = 'Other';
                 if (!array_key_exists($type, OBS_TYPES)) {
-                    throw new ObsInputException('Tipe observation tidak dikenal.', 422);
+                    throw new ObsInputException('Unknown observation type.', 422);
                 }
                 $set[] = 'type = :type';
                 $params[':type'] = $type;
@@ -772,19 +772,19 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
                 if (!array_key_exists($col, $u)) continue;
                 $val = trim((string)$u[$col]);
                 if ($col === 'title') {
-                    if ($val === '') throw new ObsInputException('Judul wajib diisi.', 422);
-                    if (strlen($val) > 200) throw new ObsInputException('Judul maksimal 200 karakter.', 422);
+                    if ($val === '') throw new ObsInputException('Title is required.', 422);
+                    if (strlen($val) > 200) throw new ObsInputException('Title can be at most 200 characters.', 422);
                 }
                 if ($col === 'description' && strlen($val) > 5000) {
-                    throw new ObsInputException('Deskripsi maksimal 5000 karakter.', 422);
+                    throw new ObsInputException('Description can be at most 5000 characters.', 422);
                 }
                 if ($col === 'pic' && strlen($val) > 100) {
-                    throw new ObsInputException('PIC maksimal 100 karakter.', 422);
+                    throw new ObsInputException('PIC can be at most 100 characters.', 422);
                 }
                 if ($col === 'due_date' && $val !== '') {
                     $d = DateTime::createFromFormat('Y-m-d', $val);
                     if (!$d || $d->format('Y-m-d') !== $val) {
-                        throw new ObsInputException('Format due date tidak valid.', 422);
+                        throw new ObsInputException('Invalid due date format.', 422);
                     }
                 }
                 $dbCol = $col === 'description' ? 'detailed_description' : ($col === 'pic' ? 'person_in_charge' : $col);
@@ -794,11 +794,11 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
             foreach (['pitch', 'yaw'] as $col) {
                 if (!array_key_exists($col, $u) || $u[$col] === '' || $u[$col] === null) continue;
                 if (!is_numeric($u[$col])) {
-                    throw new ObsInputException('Posisi pitch/yaw harus berupa angka.', 422);
+                    throw new ObsInputException('Pitch/yaw position must be numbers.', 422);
                 }
                 $angle = (float)$u[$col];
                 if ($col === 'pitch' && ($angle < -90 || $angle > 90)) {
-                    throw new ObsInputException('Pitch harus berada di antara -90 dan 90.', 422);
+                    throw new ObsInputException('Pitch must be between -90 and 90.', 422);
                 }
                 if ($col === 'yaw') $angle = fmod(fmod($angle, 360) + 360, 360);
                 $set[] = "$col = :$col";
@@ -835,7 +835,7 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
     }
 
     activityLog($pdo, 'observation', 'observation.bulk_update',
-        "Memperbarui $saved temuan sekaligus.",
+        'Updated ' . atlasPlural($saved, 'observation', 'observations') . ' at once.',
         [
             'rows' => $saved,
             'ids' => array_slice(array_values(array_unique(array_filter(array_map(
@@ -863,18 +863,18 @@ function obsActionBulkUpdate(PDO $pdo, array $payload) {
 
     obsRespond([
         'status'  => 'success',
-        'message' => "Observation berhasil diperbarui ($saved baris).",
+        'message' => 'Observation updated successfully (' . atlasPlural($saved, 'row', 'rows') . ').',
         'data'    => $rows
     ]);
 }
 
 try {
     if (!isset($_SESSION['user'])) {
-        obsRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+        obsRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
     }
 
     if (!obsCanRead()) {
-        obsRespond(['status' => 'error', 'message' => 'Akses ditolak. Silakan login dengan akun yang sudah disetujui.'], 403);
+        obsRespond(['status' => 'error', 'message' => 'Access denied. Please sign in with an approved account.'], 403);
     }
 
     $pdo = getDBConnection();
@@ -898,10 +898,10 @@ try {
 
     if ($method === 'POST') {
         if (!isset($_SESSION['user'])) {
-            obsRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+            obsRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
         }
         if (!obsCanWrite()) {
-            obsRespond(['status' => 'error', 'message' => 'Hanya admin dan contributor yang dapat mengubah observation.'], 403);
+            obsRespond(['status' => 'error', 'message' => 'Only admins and contributors can change observations.'], 403);
         }
 
         // Unggah media bisa lama; lepas lock sesi agar tab lain tidak tertahan.
@@ -913,7 +913,7 @@ try {
             if (($payload['action'] ?? '') === 'bulk_update') {
                 obsActionBulkUpdate($pdo, $payload);
             }
-            throw new ObsInputException('Aksi JSON tidak dikenal.', 405);
+            throw new ObsInputException('Unknown JSON action.', 405);
         }
 
         $action = $_POST['action'] ?? '';
@@ -931,15 +931,15 @@ try {
                 obsActionDelete($pdo);
                 break;
             default:
-                throw new ObsInputException('Aksi tidak dikenal.', 405);
+                throw new ObsInputException('Unknown action.', 405);
         }
     }
 
-    obsRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.'], 405);
+    obsRespond(['status' => 'error', 'message' => 'Request method not supported.'], 405);
 } catch (ObsInputException $e) {
     $code = (int) $e->getCode();
     obsRespond(['status' => 'error', 'message' => $e->getMessage()], ($code >= 400 && $code <= 599) ? $code : 422);
 } catch (Throwable $e) {
     error_log('[observationController] ' . $e->getMessage());
-    obsRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada server.'], 500);
+    obsRespond(['status' => 'error', 'message' => 'A server error occurred.'], 500);
 }

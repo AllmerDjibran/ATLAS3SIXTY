@@ -169,7 +169,7 @@ test('BUG-13: kegagalan unggah pengganti membatalkan perubahan scene', async () 
   form.append('id', s.id); form.append('sceneId', s.scene_id); form.append('title', 'Tidak boleh tersimpan');
   form.append('panoramaUpload', new Blob(['invalid oversized replacement'], { type: 'image/jpeg' }), 'replacement.jpg');
   const res = await c.request('/configFormController.php', { method: 'POST', body: form });
-  assert.equal(res.status, 422, res.text); assert.match(res.data.message, /Unggah panorama gagal/);
+  assert.equal(res.status, 422, res.text); assert.match(res.data.message, /Panorama upload failed/);
   assert.deepEqual(sql(`SELECT id,scene_id,title,panorama FROM scenes WHERE id=${s.id}`)[0], s);
 });
 
@@ -286,7 +286,7 @@ test('MySQL: sudut tujuan pecahan tidak terpotong saat disimpan ulang', async ()
   for (let i = 0; i < 2; i++) {
     const response = await c.json('/navLinkController.php', { updates: [{ id, ...angles }] });
     assert.equal(response.status, 200, response.text);
-    assert.match(response.data.message, /1 baris/);
+    assert.match(response.data.message, /\(1 row\)/);
     const link = response.data.data.find((row) => Number(row.id) === id);
     for (const [field, value] of Object.entries(angles)) assert.ok(Math.abs(Number(link[field]) - value) < 1e-9);
   }

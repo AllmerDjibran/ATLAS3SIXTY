@@ -9,12 +9,12 @@
   // Pilihan ikon tag, sama dengan TAG_ICON_OPTIONS di tag-management.js aplikasi (urutan sama). Nilai data
   // yang dipilih pengguna, bukan hiasan UI.
   const TAG_ICONS = [ATLAS_TAG_ICON_DEFAULT, 'ℹ️', '⭐', '🏛', '🌳', '🚗', '🏠', '⚠️', '📷', '🎵', '💡', '⚙', '🔩', '⚡', '🌡', '💧', '🔥', '🧪', '📡', '🛢', '🔧', '💨', '🏭', '⚗️']; // taste-skill-ignore: data ikon tag
-  const SYMBOLS = [['up', 'Maju'], ['left', 'Kiri'], ['right', 'Kanan'], ['down', 'Mundur'], ['up-left', 'Serong kiri'], ['up-right', 'Serong kanan'], ['down-left', 'Mundur kiri'], ['down-right', 'Mundur kanan']];
-  const NOUN = { tag: 'tag', obs: 'temuan', link: 'tautan' };
+  const SYMBOLS = [['up', 'Forward'], ['left', 'Left'], ['right', 'Right'], ['down', 'Back'], ['up-left', 'Forward left'], ['up-right', 'Forward right'], ['down-left', 'Back left'], ['down-right', 'Back right']];
+  const NOUN = { tag: 'tag', obs: 'observation', link: 'link' };
   const OBS_STATUSES = ['Open', 'In Progress', 'Closed'];
   const r1 = (v) => Math.round(Number(v) * 10) / 10;
   const hasPos = (pos) => !!pos && pos.pitch !== null && pos.pitch !== undefined && pos.pitch !== '' && pos.yaw !== null && pos.yaw !== undefined && pos.yaw !== '';
-  const posText = (pos) => (hasPos(pos) ? `Posisi pitch ${r1(pos.pitch)}°, yaw ${r1(pos.yaw)}°` : 'Belum ditentukan');
+  const posText = (pos) => (hasPos(pos) ? `Position pitch ${r1(pos.pitch)}°, yaw ${r1(pos.yaw)}°` : 'Not set yet');
   const field = (id, label, value, attrs = '') => `<div class="field"><label for="${id}">${label}</label><input class="input sm" id="${id}" value="${escapeHtml(value ?? '')}" ${attrs}></div>`;
 
   // ---------- data yang dikirim ke controller ----------
@@ -35,39 +35,39 @@
 
   // ---------- isi formulir ----------
   function tagFields(t) {
-    return `${field('tf-label', 'Nomor tag <span class="req" aria-hidden="true">*</span>', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
-        <div class="form-grid"><div class="field"><label for="tf-icon">Ikon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
-          ${field('tf-link', 'Tautan', t ? t.link : '', 'inputmode="url" placeholder="https://..."')}</div>
-        <div class="field"><label for="tf-description">Keterangan</label><textarea class="input" id="tf-description" rows="2">${escapeHtml(t ? t.description || '' : '')}</textarea></div>
-        <div class="form-grid">${field('tf-equipment_id', 'Equipment ID', t ? t.equipment_id : '')}${field('tf-install_date', 'Tanggal pasang', t ? t.install_date : '', 'type="date"')}
-          ${field('tf-manufacturer', 'Pabrikan', t ? t.manufacturer : '')}${field('tf-model', 'Model', t ? t.model : '')}
-          ${field('tf-spec', 'Spesifikasi', t ? t.spec : '')}${field('tf-location', 'Lokasi', t ? t.location : '')}
-          ${field('tf-pi_tag', 'Titik PI', t ? t.pi_tag : '', 'placeholder="mis. CDU.PI1011.PV"')}${field('tf-pi_unit', 'Satuan PI', t ? t.pi_unit : '')}
-          ${field('tf-pi_var_name', 'Nama variabel PI', t ? t.pi_var_name : '')}
-          <div class="field"><label for="tf-pi_stale_minutes">Batas expired PI (menit)</label><input class="input" id="tf-pi_stale_minutes" inputmode="numeric" value="${escapeHtml(t && t.pi_stale_minutes !== null && t.pi_stale_minutes !== undefined ? String(t.pi_stale_minutes) : '')}" aria-describedby="tf-stale-h"><span class="hint" id="tf-stale-h">Kosongkan untuk memakai batas bawaan di Pengaturan.</span></div></div>
+    return `${field('tf-label', 'Tag number <span class="req" aria-hidden="true">*</span>', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
+        <div class="form-grid"><div class="field"><label for="tf-icon">Icon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+          ${field('tf-link', 'Link', t ? t.link : '', 'inputmode="url" placeholder="https://..."')}</div>
+        <div class="field"><label for="tf-description">Description</label><textarea class="input" id="tf-description" rows="2">${escapeHtml(t ? t.description || '' : '')}</textarea></div>
+        <div class="form-grid">${field('tf-equipment_id', 'Equipment ID', t ? t.equipment_id : '')}${field('tf-install_date', 'Install date', t ? t.install_date : '', 'type="date"')}
+          ${field('tf-manufacturer', 'Manufacturer', t ? t.manufacturer : '')}${field('tf-model', 'Model', t ? t.model : '')}
+          ${field('tf-spec', 'Specification', t ? t.spec : '')}${field('tf-location', 'Location', t ? t.location : '')}
+          ${field('tf-pi_tag', 'PI point', t ? t.pi_tag : '', 'placeholder="e.g. CDU.PI1011.PV"')}${field('tf-pi_unit', 'PI unit', t ? t.pi_unit : '')}
+          ${field('tf-pi_var_name', 'PI variable name', t ? t.pi_var_name : '')}
+          <div class="field"><label for="tf-pi_stale_minutes">PI stale limit (minutes)</label><input class="input" id="tf-pi_stale_minutes" inputmode="numeric" value="${escapeHtml(t && t.pi_stale_minutes !== null && t.pi_stale_minutes !== undefined ? String(t.pi_stale_minutes) : '')}" aria-describedby="tf-stale-h"><span class="hint" id="tf-stale-h">Leave empty to use the default limit from Settings.</span></div></div>
         ${field('tf-datasheet_url', 'URL datasheet', t && t.datasheet_url && !String(t.datasheet_url).startsWith('idb:') ? t.datasheet_url : '', 'inputmode="url" placeholder="https://..."')}
         <div class="field"><label for="tf-ds-file">Datasheet (PDF)</label><input type="file" id="tf-ds-file" accept="application/pdf,.pdf" class="input sm" aria-describedby="tf-ds-h">
-          <span class="hint" id="tf-ds-h">${t && t.datasheet_url ? 'Sudah ada datasheet. Pilih file untuk mengganti.' : 'Maksimal 20 MB.'} Bila URL dan file sama-sama diisi, file yang dipakai.</span></div>`;
+          <span class="hint" id="tf-ds-h">${t && t.datasheet_url ? 'A datasheet already exists. Choose a file to replace it.' : 'Up to 20 MB.'} If both a URL and a file are given, the file is used.</span></div>`;
   }
   function obsFields(o) {
     const types = Object.keys(ATLAS_OBS_TYPE_LABEL).map((x) => [x, ATLAS_OBS_TYPE_LABEL[x], ATLAS_OBS_TYPE_ICON[x]]);
-    return `${field('of-title', 'Judul <span class="req" aria-hidden="true">*</span>', o ? o.title : '', 'required maxlength="200" autocomplete="off"')}
+    return `${field('of-title', 'Title <span class="req" aria-hidden="true">*</span>', o ? o.title : '', 'required maxlength="200" autocomplete="off"')}
         <div class="form-grid">
-          <div class="field"><label for="of-type-btn">Jenis</label>${atlasIconSelectHtml('of-type', types, o ? o.type : 'Other', { listLabel: 'Jenis temuan' })}</div>
+          <div class="field"><label for="of-type-btn">Type</label>${atlasIconSelectHtml('of-type', types, o ? o.type : 'Other', { listLabel: 'Observation type' })}</div>
           <div class="field"><label for="of-status">Status</label><select class="input sm" id="of-status">${OBS_STATUSES.map((x) => `<option value="${x}" ${(o ? o.status : 'Open') === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select></div>
-          ${field('of-pic', 'PIC', o ? o.pic : '', 'maxlength="100"')}${field('of-due', 'Tenggat', o ? o.due_date : '', 'type="date"')}
+          ${field('of-pic', 'PIC', o ? o.pic : '', 'maxlength="100"')}${field('of-due', 'Due date', o ? o.due_date : '', 'type="date"')}
         </div>
-        <div class="field"><label for="of-description">Deskripsi</label><textarea class="input" id="of-description" rows="3" maxlength="5000">${escapeHtml(o ? o.description || '' : '')}</textarea></div>
-        <div class="field"><label for="of-media">Lampiran foto atau video</label><input type="file" id="of-media" class="input sm" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.m4v" multiple aria-describedby="of-media-h">
-          <span class="hint" id="of-media-h">Foto JPG/PNG/WEBP maks 8 MB, video MP4/WEBM/MOV maks 25 MB, paling banyak 5.</span>
+        <div class="field"><label for="of-description">Description</label><textarea class="input" id="of-description" rows="3" maxlength="5000">${escapeHtml(o ? o.description || '' : '')}</textarea></div>
+        <div class="field"><label for="of-media">Photo or video attachments</label><input type="file" id="of-media" class="input sm" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.m4v" multiple aria-describedby="of-media-h">
+          <span class="hint" id="of-media-h">Photos JPG/PNG/WEBP up to 8 MB, videos MP4/WEBM/MOV up to 25 MB, at most 5.</span>
           <div class="att-list" id="of-att"></div></div>`;
   }
   // d = linkData(...); others = scene tujuan yang boleh dipilih; arrivalBtn = tombol pengatur pandangan saat tiba.
   function linkFields(d, others, arrivalBtn) {
-    return `<div class="field"><label for="lf-target">Scene tujuan <span class="req" aria-hidden="true">*</span></label><select class="input sm" id="lf-target" required aria-required="true"><option value="">Pilih scene</option>${others.map((s) => `<option value="${s.id}" ${String(d.target_scene_id) === String(s.id) ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('')}</select></div>
-        ${field('lf-label', 'Label panah', d.label, 'maxlength="200" autocomplete="off" placeholder="mis. Ke kolom T-101"')}
-        <div class="field"><label for="lf-symbol">Arah panah</label><select class="input sm" id="lf-symbol">${SYMBOLS.map(([v, t]) => `<option value="${v}" ${d.symbol === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <fieldset class="arrival"><legend>Pandangan saat tiba</legend>
+    return `<div class="field"><label for="lf-target">Target scene <span class="req" aria-hidden="true">*</span></label><select class="input sm" id="lf-target" required aria-required="true"><option value="">Choose scene</option>${others.map((s) => `<option value="${s.id}" ${String(d.target_scene_id) === String(s.id) ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('')}</select></div>
+        ${field('lf-label', 'Arrow label', d.label, 'maxlength="200" autocomplete="off" placeholder="e.g. To column T-101"')}
+        <div class="field"><label for="lf-symbol">Arrow direction</label><select class="input sm" id="lf-symbol">${SYMBOLS.map(([v, t]) => `<option value="${v}" ${d.symbol === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <fieldset class="arrival"><legend>View on arrival</legend>
           <div class="form-grid">${field('lf-tyaw', 'Yaw', d.target_yaw, 'inputmode="decimal"')}${field('lf-tpitch', 'Pitch', d.target_pitch, 'inputmode="decimal"')}</div>
           ${arrivalBtn}</fieldset>`;
   }
@@ -86,13 +86,13 @@
   function wireObsMedia(form, media, onChange = () => {}) {
     const list = form.querySelector('#of-att');
     async function draw() {
-      list.innerHTML = media.map((p, i) => `<span class="att">${ATLAS_IS_VIDEO(p) ? '<span class="att-video">Video</span>' : `<img data-src="${escapeHtml(p)}" alt="Lampiran ${i + 1}">`}<button type="button" class="att-x" data-rm="${i}" aria-label="Hapus lampiran ${i + 1}">${atlasIcon('tutup', 12)}</button></span>`).join('');
+      list.innerHTML = media.map((p, i) => `<span class="att">${ATLAS_IS_VIDEO(p) ? '<span class="att-video">Video</span>' : `<img data-src="${escapeHtml(p)}" alt="Attachment ${i + 1}">`}<button type="button" class="att-x" data-rm="${i}" aria-label="Remove attachment ${i + 1}">${atlasIcon('tutup', 12)}</button></span>`).join('');
       list.querySelectorAll('img[data-src]').forEach(async (img) => { img.src = await atlasFileUrl(img.dataset.src); });
       list.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { media.splice(Number(b.dataset.rm), 1); onChange(); draw(); }));
     }
     form.querySelector('#of-media').addEventListener('change', async (e) => {
       for (const file of [...e.target.files]) {
-        if (media.length >= 5) { atlasToast.error('Maksimal 5 media per observation. (Kode E-008)'); break; }
+        if (media.length >= 5) { atlasToast.error('At most 5 media per observation. (Code E-008)'); break; }
         const up = await atlasApi('observationController.php', { method: 'POST', form: { action: 'upload_media' }, files: { file } });
         if (up.status !== 'success') { atlasToast.error(atlasErrText(up)); continue; }
         media.push(up.path); onChange();
@@ -139,8 +139,8 @@
   }
   // Konfirmasi lalu hapus. null bila dibatalkan.
   async function remove(kind, item, sceneCode) {
-    const name = kind === 'tag' ? item.label : kind === 'obs' ? item.title : item.label || 'tautan ini';
-    const ok = await atlasConfirm({ title: `Hapus ${NOUN[kind]}?`, message: `${name} dihapus dari scene ${sceneCode}.${kind === 'obs' ? ' Lampiran dan riwayat statusnya ikut terhapus.' : ''}`, confirmText: `Hapus ${NOUN[kind]}`, danger: true });
+    const name = kind === 'tag' ? item.label : kind === 'obs' ? item.title : item.label || 'this link';
+    const ok = await atlasConfirm({ title: `Delete ${NOUN[kind]}?`, message: `${name} will be deleted from scene ${sceneCode}.${kind === 'obs' ? ' Its attachments and status history are deleted too.' : ''}`, confirmText: `Delete ${NOUN[kind]}`, danger: true });
     if (!ok) return null;
     if (kind === 'tag') return atlasApi('tagController.php', { method: 'DELETE', form: { id: String(item.id) } });
     if (kind === 'obs') return atlasApi('observationController.php', { method: 'POST', form: { action: 'delete', id: String(item.id) } });

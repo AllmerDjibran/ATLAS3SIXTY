@@ -4,78 +4,80 @@
 // ==========================================
 (() => {
   const CATEGORIES = [
-    ['', 'Semua kategori'],
-    ['auth', 'Masuk & sesi'],
-    ['account', 'Akun pengguna'],
-    ['scene', 'Scene'],
-    ['link', 'Tautan scene'],
-    ['tag', 'Tag peralatan'],
-    ['observation', 'Temuan'],
-    ['report', 'Laporan'],
-    ['procedure', 'Prosedur'],
-    ['settings', 'Pengaturan'],
+    ['', 'All categories'],
+    ['auth', 'Sign-in & sessions'],
+    ['account', 'User accounts'],
+    ['scene', 'Scenes'],
+    ['link', 'Scene links'],
+    ['tag', 'Equipment tags'],
+    ['observation', 'Observations'],
+    ['report', 'Reports'],
+    ['procedure', 'Procedures'],
+    ['settings', 'Settings'],
   ];
   const SEVERITIES = [
-    ['', 'Semua tingkat'],
-    ['info', 'Informasi'],
-    ['warning', 'Peringatan'],
-    ['critical', 'Kritis'],
+    ['', 'All levels'],
+    ['info', 'Information'],
+    ['warning', 'Warning'],
+    ['critical', 'Critical'],
   ];
   const ACTION_LABEL = {
-    'login.success': 'Masuk berhasil',
-    'login.fail': 'Percobaan masuk gagal',
-    'login.blocked': 'Masuk diblokir sementara',
-    'logout': 'Keluar dari aplikasi',
-    'session.force_end': 'Sesi diakhiri',
-    'user.register': 'Pendaftaran akun',
-    'account.add': 'Akun ditambahkan',
-    'account.update': 'Akun diperbarui',
-    'account.password_reset': 'Kata sandi direset',
-    'account.delete': 'Akun dihapus',
-    'scene.create': 'Scene ditambahkan',
-    'scene.update': 'Scene diperbarui',
-    'scene.delete': 'Scene dihapus',
-    'link.create': 'Tautan ditambahkan',
-    'link.update': 'Tautan diperbarui',
-    'link.bulk_update': 'Tautan diperbarui massal',
-    'link.delete': 'Tautan dihapus',
-    'tag.create': 'Tag ditambahkan',
-    'tag.update': 'Tag diperbarui',
-    'tag.bulk_update': 'Tag diperbarui massal',
-    'tag.delete': 'Tag dihapus',
-    'observation.create': 'Temuan ditambahkan',
-    'observation.update': 'Temuan diperbarui',
-    'observation.status': 'Status temuan diubah',
-    'observation.bulk_update': 'Temuan diperbarui massal',
-    'observation.delete': 'Temuan dihapus',
-    'report.create': 'Data laporan ditambahkan',
-    'report.update': 'Data laporan diperbarui',
-    'report.delete': 'Data laporan dihapus',
-    'report.email': 'Email laporan dikirim',
-    'report.email_failed': 'Email laporan gagal',
-    'report.doc_upload': 'Dokumen diunggah',
-    'report.doc_delete': 'Dokumen dihapus',
-    'report.doc_download': 'Dokumen diunduh',
-    'report.pdf_prepare': 'PDF laporan disiapkan',
-    'report.share_download': 'PDF laporan diunduh lewat email',
-    'report.save': 'Laporan disimpan',
-    'report.print': 'Laporan dicetak',
-    'procedure.scenario_create': 'Skenario ditambahkan',
-    'procedure.scenario_update': 'Skenario diperbarui',
-    'procedure.run_start': 'Simulasi dimulai',
-    'procedure.run_complete': 'Simulasi selesai',
-    'procedure.delete_scenario': 'Skenario dihapus',
-    'procedure.delete_run': 'Hasil simulasi dihapus',
-    'settings.pi': 'Pengaturan PI diperbarui',
-    'settings.email': 'Pengaturan email diperbarui',
+    'login.success': 'Signed in',
+    'login.fail': 'Failed sign-in attempt',
+    'login.blocked': 'Sign-in temporarily blocked',
+    'logout': 'Signed out',
+    'session.force_end': 'Session ended',
+    'user.register': 'Account registration',
+    'account.add': 'Account added',
+    'account.update': 'Account updated',
+    'account.password_reset': 'Password reset',
+    'account.delete': 'Account deleted',
+    'scene.create': 'Scene added',
+    'scene.update': 'Scene updated',
+    'scene.delete': 'Scene deleted',
+    'link.create': 'Link added',
+    'link.update': 'Link updated',
+    'link.bulk_update': 'Links bulk updated',
+    'link.delete': 'Link deleted',
+    'tag.create': 'Tag added',
+    'tag.update': 'Tag updated',
+    'tag.bulk_update': 'Tags bulk updated',
+    'tag.delete': 'Tag deleted',
+    'observation.create': 'Observation added',
+    'observation.update': 'Observation updated',
+    'observation.status': 'Observation status changed',
+    'observation.bulk_update': 'Observations bulk updated',
+    'observation.delete': 'Observation deleted',
+    'report.create': 'Report data added',
+    'report.update': 'Report data updated',
+    'report.delete': 'Report data deleted',
+    'report.email': 'Report email sent',
+    'report.email_failed': 'Report email failed',
+    'report.doc_upload': 'Document uploaded',
+    'report.doc_delete': 'Document deleted',
+    'report.doc_download': 'Document downloaded',
+    'report.pdf_prepare': 'Report PDF prepared',
+    'report.share_download': 'Report PDF downloaded via email',
+    'report.save': 'Report saved',
+    'report.print': 'Report printed',
+    'procedure.scenario_create': 'Scenario added',
+    'procedure.scenario_update': 'Scenario updated',
+    'procedure.run_start': 'Simulation started',
+    'procedure.run_complete': 'Simulation finished',
+    'procedure.delete_scenario': 'Scenario deleted',
+    'procedure.delete_run': 'Simulation result deleted',
+    'settings.pi': 'PI settings updated',
+    'settings.email': 'Email settings updated',
   };
-  const ROLE = { admin: 'Admin', contributor: 'Kontributor', visitor: 'Pengunjung' };
+  const ROLE = { admin: 'Admin', contributor: 'Contributor', visitor: 'Visitor' };
+  // Nilai entity di database tetap kunci lama (bahasa Indonesia); yang tampil labelnya.
+  const ENTITY_LABEL = { akun: 'Account', laporan: 'Report', pengaturan: 'Settings', prosedur: 'Procedure', scene: 'Scene', tag: 'Tag', tautan: 'Scene link', temuan: 'Observation' };
   const PAGE_SIZE = 25;
   const st = { q: '', category: '', severity: '', from: '', to: '', page: 1, res: null, open: null };
   const esc = escapeHtml;
   let timer = null;
 
-  const sevLabel = (s) => ({ info: 'Informasi', warning: 'Peringatan', critical: 'Kritis' }[s] || s);
+  const sevLabel = (s) => ({ info: 'Information', warning: 'Warning', critical: 'Critical' }[s] || s);
   const sevPill = (s) => `<span class="pill${s === 'warning' ? ' neg' : s === 'critical' ? ' crit' : ''}">${esc(sevLabel(s))}</span>`;
 
   function query(extra = {}) {
@@ -94,7 +96,7 @@
   async function load(page) {
     const res = await atlasApi('activityLogController.php?' + query({ page }));
     if (!res || res.status !== 'success') {
-      const error = new Error(atlasErrText(res, 'Data log tidak bisa dimuat. Coba lagi.'));
+      const error = new Error(atlasErrText(res, 'Log data could not be loaded. Try again.'));
       error.atlasCode = res?.code || '';
       throw error;
     }
@@ -123,14 +125,14 @@
 
   function toolbar() {
     return `<div class="toolbar">
-      <div class="filter">${atlasIcon('cari')}<label class="sr" for="logQ">Cari log</label><input id="logQ" placeholder="Cari ringkasan, pengguna, atau tindakan" value="${esc(st.q)}" autocomplete="off"></div>
-      <label class="sr" for="logCat">Kategori</label>
+      <div class="filter">${atlasIcon('cari')}<label class="sr" for="logQ">Search log</label><input id="logQ" placeholder="Search summary, user, or action" value="${esc(st.q)}" autocomplete="off"></div>
+      <label class="sr" for="logCat">Category</label>
       <select class="select" id="logCat">${CATEGORIES.map(([v, l]) => `<option value="${v}" ${v === st.category ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="sr" for="logSev">Tingkat</label>
+      <label class="sr" for="logSev">Level</label>
       <select class="select" id="logSev">${SEVERITIES.map(([v, l]) => `<option value="${v}" ${v === st.severity ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label class="log-date"><span>Dari</span><input class="input" type="date" id="logFrom" value="${esc(st.from)}"></label>
-      <label class="log-date"><span>Sampai</span><input class="input" type="date" id="logTo" value="${esc(st.to)}"></label>
-      <button type="button" class="btn" id="logReset">Atur ulang</button>
+      <label class="log-date"><span>From</span><input class="input" type="date" id="logFrom" value="${esc(st.from)}"></label>
+      <label class="log-date"><span>To</span><input class="input" type="date" id="logTo" value="${esc(st.to)}"></label>
+      <button type="button" class="btn" id="logReset">Reset</button>
     </div>`;
   }
 
@@ -143,16 +145,16 @@
     const page = Math.max(1, Number(res.page) || 1);
 
     if (!rows.length) {
-      return `<div class="log-results page-table is-empty"><div class="empty"><span class="grow">Tidak ada aktivitas yang cocok dengan filter ini.</span></div></div>`;
+      return `<div class="log-results page-table is-empty"><div class="empty"><span class="grow">No activity matches these filters.</span></div></div>`;
     }
 
     const body = rows.map((r) => {
       const isOpen = st.open === r.id;
       const who = r.username
         ? `<span class="who">${atlasAvatarHtml(r.username)}${esc(r.username)}</span>${r.role ? `<span class="line2">${esc(ROLE[r.role] || r.role)}</span>` : ''}`
-        : `<span class="muted">Tanpa akun</span>`;
+        : `<span class="muted">No account</span>`;
       const target = r.entity || r.entity_id
-        ? `${r.entity ? esc(r.entity) : ''}${r.entity_id ? `<span class="line2 mono">${esc(r.entity_id)}</span>` : ''}`
+        ? `${r.entity ? esc(ENTITY_LABEL[r.entity] || r.entity) : ''}${r.entity_id ? `<span class="line2 mono">${esc(r.entity_id)}</span>` : ''}`
         : '<span class="muted">-</span>';
       const when = r.created_at ? esc(atlasFmt.dateTime(atlasUtcLocal(r.created_at))) : '';
       let detail = String(r.detail || '');
@@ -164,29 +166,29 @@
         <td><span class="log-summary">${esc(r.summary)}</span><span class="log-action">${esc(ACTION_LABEL[r.action] || r.action)}</span></td>
         <td>${target}</td>
         <td class="mono small">${esc(r.ip || '-')}</td>
-        <td class="row-acts"><button type="button" class="btn sm text" data-log-detail="${r.id}" aria-expanded="${isOpen ? 'true' : 'false'}">${isOpen ? 'Tutup' : 'Detail'}</button></td>
+        <td class="row-acts"><button type="button" class="btn sm text" data-log-detail="${r.id}" aria-expanded="${isOpen ? 'true' : 'false'}">${isOpen ? 'Close' : 'Details'}</button></td>
       </tr>${isOpen ? `<tr class="log-detail"><td colspan="7">
         <div class="log-detail-body">
-          <p class="small"><b>Tindakan:</b> <span class="mono">${esc(r.action)}</span> · <b>Waktu (UTC):</b> <span class="mono">${esc(r.created_at)}</span>${r.user_id ? ` · <b>ID pengguna:</b> ${r.user_id}` : ''}</p>
-          <p class="small"><b>Perangkat:</b> ${esc(r.user_agent || '-')}</p>
-          ${detail ? `<pre>${esc(detail)}</pre>` : '<p class="small muted">Tidak ada rincian tambahan.</p>'}
+          <p class="small"><b>Action:</b> <span class="mono">${esc(r.action)}</span> · <b>Time (UTC):</b> <span class="mono">${esc(r.created_at)}</span>${r.user_id ? ` · <b>User ID:</b> ${r.user_id}` : ''}</p>
+          <p class="small"><b>Device:</b> ${esc(r.user_agent || '-')}</p>
+          ${detail ? `<pre>${esc(detail)}</pre>` : '<p class="small muted">No additional details.</p>'}
         </div></td></tr>` : ''}`;
     }).join('');
 
     return `<div class="log-results page-table">
       <table class="data log-table">
-        <thead><tr><th>Waktu</th><th>Pengguna</th><th>Kategori</th><th>Aktivitas</th><th>Sasaran</th><th>IP</th><th></th></tr></thead>
+        <thead><tr><th>Time</th><th>User</th><th>Category</th><th>Activity</th><th>Target</th><th>IP</th><th></th></tr></thead>
         <tbody>${body}</tbody>
       </table>
-      ${pages > 1 || total > PAGE_SIZE ? `<div class="pager"><span class="muted num">${total} catatan · halaman ${page} dari ${pages}</span>
-        <button type="button" class="btn sm" id="logPrev" ${page === 1 ? 'disabled' : ''}>Sebelumnya</button>
-        <button type="button" class="btn sm" id="logNext" ${page === pages ? 'disabled' : ''}>Berikutnya</button></div>` : ''}
+      ${pages > 1 || total > PAGE_SIZE ? `<div class="pager"><span class="muted num">${atlasPlural(total, 'entry', 'entries')} · page ${page} of ${pages}</span>
+        <button type="button" class="btn sm" id="logPrev" ${page === 1 ? 'disabled' : ''}>Previous</button>
+        <button type="button" class="btn sm" id="logNext" ${page === pages ? 'disabled' : ''}>Next</button></div>` : ''}
     </div>`;
   }
 
   function subText() {
     const s = (st.res && st.res.stats) || {};
-    return `${Number(s.last24h) || 0} aktivitas dalam 24 jam terakhir, ${Number(s.alerts24h) || 0} perlu perhatian. Total ${Number(s.total) || 0} catatan tersimpan.`;
+    return `${atlasPlural(Number(s.last24h) || 0, 'activity', 'activities')} in the last 24 hours, ${Number(s.alerts24h) || 0} need attention. ${atlasPlural(Number(s.total) || 0, 'entry', 'entries')} stored in total.`;
   }
 
   function bindResults(sheet) {
@@ -210,8 +212,8 @@
     sheet.innerHTML = `<div class="view page-view log-view">
       <section class="page-head">
         <div class="title-row">
-          <div><h1>Log aktivitas</h1><p class="sub">${esc(subText())}</p></div>
-          <div class="actions"><a class="btn" id="logCsv" href="activityLogController.php?${query({ csv: true })}">Ekspor CSV</a></div>
+          <div><h1>Activity log</h1><p class="sub">${esc(subText())}</p></div>
+          <div class="actions"><a class="btn" id="logCsv" href="activityLogController.php?${query({ csv: true })}">Export CSV</a></div>
         </div>
         ${toolbar()}
       </section>

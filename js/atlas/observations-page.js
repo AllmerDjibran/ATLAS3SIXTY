@@ -15,10 +15,10 @@ const AtlasObservations = (() => {
   function tabsOf(obs) {
     const overdue = (o) => o.status !== 'Closed' && (atlasFmt.relativeDue(o.due_date) || {}).overdue;
     return [
-      ['aktif', 'Belum selesai', obs.filter((o) => o.status !== 'Closed')],
-      ['lewat', 'Lewat tenggat', obs.filter(overdue)],
-      ['selesai', 'Selesai', obs.filter((o) => o.status === 'Closed')],
-      ['semua', 'Semua', obs],
+      ['aktif', 'Not closed', obs.filter((o) => o.status !== 'Closed')],
+      ['lewat', 'Overdue', obs.filter(overdue)],
+      ['selesai', 'Closed', obs.filter((o) => o.status === 'Closed')],
+      ['semua', 'All', obs],
     ];
   }
 
@@ -47,36 +47,36 @@ const AtlasObservations = (() => {
     target.innerHTML = `<div class="view page-view">
       <section class="page-head obs-head">
         <div class="title-row">
-          <div><h1>Temuan</h1><p class="sub">${obs.length ? `${tabs[0][2].length} belum selesai${overdueCount ? `, <strong>${overdueCount} di antaranya lewat tenggat</strong>` : ''}.` : 'Belum ada temuan yang dicatat.'}</p></div>
-          <div class="actions"><button type="button" class="btn" id="obsCsv" ${obs.length ? '' : 'disabled'}>${atlasIcon('unduh')}Unduh CSV</button>${write ? '<button type="button" class="btn primary" id="obsNew" data-requires="write">Catat temuan</button>' : ''}</div>
+          <div><h1>Observations</h1><p class="sub">${obs.length ? `${tabs[0][2].length} not closed${overdueCount ? `, <strong>${overdueCount} of them overdue</strong>` : ''}.` : 'No observations recorded yet.'}</p></div>
+          <div class="actions"><button type="button" class="btn" id="obsCsv" ${obs.length ? '' : 'disabled'}>${atlasIcon('unduh')}Download CSV</button>${write ? '<button type="button" class="btn primary" id="obsNew" data-requires="write">Record observation</button>' : ''}</div>
         </div>
         ${obs.length ? `<div class="tabs" role="tablist">${tabs.map(([id, l, list]) => `<button type="button" role="tab" aria-selected="${tab === id}" data-tab="${id}">${l}<span class="n">${list.length}</span></button>`).join('')}</div>
         <div class="toolbar obs-filters">
-          <div class="filter">${atlasIcon('cari')}<label class="sr" for="obsQ">Cari temuan</label><input id="obsQ" placeholder="Cari judul, ID, scene, atau PIC" value="${escapeHtml(q)}" autocomplete="off"></div>
-          <label class="sr" for="obsArea">Area</label><select class="select sm" id="obsArea"><option value="">Semua area</option>${areas.map((a) => `<option value="${escapeHtml(a)}" ${a === fArea ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
-          <label class="sr" for="obsScene">Scene</label><select class="select sm" id="obsScene"><option value="">Semua scene</option>${scenes.filter((s) => !fArea || s.area === fArea).map((s) => `<option value="${s.id}" ${String(s.id) === fScene ? 'selected' : ''}>${escapeHtml(s.scene_id)} ${escapeHtml(s.title || '')}</option>`).join('')}</select>
-          <label class="sr" for="obsType-btn">Jenis</label>${atlasIconSelectHtml('obsType', [['', 'Semua jenis', ''], ...Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => [v, l, ATLAS_OBS_TYPE_ICON[v]])], fType, { className: 'select', listLabel: 'Jenis temuan' })}
-          <span class="grow"></span><span class="count">${rows.length} temuan</span></div>` : ''}
+          <div class="filter">${atlasIcon('cari')}<label class="sr" for="obsQ">Search observations</label><input id="obsQ" placeholder="Search title, ID, scene, or PIC" value="${escapeHtml(q)}" autocomplete="off"></div>
+          <label class="sr" for="obsArea">Area</label><select class="select sm" id="obsArea"><option value="">All areas</option>${areas.map((a) => `<option value="${escapeHtml(a)}" ${a === fArea ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
+          <label class="sr" for="obsScene">Scene</label><select class="select sm" id="obsScene"><option value="">All scenes</option>${scenes.filter((s) => !fArea || s.area === fArea).map((s) => `<option value="${s.id}" ${String(s.id) === fScene ? 'selected' : ''}>${escapeHtml(s.scene_id)} ${escapeHtml(s.title || '')}</option>`).join('')}</select>
+          <label class="sr" for="obsType-btn">Type</label>${atlasIconSelectHtml('obsType', [['', 'All types', ''], ...Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => [v, l, ATLAS_OBS_TYPE_ICON[v]])], fType, { className: 'select', listLabel: 'Observation type' })}
+          <span class="grow"></span><span class="count">${atlasPlural(rows.length, 'observation', 'observations')}</span></div>` : ''}
       </section>
       ${obs.length ? `<div class="split pane-split">
         <section class="obs-list">
-          ${rows.length ? `<section class="page-table"><table class="data" id="obsTable"><thead><tr><th>Temuan</th><th>Scene</th><th>Status</th><th class="num">Tenggat</th></tr></thead><tbody>
+          ${rows.length ? `<section class="page-table"><table class="data" id="obsTable"><thead><tr><th>Observation</th><th>Scene</th><th>Status</th><th class="num">Due</th></tr></thead><tbody>
             ${rows.map((x) => { const d = atlasFmt.relativeDue(x.due_date); return `<tr class="row-link" tabindex="0" data-sel="${x.id}" aria-selected="${x.id === sel}">
               <td><span class="cell-truncate">${escapeHtml(x.title)}</span><span class="line2">${atlasObsTypeHtml(x.type)}${x.pic ? ' · ' + escapeHtml(x.pic) : ''}</span></td>
               <td><span class="plate">${escapeHtml(x.scene_code)}</span></td>
               <td><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span></td>
-              <td class="num">${x.status === 'Closed' ? `Selesai ${escapeHtml(atlasFmt.dateShort(atlasUtcLocal(x.status_changed_at)))}` : d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span class="line2">${escapeHtml(atlasFmt.dateShort(x.due_date))}</span>` : '<span class="dash">Tanpa tenggat</span>'}</td></tr>`; }).join('')}
-          </tbody></table></section>` : `<div class="empty" id="obsEmpty"><span class="grow">${q && !fArea && !fScene && !fType ? `Tidak ada temuan yang cocok dengan "${escapeHtml(q)}".` : filtered() ? 'Tidak ada temuan yang cocok dengan filter ini.' : 'Tidak ada temuan di tab ini.'}</span>${filtered() ? '<button type="button" class="btn sm" id="obsClear">Hapus filter</button>' : ''}</div>`}
+              <td class="num">${x.status === 'Closed' ? `Closed ${escapeHtml(atlasFmt.dateShort(atlasUtcLocal(x.status_changed_at)))}` : d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span class="line2">${escapeHtml(atlasFmt.dateShort(x.due_date))}</span>` : '<span class="dash">No due date</span>'}</td></tr>`; }).join('')}
+          </tbody></table></section>` : `<div class="empty" id="obsEmpty"><span class="grow">${q && !fArea && !fScene && !fType ? `No observations match "${escapeHtml(q)}".` : filtered() ? 'No observations match these filters.' : 'No observations in this tab.'}</span>${filtered() ? '<button type="button" class="btn sm" id="obsClear">Clear filters</button>' : ''}</div>`}
         </section>
         <div id="obsDetailWrap">${o ? '<article class="detail" id="obsDetail" aria-labelledby="h-det"></article>' : ''}</div>
-      </div>` : `<div class="empty"><span class="grow">Belum ada temuan. Temuan dicatat langsung di panorama dari Viewer.</span>${write ? '<a class="btn sm primary" href="#viewer" id="obsFirst" data-requires="write">Catat temuan pertama</a>' : ''}</div>`}
+      </div>` : `<div class="empty"><span class="grow">No observations yet. Observations are recorded directly on the panorama from the Viewer.</span>${write ? '<a class="btn sm primary" href="#viewer" id="obsFirst" data-requires="write">Record the first observation</a>' : ''}</div>`}
     </div>`;
     if (partial) {
       for (const selector of ['.obs-list', '#obsDetailWrap', '.tabs']) {
         sheet.querySelector(selector).replaceWith(target.querySelector(selector));
       }
       sheet.querySelector('.title-row .sub').innerHTML = target.querySelector('.title-row .sub').innerHTML;
-      sheet.querySelector('.toolbar .count').textContent = `${rows.length} temuan`;
+      sheet.querySelector('.toolbar .count').textContent = atlasPlural(rows.length, 'observation', 'observations');
       sheet.querySelector('#obsScene').innerHTML = target.querySelector('#obsScene').innerHTML;
     }
     wire(sheet, obs, rows, () => paint(sheet, obs, scenes, true));
@@ -87,7 +87,7 @@ const AtlasObservations = (() => {
     const h = await atlasApi(`observationController.php?id=${o.id}`);
     if (!el.isConnected) return;
     if (h.status !== 'success') {
-      el.innerHTML = `<div class="error-box" role="alert"><span class="grow">${escapeHtml(atlasErrText(h, 'Detail temuan tidak bisa dimuat.'))}</span><button class="btn sm" type="button" data-retry>Coba lagi</button></div>`;
+      el.innerHTML = `<div class="error-box" role="alert"><span class="grow">${escapeHtml(atlasErrText(h, 'Observation details could not be loaded.'))}</span><button class="btn sm" type="button" data-retry>Try again</button></div>`;
       el.querySelector('[data-retry]').onclick = () => detail(el, o);
       return;
     }
@@ -100,22 +100,22 @@ const AtlasObservations = (() => {
         <div class="sel-kind"><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span><span class="id">${escapeHtml(o.observation_id)}</span></div>
         <h2 id="h-det">${escapeHtml(o.title)}</h2>
         <dl class="kv">
-          <dt>Scene</dt><dd><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)}<br><a class="link small" href="#viewer" id="detViewer">Lihat di Viewer</a></dd>
-          <dt>Jenis</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd>
+          <dt>Scene</dt><dd><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)}<br><a class="link small" href="#viewer" id="detViewer">View in Viewer</a></dd>
+          <dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd>
           <dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
-          <dt>Tenggat</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` · <span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">Tanpa tenggat</span>'}</dd>
-          <dt>Dicatat</dt><dd>${o.created_by ? `${escapeHtml(o.created_by)}, ` : ''}${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.created_at)))}</dd>
+          <dt>Due</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` · <span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">No due date</span>'}</dd>
+          <dt>Recorded</dt><dd>${o.created_by ? `${escapeHtml(o.created_by)}, ` : ''}${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.created_at)))}</dd>
         </dl>
       </div>
       <div class="body">
         ${o.description ? `<p>${escapeHtml(o.description)}</p>` : ''}
-        <div><h3 class="section-title">Lampiran</h3>${media.length ? `<div class="media-row">${media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Buka lampiran ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : '<p class="muted">Belum ada foto atau video.</p>'}</div>
-        <div><h3 class="section-title">Riwayat status</h3><ol class="timeline scroll-5">${history.map((x) => `<li><time>${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(x.changed_at)))}</time><span class="tl-main"><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span><span class="muted tl-by">oleh ${escapeHtml(x.changed_by || '-')}</span></span></li>`).join('')}</ol></div>
+        <div><h3 class="section-title">Attachments</h3>${media.length ? `<div class="media-row">${media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Open attachment ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : '<p class="muted">No photos or videos yet.</p>'}</div>
+        <div><h3 class="section-title">Status history</h3><ol class="timeline scroll-5">${history.map((x) => `<li><time>${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(x.changed_at)))}</time><span class="tl-main"><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span><span class="muted tl-by">by ${escapeHtml(x.changed_by || '-')}</span></span></li>`).join('')}</ol></div>
         ${write ? `<div class="det-actions">
-          <label class="sr" for="detStatus">Ubah status</label><select class="select" id="detStatus" data-requires="write">${['Open', 'In Progress', 'Closed'].map((x) => `<option value="${x}" ${o.status === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select>
-          <button type="button" class="btn primary" id="detSaveStatus" data-requires="write">Simpan status</button>
-          <button type="button" class="btn" id="detEdit" data-requires="write">Ubah</button>
-          <button type="button" class="btn text danger" id="detDelete" data-requires="write">Hapus</button>
+          <label class="sr" for="detStatus">Change status</label><select class="select" id="detStatus" data-requires="write">${['Open', 'In Progress', 'Closed'].map((x) => `<option value="${x}" ${o.status === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select>
+          <button type="button" class="btn primary" id="detSaveStatus" data-requires="write">Save status</button>
+          <button type="button" class="btn" id="detEdit" data-requires="write">Edit</button>
+          <button type="button" class="btn text danger" id="detDelete" data-requires="write">Delete</button>
         </div>` : ''}
       </div>`;
     el.querySelectorAll('[data-media]').forEach(async (m) => { m.src = await atlasFileUrl(m.dataset.media); });
@@ -124,14 +124,14 @@ const AtlasObservations = (() => {
     if (!write) return;
     el.querySelector('#detSaveStatus').addEventListener('click', async () => {
       const v = el.querySelector('#detStatus').value;
-      if (v === o.status) { atlasToast.info('Tidak ada perubahan untuk disimpan'); return; }
+      if (v === o.status) { atlasToast.info('No changes to save'); return; }
       const r = await atlasApi('observationController.php', { method: 'POST', form: { action: 'set_status', id: String(o.id), status: v } });
       // Temuan yang berpindah status tetap terpilih: pindah ke tab Semua supaya tidak hilang dari daftar.
       if (atlasToast.respond(r)) { sel = o.id; if (tab !== 'semua') tab = 'semua'; await AtlasShell.dataChanged(); AtlasShell.refresh(); }
     });
     el.querySelector('#detEdit').addEventListener('click', () => { AtlasViewer.queue({ sceneId: o.scene_id, select: { kind: 'obs', id: o.id }, edit: true }); location.hash = '#viewer'; });
     el.querySelector('#detDelete').addEventListener('click', async () => {
-      const ok = await atlasConfirm({ title: 'Hapus temuan?', message: `${o.observation_id} "${o.title}" dihapus beserta lampiran dan riwayat statusnya.`, confirmText: 'Hapus temuan', danger: true });
+      const ok = await atlasConfirm({ title: 'Delete observation?', message: `${o.observation_id} "${o.title}" will be deleted along with its attachments and status history.`, confirmText: 'Delete observation', danger: true });
       if (!ok) return;
       const r = await atlasApi('observationController.php', { method: 'POST', form: { action: 'delete', id: String(o.id) } });
       if (atlasToast.respond(r)) { sel = null; await AtlasShell.dataChanged(); AtlasShell.refresh(); }
@@ -171,15 +171,15 @@ const AtlasObservations = (() => {
     const csv = sheet.querySelector('#obsCsv');
     if (csv) csv.onclick = () => {
       const cols = [
-        { key: 'observation_id', label: 'ID temuan' }, { key: 'scene_code', label: 'Scene' }, { key: 'title', label: 'Judul' },
-        { label: 'Jenis', value: (x) => ATLAS_OBS_TYPE_LABEL[x.type] || x.type }, { label: 'Status', value: (x) => atlasStatusLabel[x.status] },
-        { key: 'pic', label: 'PIC' }, { key: 'due_date', label: 'Tenggat' }, { key: 'description', label: 'Deskripsi' },
-        { key: 'created_by', label: 'Dicatat oleh' }, { key: 'created_at', label: 'Dicatat pada' }, { key: 'media_count', label: 'Lampiran' },
+        { key: 'observation_id', label: 'Observation ID' }, { key: 'scene_code', label: 'Scene' }, { key: 'title', label: 'Title' },
+        { label: 'Type', value: (x) => ATLAS_OBS_TYPE_LABEL[x.type] || x.type }, { label: 'Status', value: (x) => atlasStatusLabel[x.status] },
+        { key: 'pic', label: 'PIC' }, { key: 'due_date', label: 'Due date' }, { key: 'description', label: 'Description' },
+        { key: 'created_by', label: 'Recorded by' }, { key: 'created_at', label: 'Recorded at' }, { key: 'media_count', label: 'Attachments' },
       ];
       const d = AtlasClock.now();
       // Yang diunduh adalah baris yang sedang tampil (tab dan filter).
-      atlasDownload(`temuan-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.csv`, atlasCsv(rows, cols));
-      atlasToast.success(`Temuan berhasil diunduh (${rows.length} baris).`);
+      atlasDownload(`observations-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.csv`, atlasCsv(rows, cols));
+      atlasToast.success(`Observations downloaded successfully (${atlasPlural(rows.length, 'row', 'rows')}).`);
     };
   }
 

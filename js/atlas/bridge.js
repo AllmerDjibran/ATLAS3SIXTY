@@ -56,7 +56,7 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
   try {
     target = new URL(String(url), document.baseURI);
   } catch (e) {
-    return { status: 'error', code: 'E-009', message: 'Alamat endpoint tidak valid.' };
+    return { status: 'error', code: 'E-009', message: 'Invalid endpoint address.' };
   }
   Object.entries(params || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null) target.searchParams.set(key, String(value));
@@ -99,14 +99,14 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
     try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
     if (!data || typeof data !== 'object') {
       const message = res.status === 403
-        ? 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.'
-        : `Balasan server tidak valid (HTTP ${res.status}).`;
+        ? 'Form session expired. Reload the page and try again.'
+        : `Invalid server response (HTTP ${res.status}).`;
       return { status: 'error', code: res.status === 403 ? 'E-003' : 'E-002', message };
     }
     if (data.status === undefined) data.status = res.ok ? 'success' : 'error';
     return data;
   } catch (e) {
-    return { status: 'error', code: 'E-001', message: 'Gagal terhubung ke server. Periksa koneksi lalu coba lagi.' };
+    return { status: 'error', code: 'E-001', message: 'Could not connect to the server. Check your connection and try again.' };
   }
 }
 
@@ -170,14 +170,25 @@ function atlasIcon(name, size = 16, className = '') {
     + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
 }
 
-// Dipakai tombol mata pada formulir login PHP (onclick inline).
+// Dipakai tombol mata pada formulir login PHP dan Pengaturan akun (data-toggle-pwd).
 function atlasTogglePwd(btn) {
   const input = btn && btn.previousElementSibling;
   if (!input) return;
   const show = input.type === 'password';
   input.type = show ? 'text' : 'password';
   btn.innerHTML = atlasIcon(show ? 'eye-off' : 'eye', 15);
-  btn.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+}
+
+// CSP memblokir onclick inline: tombol mata (data-toggle-pwd) dan tab layar Masuk
+// (data-href) ditangani lewat delegasi di sini. Dijaga agar berkas tetap bisa dimuat di Node (uji unit).
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (e) => {
+    const pwd = e.target.closest && e.target.closest('[data-toggle-pwd]');
+    if (pwd) { atlasTogglePwd(pwd); return; }
+    const link = e.target.closest && e.target.closest('button[data-href]');
+    if (link) window.location.href = link.dataset.href;
+  });
 }
 
 // ---------- pemuat library berat & modul halaman (on-demand) ----------
@@ -216,7 +227,7 @@ const AtlasAssets = (() => {
       // dependensi antar modul (mis. Viewer sebelum editor) tidak berubah.
       el.async = false;
       el.onload = () => resolve(src);
-      el.onerror = () => { delete loading[src]; reject(new Error('Gagal memuat ' + src)); };
+      el.onerror = () => { delete loading[src]; reject(new Error('Could not load ' + src)); };
       document.head.appendChild(el);
     });
     return loading[src];
@@ -224,7 +235,7 @@ const AtlasAssets = (() => {
   const ensure = (key) => {
     if (cache[key]) return cache[key];
     const files = defs[key];
-    if (!files) return Promise.reject(new Error('Aset tidak dikenal: ' + key));
+    if (!files) return Promise.reject(new Error('Unknown asset: ' + key));
     cache[key] = Promise.all(files.map(load)).then(() => true)
       .catch((e) => { delete cache[key]; throw e; });
     return cache[key];

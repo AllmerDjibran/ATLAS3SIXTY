@@ -9,6 +9,7 @@
 if (PHP_SAPI === 'cli') {
     require_once __DIR__ . '/databaseConnection.php';
     require_once __DIR__ . '/activityLog.php';
+    require_once __DIR__ . '/httpResponse.php';   // atlasPlural()
     $days = 365;
     foreach (array_slice($argv, 1) as $arg) {
         if (preg_match('/^--days=(\d+)$/', $arg, $m)) {
@@ -20,14 +21,14 @@ if (PHP_SAPI === 'cli') {
         $stmt = $pdo->prepare('DELETE FROM activity_log WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL :days DAY)');
         $stmt->execute([':days' => $days]);
         $deleted = $stmt->rowCount();
-        activityLog($pdo, 'system', 'log.prune', "Membersihkan log aktivitas yang lebih tua dari $days hari ($deleted baris dihapus).", [
+        activityLog($pdo, 'system', 'log.prune', 'Purged activity log entries older than ' . atlasPlural($days, 'day', 'days') . ' (' . atlasPlural($deleted, 'row', 'rows') . ' deleted).', [
             'days' => $days,
             'deleted' => $deleted
         ], ['severity' => 'info']);
-        echo "Pembersihan log selesai: $deleted baris dihapus (retensi: $days hari).\n";
+        echo 'Log purge finished: ' . atlasPlural($deleted, 'row', 'rows') . ' deleted (retention: ' . atlasPlural($days, 'day', 'days') . ").\n";
         exit(0);
     } catch (Throwable $e) {
-        fwrite(STDERR, "Gagal membersihkan log: " . $e->getMessage() . "\n");
+        fwrite(STDERR, "Could not purge the log: " . $e->getMessage() . "\n");
         exit(1);
     }
 }
@@ -36,10 +37,10 @@ require_once __DIR__ . '/sessionBootstrap.php';
 require_once __DIR__ . '/activityLog.php';
 
 if (!isset($_SESSION['user'])) {
-    jsonError('Silakan login terlebih dahulu.', 401);
+    jsonError('Please sign in first.', 401);
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    jsonError('Hanya admin yang dapat mengelola log aktivitas.', 403);
+    jsonError('Only admins can manage the activity log.', 403);
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -57,7 +58,7 @@ if ($method === 'POST') {
             $stmt->execute([':days' => $days]);
             $deleted = $stmt->rowCount();
 
-            activityLog($pdo, 'system', 'log.prune', "Membersihkan log aktivitas yang lebih tua dari $days hari ($deleted baris dihapus).", [
+            activityLog($pdo, 'system', 'log.prune', 'Purged activity log entries older than ' . atlasPlural($days, 'day', 'days') . ' (' . atlasPlural($deleted, 'row', 'rows') . ' deleted).', [
                 'days' => $days,
                 'deleted' => $deleted
             ], ['severity' => 'info']);
@@ -65,20 +66,20 @@ if ($method === 'POST') {
             session_write_close();
             httpRespond([
                 'status' => 'success',
-                'message' => "Berhasil membersihkan $deleted baris log historis (lebih tua dari $days hari).",
+                'message' => 'Purged ' . atlasPlural($deleted, 'historical log row', 'historical log rows') . ' successfully (older than ' . atlasPlural($days, 'day', 'days') . ').',
                 'deleted' => $deleted,
                 'days' => $days
             ]);
         } catch (PDOException $e) {
             error_log('[activityLogController:prune] ' . $e->getMessage());
-            jsonError('Terjadi kesalahan pada database saat membersihkan log.', 500);
+            jsonError('A database error occurred while purging the log.', 500);
         }
     }
-    jsonError('Aksi POST tidak didukung.', 400);
+    jsonError('POST action not supported.', 400);
 }
 
 if ($method !== 'GET') {
-    jsonError('Metode request tidak didukung.', 405);
+    jsonError('Request method not supported.', 405);
 }
 
 // Tidak ada yang perlu ditulis ke sesi; lepas lock agar request lain tidak antre.
@@ -100,19 +101,19 @@ function alFilters(): array
     $to = trim((string) ($_GET['to'] ?? ''));
 
     if ($category !== '' && !isset(ACTIVITY_CATEGORIES[$category])) {
-        jsonError('Kategori log tidak valid.', 422);
+        jsonError('Invalid log category.', 422);
     }
     if ($severity !== '' && !in_array($severity, ACTIVITY_SEVERITIES, true)) {
-        jsonError('Tingkat log tidak valid.', 422);
+        jsonError('Invalid log level.', 422);
     }
     if ($from !== '' && !alDateValid($from)) {
-        jsonError('Format tanggal log tidak valid (YYYY-MM-DD).', 422);
+        jsonError('Invalid log date format (YYYY-MM-DD).', 422);
     }
     if ($to !== '' && !alDateValid($to)) {
-        jsonError('Format tanggal log tidak valid (YYYY-MM-DD).', 422);
+        jsonError('Invalid log date format (YYYY-MM-DD).', 422);
     }
     if ($from !== '' && $to !== '' && $from > $to) {
-        jsonError('Rentang tanggal log tidak valid.', 422);
+        jsonError('Invalid log date range.', 422);
     }
 
     $where = [];
@@ -172,11 +173,11 @@ try {
 
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="log-aktivitas-' . gmdate('Ymd-His') . '.csv"');
+        header('Content-Disposition: attachment; filename="activity-log-' . gmdate('Ymd-His') . '.csv"');
         header('Cache-Control: no-store');
         echo "\xEF\xBB\xBF";
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['Waktu (UTC)', 'Kategori', 'Tindakan', 'Tingkat', 'Pengguna', 'Peran', 'Ringkasan', 'Sasaran', 'ID sasaran', 'IP', 'Perangkat', 'Detail']);
+        fputcsv($out, ['Time (UTC)', 'Category', 'Action', 'Level', 'User', 'Role', 'Summary', 'Target', 'Target ID', 'IP', 'Device', 'Detail']);
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             fputcsv($out, array_map('alCsvCell', [
                 (string) $row['created_at'],
@@ -253,5 +254,5 @@ try {
     ]);
 } catch (PDOException $e) {
     error_log('[activityLogController] ' . $e->getMessage());
-    jsonError('Terjadi kesalahan pada database.', 500);
+    jsonError('A database error occurred.', 500);
 }

@@ -19,26 +19,26 @@
     const el = document.getElementById('viewerEdit'); if (!el) return;
     if (!AtlasShell.canWrite()) { el.innerHTML = ''; return; }
     if (arrival) {
-      el.innerHTML = `<div class="edit-banner"><span>Putar panorama ke arah orang tiba di ${escapeHtml(V.state.scene.scene_id)}, lalu pakai arah ini.</span>
-        <button type="button" class="btn sm primary" id="arrivalUse">Pakai arah pandang sekarang</button><button type="button" class="btn sm" id="arrivalCancel">Batal</button></div>`;
+      el.innerHTML = `<div class="edit-banner"><span>Turn the panorama to the direction people arrive in ${escapeHtml(V.state.scene.scene_id)}, then use this direction.</span>
+        <button type="button" class="btn sm primary" id="arrivalUse">Use current heading</button><button type="button" class="btn sm" id="arrivalCancel">Cancel</button></div>`;
       el.querySelector('#arrivalUse').addEventListener('click', () => finishArrival(true));
       el.querySelector('#arrivalCancel').addEventListener('click', () => finishArrival(false));
       return;
     }
     if (mode) {
-      const what = mode.kind === 'pick' ? (pick ? pick.text : 'titik') : mode.item ? `posisi baru ${NOUN[mode.kind]} ini` : `${NOUN[mode.kind]} baru`;
-      el.innerHTML = `<div class="edit-banner"><span>Klik titik di panorama untuk ${what}. Enter menaruh di tengah pandangan, Esc membatalkan.</span><button type="button" class="btn sm" id="placeCancel">Batal</button></div>`;
+      const what = mode.kind === 'pick' ? (pick ? pick.text : 'the point') : mode.item ? `the new position of this ${NOUN[mode.kind]}` : `the new ${NOUN[mode.kind]}`;
+      el.innerHTML = `<div class="edit-banner"><span>Click a point in the panorama for ${what}. Enter places it at the center of the view, Esc cancels.</span><button type="button" class="btn sm" id="placeCancel">Cancel</button></div>`;
       el.querySelector('#placeCancel').addEventListener('click', cancel);
       return;
     }
-    el.innerHTML = `<div class="edit-group" role="group" aria-label="Tambah penanda">
+    el.innerHTML = `<div class="edit-group" role="group" aria-label="Add marker">
         <button type="button" class="btn sm on-photo" id="addTag" data-requires="write">${atlasIcon('plus', 14)}Tag</button>
-        <button type="button" class="btn sm on-photo" id="addObs" data-requires="write">${atlasIcon('plus', 14)}Temuan</button>
-        <button type="button" class="btn sm on-photo" id="addLink" data-requires="write">${atlasIcon('plus', 14)}Tautan</button>
+        <button type="button" class="btn sm on-photo" id="addObs" data-requires="write">${atlasIcon('plus', 14)}Observation</button>
+        <button type="button" class="btn sm on-photo" id="addLink" data-requires="write">${atlasIcon('plus', 14)}Link</button>
       </div>
-      <div class="edit-group" role="group" aria-label="Pengaturan scene">
-        <button type="button" class="btn sm on-photo" id="setDefaultView" data-requires="write" title="Scene ini dibuka ke arah yang sedang dilihat">Jadikan pandangan awal</button>
-        <button type="button" class="btn sm on-photo" id="setNorth" data-requires="write" title="Arah yang sedang dilihat adalah utara">Arah ini utara</button>
+      <div class="edit-group" role="group" aria-label="Scene settings">
+        <button type="button" class="btn sm on-photo" id="setDefaultView" data-requires="write" title="This scene opens facing the current direction">Set as initial view</button>
+        <button type="button" class="btn sm on-photo" id="setNorth" data-requires="write" title="The current direction is north">This direction is north</button>
       </div>`;
     el.querySelector('#addTag').addEventListener('click', () => start('tag'));
     el.querySelector('#addObs').addEventListener('click', () => start('obs'));
@@ -124,7 +124,7 @@
       <h2 class="sel-title" style="margin:0">${escapeHtml(title)}</h2><p class="small muted">${sub}</p>
       ${body}
       <span class="err" id="${id}-err" role="alert" hidden></span>
-      <div class="form-actions"><button type="button" class="btn" data-form-cancel>Batal</button><button type="submit" class="btn primary">Simpan</button></div>
+      <div class="form-actions"><button type="button" class="btn" data-form-cancel>Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form></section>`;
   }
   function wireForm(el, id, onSubmit) {
@@ -135,7 +135,7 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!form.isConnected || !V.loaded || sceneId !== V.state.scene?.id || form.querySelector('button[type=submit]').disabled) return;
-      if (form.dataset.editing === '1' && !atlasIsDirty(form, base) && !form.dataset.forceDirty) { atlasToast.info('Tidak ada perubahan untuk disimpan'); return; }
+      if (form.dataset.editing === '1' && !atlasIsDirty(form, base) && !form.dataset.forceDirty) { atlasToast.info('No changes to save'); return; }
       const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
       try { await onSubmit(form); } finally { btn.disabled = false; }
     });
@@ -150,7 +150,7 @@
     const sceneId = t ? t.scene_id : V.state.scene.id;
     pos = pos || { pitch: t.pitch, yaw: t.yaw };
     V.setInspector(async (el) => {
-      el.innerHTML = formShell(t ? `Ubah tag ${t.label}` : 'Tag baru', posText(pos), EF.tagFields(t), 'tagForm');
+      el.innerHTML = formShell(t ? `Edit tag ${t.label}` : 'New tag', posText(pos), EF.tagFields(t), 'tagForm');
       const form = wireForm(el, 'tagForm', async (form) => {
         form.querySelector('#tagForm-err').hidden = true;
         const r = await EF.saveTag(form, t, sceneId, pos);
@@ -166,7 +166,7 @@
     pos = pos || { pitch: o.pitch, yaw: o.yaw };
     const media = o && o.media ? o.media.slice() : [];
     V.setInspector(async (el) => {
-      el.innerHTML = formShell(o ? 'Ubah temuan' : 'Temuan baru', posText(pos), EF.obsFields(o), 'obsForm');
+      el.innerHTML = formShell(o ? 'Edit observation' : 'New observation', posText(pos), EF.obsFields(o), 'obsForm');
       atlasWireIconSelects(el);
       const form = wireForm(el, 'obsForm', async (form) => {
         form.querySelector('#obsForm-err').hidden = true;
@@ -184,7 +184,7 @@
     const d = draft || EF.linkData(l, V.state.scene.id, { pitch: String(pos.pitch), yaw: String(pos.yaw) });
     V.setInspector(async (el) => {
       const others = V.state.scenes.filter((s) => s.id !== V.state.scene.id);
-      el.innerHTML = formShell(l ? 'Ubah tautan scene' : 'Tautan scene baru', posText(pos), EF.linkFields(d, others, '<button type="button" class="btn sm" id="lf-arrival">Atur dari scene tujuan</button>'), 'linkForm');
+      el.innerHTML = formShell(l ? 'Edit scene link' : 'New scene link', posText(pos), EF.linkFields(d, others, '<button type="button" class="btn sm" id="lf-arrival">Set from target scene</button>'), 'linkForm');
       const form = wireForm(el, 'linkForm', async (form) => {
         form.querySelector('#linkForm-err').hidden = true;
         const r = await EF.saveLink(form, d, pos);
@@ -196,7 +196,7 @@
       EF.wireLinkTarget(form, V.state.scenes);
       form.querySelector('#lf-arrival').addEventListener('click', () => {
         const c = EF.collectLink(form, d);
-        if (!c.target_scene_id) { const err = form.querySelector('#linkForm-err'); err.textContent = 'Pilih scene tujuan terlebih dahulu.'; err.hidden = false; return; }
+        if (!c.target_scene_id) { const err = form.querySelector('#linkForm-err'); err.textContent = 'Choose a target scene first.'; err.hidden = false; return; }
         arrival = { draft: c, item: l, pos, originId: V.state.scene.id, targetId: Number(c.target_scene_id) };
         V.setInspector(null);
         V.open(arrival.targetId, { arrival: true, yaw: c.target_yaw === '' ? undefined : Number(c.target_yaw), pitch: c.target_pitch === '' ? undefined : Number(c.target_pitch) });
@@ -219,8 +219,8 @@
     if (sel && acts) {
       const item = (sel.kind === 'tag' ? V.state.tags : V.state.obs).find((x) => x.id === sel.id);
       if (item) {
-        const statusSel = sel.kind === 'obs' ? `<label class="sr" for="selStatus">Ubah status</label><select class="select" id="selStatus" data-requires="write">${['Open', 'In Progress', 'Closed'].map((x) => `<option value="${x}" ${item.status === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select>` : '';
-        acts.insertAdjacentHTML('afterbegin', `${statusSel}<button type="button" class="btn sm" id="selEdit" data-requires="write">Ubah</button><button type="button" class="btn sm" id="selMove" data-requires="write">Pindahkan</button><button type="button" class="btn sm text danger" id="selDelete" data-requires="write">Hapus</button>`);
+        const statusSel = sel.kind === 'obs' ? `<label class="sr" for="selStatus">Change status</label><select class="select" id="selStatus" data-requires="write">${['Open', 'In Progress', 'Closed'].map((x) => `<option value="${x}" ${item.status === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select>` : '';
+        acts.insertAdjacentHTML('afterbegin', `${statusSel}<button type="button" class="btn sm" id="selEdit" data-requires="write">Edit</button><button type="button" class="btn sm" id="selMove" data-requires="write">Move</button><button type="button" class="btn sm text danger" id="selDelete" data-requires="write">Delete</button>`);
         acts.querySelector('#selEdit').addEventListener('click', () => (sel.kind === 'tag' ? tagForm(item) : obsForm(item)));
         acts.querySelector('#selMove').addEventListener('click', () => start(sel.kind, item));
         acts.querySelector('#selDelete').addEventListener('click', () => remove(sel.kind, item));
@@ -232,9 +232,9 @@
       }
     }
     if (V.state.links.length) {
-      el.insertAdjacentHTML('beforeend', `<section aria-labelledby="h-links"><h3 class="section-title" id="h-links">Tautan dari scene ini</h3>
+      el.insertAdjacentHTML('beforeend', `<section aria-labelledby="h-links"><h3 class="section-title" id="h-links">Links from this scene</h3>
         <ul class="link-mini">${V.state.links.map((l) => `<li><span><span class="plate">${escapeHtml(l.target_scene_name)}</span> ${escapeHtml(l.label || '')}</span>
-          <span class="link-acts"><button type="button" class="btn sm text" data-l-edit="${l.id}" data-requires="write">Ubah</button><button type="button" class="btn sm text" data-l-move="${l.id}" data-requires="write">Pindahkan</button><button type="button" class="btn sm text danger" data-l-del="${l.id}" data-requires="write">Hapus</button></span></li>`).join('')}</ul></section>`);
+          <span class="link-acts"><button type="button" class="btn sm text" data-l-edit="${l.id}" data-requires="write">Edit</button><button type="button" class="btn sm text" data-l-move="${l.id}" data-requires="write">Move</button><button type="button" class="btn sm text danger" data-l-del="${l.id}" data-requires="write">Delete</button></span></li>`).join('')}</ul></section>`);
       const find = (id) => V.state.links.find((x) => x.id === Number(id));
       el.querySelectorAll('[data-l-edit]').forEach((b) => b.addEventListener('click', () => linkForm(find(b.dataset.lEdit))));
       el.querySelectorAll('[data-l-move]').forEach((b) => b.addEventListener('click', () => start('link', find(b.dataset.lMove))));

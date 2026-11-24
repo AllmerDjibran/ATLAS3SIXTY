@@ -19,21 +19,21 @@ function acctFail(string $message, int $status = 422): void {
 
 function acctUsernameError(string $username): ?string {
     if (mb_strlen($username) > 50 || preg_match('/[\x00-\x1F\x7F<>"\'&]/', $username)) {
-        return 'Username maksimal 50 karakter dan tidak boleh mengandung karakter < > " \' &.';
+        return 'Username can be at most 50 characters and cannot contain < > " \' &.';
     }
     return null;
 }
 
 if (!isset($_SESSION['user'])) {
-    acctFail('Silakan login terlebih dahulu.', 401);
+    acctFail('Please sign in first.', 401);
 }
 if (($_SESSION['status'] ?? '') !== 'approved') {
-    acctFail('Akun Anda belum disetujui.', 403);
+    acctFail('Your account has not been approved yet.', 403);
 }
 $pdo = getDBConnection();
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 if ($userId <= 0) {
-    acctFail('Silakan login terlebih dahulu.', 401);
+    acctFail('Please sign in first.', 401);
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -43,12 +43,12 @@ if ($method === 'GET') {
     $stmt->execute([$userId]);
     $data = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$data) {
-        acctFail('Akun tidak ditemukan.', 404);
+        acctFail('Account not found.', 404);
     }
     acctRespond(['status' => 'success', 'data' => $data]);
 }
 if ($method !== 'POST') {
-    acctFail('Metode request tidak didukung.', 405);
+    acctFail('Request method not supported.', 405);
 }
 
 $action = $_POST['action'] ?? '';
@@ -59,15 +59,15 @@ try {
         case 'verify_password': {
             $current = (string) ($_POST['current_password'] ?? '');
             if ($current === '') {
-                acctFail('Kata sandi sekarang wajib diisi.');
+                acctFail('Current password is required.');
             }
             $stmt = $pdo->prepare('SELECT password FROM users WHERE id = ?');
             $stmt->execute([$userId]);
             $hash = $stmt->fetchColumn();
             if (!is_string($hash) || !password_verify($current, $hash)) {
-                acctFail('Kata sandi sekarang salah.');
+                acctFail('Current password is incorrect.');
             }
-            acctRespond(['status' => 'success', 'message' => 'Kata sandi cocok.']);
+            acctRespond(['status' => 'success', 'message' => 'Password matches.']);
         }
 
         case 'change_password': {
@@ -79,10 +79,10 @@ try {
             $stmt->execute([$userId]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$row || !password_verify($current, (string) $row['password'])) {
-                acctFail('Kata sandi sekarang salah.');
+                acctFail('Current password is incorrect.');
             }
             if ($newPass !== $confirm) {
-                acctFail('Kata sandi baru dan konfirmasi tidak sama.');
+                acctFail('New password and confirmation do not match.');
             }
             $passwordError = pv_passwordPolicyError((string) $row['username'], $newPass);
             if ($passwordError !== null) {
@@ -92,18 +92,18 @@ try {
             // Sesi yang sedang dipakai dipertahankan (token tidak diubah).
             $pdo->prepare('UPDATE users SET password = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
                 ->execute([$hashed, $userId]);
-            activityLog($pdo, 'account', 'account.password_change', 'Mengubah kata sandi akun sendiri.', [], [
+            activityLog($pdo, 'account', 'account.password_change', 'Changed own account password.', [], [
                 'severity' => 'warning',
                 'entity' => 'akun',
                 'entity_id' => (string) $row['username'],
             ]);
-            acctRespond(['status' => 'success', 'message' => 'Kata sandi berhasil diperbarui.']);
+            acctRespond(['status' => 'success', 'message' => 'Password updated successfully.']);
         }
 
         case 'update_username': {
             $newName = trim((string) ($_POST['username'] ?? ''));
             if ($newName === '') {
-                acctFail('Username wajib diisi.');
+                acctFail('Username is required.');
             }
             $nameError = acctUsernameError($newName);
             if ($nameError !== null) {
@@ -112,7 +112,7 @@ try {
             $stmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE username COLLATE utf8mb4_unicode_ci = ? AND id != ?');
             $stmt->execute([$newName, $userId]);
             if ((int) $stmt->fetchColumn() > 0) {
-                acctFail('Username sudah digunakan oleh akun lain.', 409);
+                acctFail('Username is already used by another account.', 409);
             }
             $oldName = $sessionName;
             $pdo->prepare('UPDATE users SET username = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
@@ -128,47 +128,47 @@ try {
                 }
             }
             $_SESSION['user'] = $newName;
-            activityLog($pdo, 'account', 'account.update', "Mengubah nama pengguna '$oldName' menjadi '$newName'.", [
+            activityLog($pdo, 'account', 'account.update', "Changed username '$oldName' to '$newName'.", [
                 'before' => $oldName,
                 'after' => $newName,
             ], [
                 'entity' => 'akun',
                 'entity_id' => $newName,
             ]);
-            acctRespond(['status' => 'success', 'message' => 'Nama pengguna berhasil diperbarui.', 'username' => $newName]);
+            acctRespond(['status' => 'success', 'message' => 'Username updated successfully.', 'username' => $newName]);
         }
 
         case 'upload_avatar': {
             $file = $_FILES['avatar'] ?? null;
             if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                acctFail('Tidak ada foto profil yang diunggah.');
+                acctFail('No profile photo was uploaded.');
             }
             if ((int) $file['size'] > 2 * 1024 * 1024) {
-                acctFail('Ukuran foto profil maksimal 2 MB.');
+                acctFail('Profile photos can be at most 2 MB.');
             }
             $ext = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
             if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-                acctFail('Format foto profil harus JPG, PNG, atau WEBP.');
+                acctFail('Profile photos must be JPG, PNG, or WEBP.');
             }
             $allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
             $info = @getimagesize($file['tmp_name']);
             $mimeByImage = $info['mime'] ?? '';
             if (!in_array($mimeByImage, $allowedTypes, true) || !uploadVerifyMime($file['tmp_name'], $allowedTypes)) {
-                acctFail('Isi foto profil tidak sesuai dengan formatnya.');
+                acctFail('Profile photo content does not match its format.');
             }
             if (uploadQuotaExceeded((int) $file['size'])) {
-                acctFail('Penyimpanan upload penuh. Hapus media lama atau hubungi administrator.', 413);
+                acctFail('Upload storage is full. Delete old media or contact the administrator.', 413);
             }
 
             // Lepas kunci sesi selama menulis file; data sesi yang dibutuhkan sudah dibaca.
             session_write_close();
             $dir = __DIR__ . '/uploads/avatars/';
             if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-                acctFail('Gagal membuat folder foto profil.', 500);
+                acctFail('Could not create the profile photo folder.', 500);
             }
             $name = 'av_' . $userId . '_' . bin2hex(random_bytes(8)) . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
             if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
-                acctFail('Gagal menyimpan foto profil.', 500);
+                acctFail('Could not save the profile photo.', 500);
             }
             $relativePath = 'uploads/avatars/' . $name;
 
@@ -181,8 +181,8 @@ try {
                 @unlink(__DIR__ . '/' . $oldAvatar);
             }
             uploadLogEvent($pdo, 'upload', $relativePath, (int) $file['size']);
-            activityLog($pdo, 'account', 'account.avatar', 'Memperbarui foto profil.');
-            acctRespond(['status' => 'success', 'message' => 'Foto profil berhasil diperbarui.', 'path' => $relativePath]);
+            activityLog($pdo, 'account', 'account.avatar', 'Updated profile photo.');
+            acctRespond(['status' => 'success', 'message' => 'Profile photo updated successfully.', 'path' => $relativePath]);
         }
 
         case 'remove_avatar': {
@@ -194,14 +194,14 @@ try {
             if (preg_match('#^uploads/avatars/[A-Za-z0-9._-]+$#', $oldAvatar) && is_file(__DIR__ . '/' . $oldAvatar)) {
                 @unlink(__DIR__ . '/' . $oldAvatar);
             }
-            activityLog($pdo, 'account', 'account.avatar', 'Menghapus foto profil.');
-            acctRespond(['status' => 'success', 'message' => 'Foto profil dihapus.']);
+            activityLog($pdo, 'account', 'account.avatar', 'Removed profile photo.');
+            acctRespond(['status' => 'success', 'message' => 'Profile photo removed.']);
         }
 
         default:
-            acctFail('Aksi tidak dikenal.', 405);
+            acctFail('Unknown action.', 405);
     }
 } catch (PDOException $e) {
     error_log('[accountController] ' . $e->getMessage());
-    acctFail('Terjadi kesalahan pada database.', 500);
+    acctFail('A database error occurred.', 500);
 }

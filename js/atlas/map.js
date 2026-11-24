@@ -4,9 +4,9 @@
 // Uji mengganti alamat tile lewat window.__atlasTileUrl (dipasang tests/lib/browser.mjs), supaya tidak bergantung pada internet.
 // ==========================================
 const ATLAS_MAP_OSM = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATLAS_MAP_OFFLINE = 'Peta dasar tidak bisa dimuat. Periksa koneksi internet; titik scene tetap ditampilkan.';
+const ATLAS_MAP_OFFLINE = 'The base map could not be loaded. Check your internet connection; scene points are still shown.';
 const ATLAS_MAP_FALLBACK = [-1.2400, 116.8100];   // kilang Balikpapan, dipakai bila belum ada scene berkoordinat
-const ATLAS_CARDINAL = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+const ATLAS_CARDINAL = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 const atlasMapTiles = () => window.__atlasTileUrl || ATLAS_MAP_OSM;
 const atlasHasCoord = (s) => !!s && s.latitude !== null && s.latitude !== '' && s.longitude !== null && s.longitude !== ''
@@ -57,11 +57,11 @@ function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick =
   root.className = 'minimap'; root.id = 'minimap';
   const cur = scenes.find((s) => String(s.id) === String(currentId));
   if (!atlasHasCoord(cur)) {
-    root.innerHTML = '<p class="map-empty">Belum ada koordinat untuk scene ini.</p>';
+    root.innerHTML = '<p class="map-empty">No coordinates for this scene yet.</p>';
     return { root, sceneId: currentId, mount(slot) { slot.replaceWith(root); }, update() {}, destroy() {} };
   }
   root.innerHTML = `<div class="map-canvas"></div>
-    <svg class="map-compass" viewBox="0 0 64 64" role="img" aria-label="Arah pandang di peta">
+    <svg class="map-compass" viewBox="0 0 64 64" role="img" aria-label="View direction on the map">
       <circle cx="32" cy="32" r="27" class="ring"/><line x1="32" y1="3" x2="32" y2="10" class="north"/>
       <g class="sector"><path d=""/></g><text x="32" y="36" text-anchor="middle"></text></svg>`;
   let map = null;

@@ -10,7 +10,7 @@ header('Cache-Control: no-cache, no-store, must-revalidate');
 
 if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
     http_response_code(405);
-    echo json_encode(['status' => 'error', 'message' => 'Metode HTTP tidak diizinkan.']);
+    echo json_encode(['status' => 'error', 'message' => 'HTTP method not allowed.']);
     exit;
 }
 

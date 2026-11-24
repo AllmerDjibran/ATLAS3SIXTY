@@ -17,10 +17,10 @@ function dashRespond($payload, $code = null) {
 }
 
 if (!isset($_SESSION['user'])) {
-    dashRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+    dashRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
 }
 if (($_SESSION['status'] ?? 'guest') !== 'approved') {
-    dashRespond(['status' => 'error', 'message' => 'Akun Anda belum disetujui.'], 403);
+    dashRespond(['status' => 'error', 'message' => 'Your account has not been approved yet.'], 403);
 }
 
 $isAdmin = ($_SESSION['role'] ?? '') === 'admin';
@@ -155,10 +155,10 @@ try {
                                    FROM tags t JOIN scenes s ON s.id = t.scene_id
                                    GROUP BY t.scene_id, s.title, s.scene_id ORDER BY value DESC, name ASC LIMIT 8"),
         'usersByRole'   => $isAdmin ? $pairs("SELECT CASE
-                                            WHEN status = 'pending' THEN 'Menunggu'
+                                            WHEN status = 'pending' THEN 'Pending'
                                             WHEN role = 'admin' THEN 'Admin'
-                                            WHEN role = 'contributor' THEN 'Kontributor'
-                                            ELSE 'Pengunjung' END AS name, COUNT(*) AS value
+                                            WHEN role = 'contributor' THEN 'Contributor'
+                                            ELSE 'Visitor' END AS name, COUNT(*) AS value
                                    FROM users GROUP BY name ORDER BY value DESC") : [],
         'activity'      => [],
     ];
@@ -168,9 +168,9 @@ try {
     $stmt = $pdo->prepare("SELECT h.changed_at AS time,
                                   'status' AS kind,
                                   CONCAT(o.title, ' → ', CASE h.status
-                                      WHEN 'Open' THEN 'Terbuka'
-                                      WHEN 'In Progress' THEN 'Dikerjakan'
-                                      WHEN 'Closed' THEN 'Selesai'
+                                      WHEN 'Open' THEN 'Open'
+                                      WHEN 'In Progress' THEN 'In progress'
+                                      WHEN 'Closed' THEN 'Closed'
                                       ELSE h.status END) AS text
                            FROM observation_status_history h
                            JOIN observations o ON o.observation_id = h.observation_id
@@ -178,20 +178,20 @@ try {
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, CONCAT('Temuan baru: ', title) AS text
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'obs' AS kind, CONCAT('New observation: ', title) AS text
                            FROM observations ORDER BY id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
-    $stmt = $pdo->prepare("SELECT created_at AS time, 'tag' AS kind, CONCAT('Tag baru: ', label) AS text
+    $stmt = $pdo->prepare("SELECT created_at AS time, 'tag' AS kind, CONCAT('New tag: ', label) AS text
                            FROM tags ORDER BY id DESC LIMIT 10");
     $stmt->execute();
     $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
     if ($tableExists('rp_report_log')) {
         $stmt = $pdo->prepare("SELECT timestamp AS time, 'rp' AS kind,
-                                      CONCAT(CASE action WHEN 'email' THEN 'Laporan dikirim: ' WHEN 'print' THEN 'Laporan dicetak: '
-                                      ELSE 'Laporan disimpan: ' END, report_title) AS text
+                                      CONCAT(CASE action WHEN 'email' THEN 'Report sent: ' WHEN 'print' THEN 'Report printed: '
+                                      ELSE 'Report saved: ' END, report_title) AS text
                                FROM rp_report_log ORDER BY id DESC LIMIT 10");
         $stmt->execute();
         $activityRows = array_merge($activityRows, $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -211,5 +211,5 @@ try {
     ]);
 } catch (Exception $e) {
     error_log('[dashboardController] ' . $e->getMessage());
-    dashRespond(['status' => 'error', 'message' => 'Gagal menyusun statistik.'], 500);
+    dashRespond(['status' => 'error', 'message' => 'Could not compile statistics.'], 500);
 }

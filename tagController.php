@@ -58,7 +58,7 @@ function tagSafeUrl($value) {
     return strpos($head, ':') === false ? $value : false;
 }
 
-const TAG_URL_ERROR = 'Link dan datasheet harus berupa alamat http:// atau https://.';
+const TAG_URL_ERROR = 'Link and datasheet must be http:// or https:// addresses.';
 
 // Pitch wajib -90..90, yaw dinormalisasi ke 0..360 (sama dengan observation).
 // Return false bila nilai tidak valid; null bila kosong dan allowNull=true.
@@ -89,10 +89,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 try {
     if ($method === 'GET') {
         if (!isset($_SESSION['user'])) {
-            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+            tagRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
         }
         if (!tagCanRead()) {
-            tagRespond(['status' => 'error', 'message' => 'Anda tidak punya akses untuk membaca tag.'], 403);
+            tagRespond(['status' => 'error', 'message' => 'You do not have access to read tags.'], 403);
         }
 
         // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
@@ -108,7 +108,7 @@ try {
 
         $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;
         if ($sceneId <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'Scene ID tidak valid.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Invalid scene ID.'], 422);
         }
 
         $stmt = $pdo->prepare(TAG_SELECT . ' WHERE t.scene_id = :scene_id ORDER BY t.id');
@@ -118,10 +118,10 @@ try {
 
     if ($method === 'POST') {
         if (!isset($_SESSION['user'])) {
-            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+            tagRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
         }
         if (!tagCanWrite()) {
-            tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat mengubah tag.'], 403);
+            tagRespond(['status' => 'error', 'message' => 'Only admins/contributors can change tags.'], 403);
         }
 
         // Unggah datasheet bisa lama; lepas lock sesi agar tab lain tidak tertahan.
@@ -131,34 +131,34 @@ try {
         if (($_POST['action'] ?? '') === 'upload_datasheet') {
             $file = $_FILES['datasheet'] ?? null;
             if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-                tagRespond(['status' => 'error', 'message' => 'Tidak ada file datasheet yang diunggah.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'No datasheet file was uploaded.'], 422);
             }
             if ($file['size'] > 20 * 1024 * 1024) {
-                tagRespond(['status' => 'error', 'message' => 'Ukuran datasheet maksimal 20 MB.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'Datasheets can be at most 20 MB.'], 422);
             }
             if (strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)) !== 'pdf') {
-                tagRespond(['status' => 'error', 'message' => 'Datasheet harus berupa file PDF.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'The datasheet must be a PDF file.'], 422);
             }
             if (substr((string) @file_get_contents($file['tmp_name'], false, null, 0, 5), 0, 5) !== '%PDF-') {
-                tagRespond(['status' => 'error', 'message' => 'File bukan PDF yang valid.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'The file is not a valid PDF.'], 422);
             }
             if (!uploadVerifyMime($file['tmp_name'], ['application/pdf'])) {
-                tagRespond(['status' => 'error', 'message' => 'Tipe konten file tidak sesuai (harus PDF).'], 422);
+                tagRespond(['status' => 'error', 'message' => 'File content type does not match (must be PDF).'], 422);
             }
             if (uploadQuotaExceeded((int) $file['size'])) {
-                tagRespond(['status' => 'error', 'message' => 'Penyimpanan upload penuh. Hapus media lama atau hubungi administrator.'], 413);
+                tagRespond(['status' => 'error', 'message' => 'Upload storage is full. Delete old media or contact the administrator.'], 413);
             }
             $dir = __DIR__ . '/uploads/datasheets/';
             if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-                tagRespond(['status' => 'error', 'message' => 'Gagal membuat folder datasheet.'], 500);
+                tagRespond(['status' => 'error', 'message' => 'Could not create the datasheet folder.'], 500);
             }
             $name = 'ds_' . bin2hex(random_bytes(10)) . '.pdf';
             if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
-                tagRespond(['status' => 'error', 'message' => 'Gagal menyimpan datasheet.'], 500);
+                tagRespond(['status' => 'error', 'message' => 'Could not save the datasheet.'], 500);
             }
             $relativePath = 'uploads/datasheets/' . $name;
             uploadLogEvent($pdo, 'upload', $relativePath, (int) $file['size']);
-            tagRespond(['status' => 'success', 'message' => 'Datasheet berhasil diunggah.', 'path' => $relativePath]);
+            tagRespond(['status' => 'success', 'message' => 'Datasheet uploaded successfully.', 'path' => $relativePath]);
         }
 
         // --- Bulk update dari Tag Editor (body JSON) ---
@@ -166,10 +166,10 @@ try {
             $payload = json_decode(file_get_contents('php://input'), true);
             $updates = $payload['updates'] ?? [];
             if (!is_array($updates) || !count($updates)) {
-                tagRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'No changes to save.'], 422);
             }
             if (count($updates) > 500) {
-                tagRespond(['status' => 'error', 'message' => 'Maksimal 500 tag per penyimpanan massal.'], 422);
+                tagRespond(['status' => 'error', 'message' => 'At most 500 tags per bulk save.'], 422);
             }
 
             $editable = ['icon', 'label', 'description', 'link', 'pitch', 'yaw', 'equipment_id',
@@ -192,13 +192,13 @@ try {
                         $value = tagAngle($value, $field === 'pitch', true);
                         if ($value === false) {
                             $pdo->rollBack();
-                            tagRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
+                            tagRespond(['status' => 'error', 'message' => 'Pitch must be -90..90 and yaw must be a number.'], 422);
                         }
                     } elseif ($field === 'pi_stale_minutes') {
                         $value = tagStaleMinutes($value);
                         if ($value === false) {
                             $pdo->rollBack();
-                            tagRespond(['status' => 'error', 'message' => 'Batas stale PI harus 1..10080 menit atau dikosongkan.'], 422);
+                            tagRespond(['status' => 'error', 'message' => 'PI stale limit must be 1..10080 minutes or left empty.'], 422);
                         }
                     } else {
                         $value = trim((string) ($value ?? ''));
@@ -227,7 +227,7 @@ try {
             $pdo->commit();
             uploadDeleteUnreferencedMany($pdo, $oldDatasheets);
 
-            activityLog($pdo, 'tag', 'tag.bulk_update', "Memperbarui $saved tag peralatan sekaligus.", [
+            activityLog($pdo, 'tag', 'tag.bulk_update', 'Updated ' . atlasPlural($saved, 'equipment tag', 'equipment tags') . ' at once.', [
                 'rows' => $saved,
                 'ids' => array_slice(array_filter(array_map(fn($p) => (int) ($p['id'] ?? 0), $updates)), 0, 100),
             ], ['entity' => 'tag']);
@@ -242,7 +242,7 @@ try {
                 $fresh = $stmt->fetchAll(PDO::FETCH_ASSOC);
             }
 
-            tagRespond(['status' => 'success', 'message' => "Tag berhasil diperbarui ($saved baris).", 'saved' => $saved, 'data' => $fresh]);
+            tagRespond(['status' => 'success', 'message' => 'Tag updated successfully (' . atlasPlural($saved, 'row', 'rows') . ').', 'saved' => $saved, 'data' => $fresh]);
         }
 
         // --- Create / Update tunggal ---
@@ -253,24 +253,24 @@ try {
         $yaw = tagAngle($_POST['yaw'] ?? null, false);
 
         if ($sceneId <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'Scene tidak valid.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Invalid scene.'], 422);
         }
         if ($label === null) {
-            tagRespond(['status' => 'error', 'message' => 'Label tag wajib diisi.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Tag label is required.'], 422);
         }
         if ($pitch === false || $yaw === false) {
-            tagRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Pitch must be -90..90 and yaw must be a number.'], 422);
         }
         if ($pitch === null || $yaw === null) {
-            tagRespond(['status' => 'error', 'message' => 'Posisi pitch/yaw belum ditentukan. Atur posisi tag dari viewer terlebih dahulu.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Pitch/yaw position not set. Set the tag position from the viewer first.'], 422);
         }
         if (!sceneExists($pdo, $sceneId)) {
-            tagRespond(['status' => 'error', 'message' => 'Scene tidak ditemukan (mungkin sudah dihapus).'], 404);
+            tagRespond(['status' => 'error', 'message' => 'Scene not found (it may have been deleted).'], 404);
         }
 
         $staleMinutes = tagStaleMinutes($_POST['pi_stale_minutes'] ?? null);
         if ($staleMinutes === false) {
-            tagRespond(['status' => 'error', 'message' => 'Batas stale PI harus 1..10080 menit atau dikosongkan.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'PI stale limit must be 1..10080 minutes or left empty.'], 422);
         }
 
         $fields = [
@@ -313,7 +313,7 @@ try {
                 $check = $pdo->prepare('SELECT scene_id FROM tags WHERE id = ?');
                 $check->execute([$id]);
                 if (!$check->fetch()) {
-                    tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus).'], 404);
+                    tagRespond(['status' => 'error', 'message' => 'Tag not found (it may have been deleted).'], 404);
                 }
             }
             uploadDeleteUnreferenced($pdo, $oldDatasheet);
@@ -321,7 +321,7 @@ try {
                 'label' => $label,
                 'scene_id' => $sceneId,
             ], ['entity' => 'tag', 'entity_id' => (string) $id]);
-            tagRespond(['status' => 'success', 'message' => 'Tag berhasil diperbarui.']);
+            tagRespond(['status' => 'success', 'message' => 'Tag updated successfully.']);
         } else {
             $cols = array_merge(['scene_id', 'label', 'pitch', 'yaw'], array_keys($fields));
             $placeholders = array_map(fn($c) => ":$c", $cols);
@@ -335,22 +335,22 @@ try {
                 'label' => $label,
                 'scene_id' => $sceneId,
             ], ['entity' => 'tag', 'entity_id' => (string) $newId]);
-            tagRespond(['status' => 'success', 'message' => 'Tag berhasil ditambahkan.', 'id' => $newId]);
+            tagRespond(['status' => 'success', 'message' => 'Tag added successfully.', 'id' => $newId]);
         }
     }
 
     if ($method === 'DELETE') {
         if (!isset($_SESSION['user'])) {
-            tagRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+            tagRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
         }
         if (!tagCanWrite()) {
-            tagRespond(['status' => 'error', 'message' => 'Hanya admin/contributor yang dapat menghapus tag.'], 403);
+            tagRespond(['status' => 'error', 'message' => 'Only admins/contributors can delete tags.'], 403);
         }
 
         parse_str(file_get_contents('php://input'), $_DELETE);
         $id = isset($_DELETE['id']) ? intval($_DELETE['id']) : 0;
         if ($id <= 0) {
-            tagRespond(['status' => 'error', 'message' => 'ID tag tidak valid.'], 422);
+            tagRespond(['status' => 'error', 'message' => 'Invalid tag ID.'], 422);
         }
 
         $old = $pdo->prepare('SELECT datasheet_url, label, scene_id FROM tags WHERE id = ?');
@@ -360,20 +360,20 @@ try {
         $stmt = $pdo->prepare('DELETE FROM tags WHERE id = ?');
         $stmt->execute([$id]);
         if ($stmt->rowCount() === 0) {
-            tagRespond(['status' => 'error', 'message' => 'Tag tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
+            tagRespond(['status' => 'error', 'message' => 'Tag not found (it may have already been deleted).'], 404);
         }
         uploadDeleteUnreferenced($pdo, $oldDatasheet);
-        activityLog($pdo, 'tag', 'tag.delete', "Menghapus tag '{$deleted['label']}'.", [
+        activityLog($pdo, 'tag', 'tag.delete', "Deleted tag '{$deleted['label']}'.", [
             'label' => $deleted['label'] ?? null,
             'scene_id' => $deleted['scene_id'] ?? null,
         ], ['severity' => 'warning', 'entity' => 'tag', 'entity_id' => (string) $id]);
-        tagRespond(['status' => 'success', 'message' => 'Tag berhasil dihapus.']);
+        tagRespond(['status' => 'success', 'message' => 'Tag deleted successfully.']);
     }
 
-    tagRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.'], 405);
+    tagRespond(['status' => 'error', 'message' => 'Request method not supported.'], 405);
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('[tagController] ' . $e->getMessage());
-    tagRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
+    tagRespond(['status' => 'error', 'message' => 'A database error occurred.'], 500);
 }

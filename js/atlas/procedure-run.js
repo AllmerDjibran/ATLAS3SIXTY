@@ -58,7 +58,7 @@ const AtlasProcedureRun = (() => {
       : []);
     V.extraMarks = () => active.scenario.steps.map((st, i) => ({ st, i })).filter(({ st }) => inScene(st)).map(({ st, i }) => ({ kind: 'step', yaw: Number(st.hotspot?.yaw || 0), label: String(i + 1) }));
     V.setInspector(panel);
-    AtlasShell.setLeaveGuard(() => (active && !active.saved ? (active.finished ? 'Hasil simulasi belum tersimpan. Keluar akan membuang kesempatan mencoba simpan kembali.' : 'Simulasi yang sedang berjalan tidak disimpan bila Anda keluar.') : null));
+    AtlasShell.setLeaveGuard(() => (active && !active.saved ? (active.finished ? 'The simulation result is not saved yet. Leaving gives up the chance to try saving again.' : 'The running simulation is not saved if you leave.') : null));
     clearInterval(timer);
     timer = setInterval(tick, 500);
   });
@@ -78,7 +78,7 @@ const AtlasProcedureRun = (() => {
     // Langkah wajib berurutan yang dikerjakan sebelum langkah wajib sebelumnya selesai: minta konfirmasi (psStepWarnModal).
     const early = st.required !== false && st.execution !== 'parallel' && !res[i].completed
       && sc.steps.slice(0, i).some((s, k) => s.required !== false && !res[k].completed);
-    if (early && !(await atlasConfirm({ title: 'Konfirmasi tindakan', message: 'Tindakan ini bisa memengaruhi nilai penilaian Anda. Lanjutkan bila Anda yakin.', confirmText: 'Lanjutkan' }))) return;
+    if (early && !(await atlasConfirm({ title: 'Confirm action', message: 'This action may affect your score. Continue if you are sure.', confirmText: 'Continue' }))) return;
     if (active !== current || active.finished || active.busy) return;
     active.awaiting = i; active.feedback = null;
     V.renderInspector();
@@ -91,7 +91,7 @@ const AtlasProcedureRun = (() => {
     const cp = active.scenario.timing?.checkpointMinutes, lim = active.scenario.timing?.limitMinutes;
     if (cp && lim && !active.checkpointFired && now - new Date(active.run.startTime).getTime() >= cp * 60000) {
       active.checkpointFired = true;
-      active.checkpointMsg = `Checkpoint: sisa ${lim - cp} menit untuk menyelesaikan prosedur.`;
+      active.checkpointMsg = `Checkpoint: ${atlasPlural(lim - cp, 'minute', 'minutes')} left to finish the procedure.`;
       atlasToast.warning(active.checkpointMsg);
       V.renderInspector();
       return;
@@ -99,11 +99,11 @@ const AtlasProcedureRun = (() => {
     if (active.wait) {
       const left = Math.ceil((active.wait.until - now) / 1000);
       if (left <= 0) { active.wait = null; V.renderInspector(); maybeAdvanceScene(); return; }
-      const c = document.getElementById('runWaitCount'); if (c) c.textContent = `${left} detik`;
+      const c = document.getElementById('runWaitCount'); if (c) c.textContent = atlasPlural(left, 'second', 'seconds');
     }
     const rem = remainingMs();
     const el = document.getElementById('runTimer');
-    if (rem !== null && el) el.textContent = rem > 0 ? `Sisa waktu ${Math.floor(rem / 60000)}:${String(Math.floor((rem % 60000) / 1000)).padStart(2, '0')}` : 'Waktu habis';
+    if (rem !== null && el) el.textContent = rem > 0 ? `Time left ${Math.floor(rem / 60000)}:${String(Math.floor((rem % 60000) / 1000)).padStart(2, '0')}` : 'Time is up';
     if (rem !== null && rem <= 0) finish(true);
   }
 
@@ -128,7 +128,7 @@ const AtlasProcedureRun = (() => {
     try {
       const r = await post({ action: 'choose_task', runId: current.run.id, ...current.pendingChoice });
       if (active !== current) return;
-      if (r.status !== 'success') { current.error = atlasErrText(r, 'Tindakan belum terkonfirmasi. Coba lagi.'); return; }
+      if (r.status !== 'success') { current.error = atlasErrText(r, 'The action is not confirmed yet. Try again.'); return; }
       current.pendingChoice = null;
       acceptResult(current, r.data);
       current.feedback = r.data.feedback;
@@ -152,7 +152,7 @@ const AtlasProcedureRun = (() => {
     try {
       const r = await post({ action: 'save_run', runId: current.run.id });
       if (active !== current) return;
-      if (r.status !== 'success') { current.error = atlasErrText(r, 'Hasil belum tersimpan. Coba lagi.'); return; }
+      if (r.status !== 'success') { current.error = atlasErrText(r, 'The result is not saved yet. Try again.'); return; }
       acceptResult(current, r.data);
       atlasToast.respond(r);
     } finally {
@@ -169,8 +169,8 @@ const AtlasProcedureRun = (() => {
     saveResult();
   }
 
-  // Judul langkah ditampilkan bila diisi khusus (bukan "Langkah N" bawaan), diikuti instruksinya.
-  const stepLabel = (s) => `${s.title && !/^Langkah \d+$/.test(s.title.trim()) ? `<b>${escapeHtml(s.title)}</b> ` : ''}${escapeHtml(s.instructions || '')}`;
+  // Judul langkah ditampilkan bila diisi khusus (bukan "Step N"/"Langkah N" bawaan), diikuti instruksinya.
+  const stepLabel = (s) => `${s.title && !/^(Langkah|Step) \d+$/.test(s.title.trim()) ? `<b>${escapeHtml(s.title)}</b> ` : ''}${escapeHtml(s.instructions || '')}`;
 
   // ---------- panel kanan ----------
   async function panel(el) {
@@ -182,17 +182,17 @@ const AtlasProcedureRun = (() => {
       const wrong = res.reduce((a, x) => a + x.wrongAttempts, 0);
       el.innerHTML = `<section id="runPanel"><div id="runResult">
         <p class="muted">${escapeHtml(sc.title)}</p>
-        <div class="run-score"><span class="num">${r.score}%</span>${r.passed ? '<span class="pill pos">Lulus</span>' : `<span class="pill neg">${r.timedOut ? 'Waktu habis' : 'Belum lulus'}</span>`}</div>
-        <p role="status">${active.saved ? 'Hasil tersimpan.' : active.busy ? 'Menyimpan hasil...' : 'Hasil belum tersimpan; skor sementara.'}</p>
+        <div class="run-score"><span class="num">${r.score}%</span>${r.passed ? '<span class="pill pos">Passed</span>' : `<span class="pill neg">${r.timedOut ? 'Time is up' : 'Not passed'}</span>`}</div>
+        <p role="status">${active.saved ? 'Result saved.' : active.busy ? 'Saving result...' : 'Result not saved yet; provisional score.'}</p>
         ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
-        <p>${r.timedOut ? 'Waktu habis. ' : ''}${doneReq} dari ${req} langkah wajib selesai.${wrong ? ` ${wrong} kali salah pilih tindakan.` : ''}${r.outOfOrder ? ` ${r.outOfOrder} langkah tidak berurutan.` : ''}</p>
-        <ol class="run-steps">${sc.steps.map((st, i) => `<li class="${res[i].completed ? 'done' : ''}"><span>${escapeHtml(st.instructions)}</span><span class="small muted">${res[i].completed ? (res[i].inOrder === false ? 'Selesai, tidak berurutan' : 'Selesai') : 'Belum selesai'}${res[i].wrongAttempts ? ` · ${res[i].wrongAttempts} salah` : ''}</span></li>`).join('')}</ol>
-        <div class="sel-actions">${!active.saved ? `<button type="button" class="btn primary" id="runRetry" ${active.busy ? 'disabled' : ''}>Coba simpan lagi</button>` : ''}<button type="button" class="btn" id="runAgain" ${active.busy ? 'disabled' : ''}>Ulangi</button><button type="button" class="btn" id="runBack">Kembali ke Prosedur</button></div>
+        <p>${r.timedOut ? 'Time is up. ' : ''}${doneReq} of ${atlasPlural(req, 'required step', 'required steps')} completed.${wrong ? ` ${atlasPlural(wrong, 'wrong action choice', 'wrong action choices')}.` : ''}${r.outOfOrder ? ` ${atlasPlural(r.outOfOrder, 'step', 'steps')} out of order.` : ''}</p>
+        <ol class="run-steps">${sc.steps.map((st, i) => `<li class="${res[i].completed ? 'done' : ''}"><span>${escapeHtml(st.instructions)}</span><span class="small muted">${res[i].completed ? (res[i].inOrder === false ? 'Done, out of order' : 'Done') : 'Not done'}${res[i].wrongAttempts ? ` · ${res[i].wrongAttempts} wrong` : ''}</span></li>`).join('')}</ol>
+        <div class="sel-actions">${!active.saved ? `<button type="button" class="btn primary" id="runRetry" ${active.busy ? 'disabled' : ''}>Try saving again</button>` : ''}<button type="button" class="btn" id="runAgain" ${active.busy ? 'disabled' : ''}>Repeat</button><button type="button" class="btn" id="runBack">Back to Procedures</button></div>
       </div></section>`;
       el.querySelector('#runRetry')?.addEventListener('click', saveResult);
       el.querySelector('#runAgain').addEventListener('click', async () => {
         const current = active;
-        if (!current.saved && !(await atlasConfirm({ title: 'Ulangi tanpa menyimpan?', message: 'Hasil ini belum tersimpan. Anda dapat mencoba menyimpan lagi terlebih dahulu.', confirmText: 'Ulangi' }))) return;
+        if (!current.saved && !(await atlasConfirm({ title: 'Repeat without saving?', message: 'This result is not saved yet. You can try saving it again first.', confirmText: 'Repeat' }))) return;
         if (active === current) await start(current.scenario);
       });
       el.querySelector('#runBack').addEventListener('click', () => AtlasShell.go('prosedur'));
@@ -202,18 +202,18 @@ const AtlasProcedureRun = (() => {
     const rem = remainingMs();
     const multi = multiScene();
     el.innerHTML = `<section id="runPanel">
-      <div class="run-head"><span class="pill">Simulasi</span><span id="runTimer" class="num muted">${rem === null ? 'Tanpa batas waktu' : ''}</span></div>
+      <div class="run-head"><span class="pill">Simulation</span><span id="runTimer" class="num muted">${rem === null ? 'No time limit' : ''}</span></div>
       <h2 class="sel-title">${escapeHtml(sc.title)}</h2>
-      <p class="small muted">Klik nomor langkah di panorama, lalu pilih tindakan yang benar.${multi ? ' Skenario ini memakai beberapa scene; klik langkah untuk pindah ke scene-nya.' : ''}</p>
+      <p class="small muted">Click a step number in the panorama, then choose the correct action.${multi ? ' This scenario uses several scenes; click a step to go to its scene.' : ''}</p>
       ${active.checkpointMsg ? `<p class="run-checkpoint" id="runCheckpoint" role="status">${escapeHtml(active.checkpointMsg)}</p>` : ''}
-      ${active.wait ? `<div class="run-wait" id="runWait" role="status"><b>Mohon tunggu</b>${active.wait.msg ? `<p>${escapeHtml(active.wait.msg)}</p>` : ''}<span class="num" id="runWaitCount">${Math.max(1, Math.ceil((active.wait.until - serverNow()) / 1000))} detik</span></div>` : ''}
-      <ol class="run-steps">${sc.steps.map((s, k) => { const status = res[k].completed ? 'Selesai' : s.required === false ? 'Opsional' : ''; return `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${multi ? `${escapeHtml(sceneLabel(s))}${status ? ' · ' : ''}` : ''}${status}</span></li>`; }).join('')}</ol>
-      ${st && inScene(st) ? `<div class="run-task"><h3 class="section-title">Langkah ${i + 1}: pilih tindakan</h3><div id="runTasks" class="run-tasks">${st.tasks.map((t, j) => `<button type="button" class="btn" data-task="${j}" ${active.busy || active.pendingChoice ? 'disabled' : ''}>${escapeHtml(t.label)}</button>`).join('')}</div></div>`
-        : st ? `<p class="small muted">Buka kembali scene ${escapeHtml(sceneLabel(st))} untuk melanjutkan langkah ${i + 1}.</p>` : ''}
+      ${active.wait ? `<div class="run-wait" id="runWait" role="status"><b>Please wait</b>${active.wait.msg ? `<p>${escapeHtml(active.wait.msg)}</p>` : ''}<span class="num" id="runWaitCount">${atlasPlural(Math.max(1, Math.ceil((active.wait.until - serverNow()) / 1000)), 'second', 'seconds')}</span></div>` : ''}
+      <ol class="run-steps">${sc.steps.map((s, k) => { const status = res[k].completed ? 'Done' : s.required === false ? 'Optional' : ''; return `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${multi ? `${escapeHtml(sceneLabel(s))}${status ? ' · ' : ''}` : ''}${status}</span></li>`; }).join('')}</ol>
+      ${st && inScene(st) ? `<div class="run-task"><h3 class="section-title">Step ${i + 1}: choose an action</h3><div id="runTasks" class="run-tasks">${st.tasks.map((t, j) => `<button type="button" class="btn" data-task="${j}" ${active.busy || active.pendingChoice ? 'disabled' : ''}>${escapeHtml(t.label)}</button>`).join('')}</div></div>`
+        : st ? `<p class="small muted">Open scene ${escapeHtml(sceneLabel(st))} again to continue step ${i + 1}.</p>` : ''}
       ${active.feedback ? `<p id="runFeedback" class="${active.feedback.ok ? 'pos' : 'neg'}" role="status">${escapeHtml(active.feedback.text)}</p>` : ''}
       ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
-      ${active.pendingChoice ? `<button type="button" class="btn" id="runActionRetry" ${active.busy ? 'disabled' : ''}>${active.busy ? 'Mencatat tindakan...' : 'Coba kirim tindakan lagi'}</button>` : ''}
-      <div class="sel-actions"><button type="button" class="btn primary" id="runFinish" ${active.busy || active.pendingChoice ? 'disabled' : ''}>Selesaikan simulasi</button><button type="button" class="btn text danger" id="runCancel" ${active.busy ? 'disabled' : ''}>Batalkan</button></div>
+      ${active.pendingChoice ? `<button type="button" class="btn" id="runActionRetry" ${active.busy ? 'disabled' : ''}>${active.busy ? 'Recording action...' : 'Try sending the action again'}</button>` : ''}
+      <div class="sel-actions"><button type="button" class="btn primary" id="runFinish" ${active.busy || active.pendingChoice ? 'disabled' : ''}>Finish simulation</button><button type="button" class="btn text danger" id="runCancel" ${active.busy ? 'disabled' : ''}>Cancel</button></div>
     </section>`;
     el.querySelector('#runActionRetry')?.addEventListener('click', () => choose(active.pendingChoice.taskIndex));
     el.querySelectorAll('[data-task]').forEach((b) => b.addEventListener('click', () => choose(Number(b.dataset.task))));
@@ -224,11 +224,11 @@ const AtlasProcedureRun = (() => {
     }));
     el.querySelector('#runFinish').addEventListener('click', async () => {
       const left = sc.steps.filter((s, k) => s.required !== false && !res[k].completed).length;
-      if (left && !(await atlasConfirm({ title: 'Selesaikan sekarang?', message: `${left} langkah wajib belum selesai dan akan mengurangi skor.`, confirmText: 'Selesaikan' }))) return;
+      if (left && !(await atlasConfirm({ title: 'Finish now?', message: `${atlasPlural(left, 'required step is', 'required steps are')} not done and will lower the score.`, confirmText: 'Finish' }))) return;
       if (active === current) finish(false);
     });
     el.querySelector('#runCancel').addEventListener('click', async () => {
-      if (!(await atlasConfirm({ title: 'Batalkan simulasi?', message: 'Hasil simulasi ini tidak disimpan.', confirmText: 'Batalkan simulasi', danger: true }))) return;
+      if (!(await atlasConfirm({ title: 'Cancel simulation?', message: 'This simulation result will not be saved.', confirmText: 'Cancel simulation', danger: true }))) return;
       if (active !== current) return;
       active = null; AtlasShell.setLeaveGuard(null); location.hash = '#prosedur';
     });

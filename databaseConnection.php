@@ -43,7 +43,7 @@ function getDBConnection(): PDO {
 
         $appEnv = strtolower((string) (getenv('APP_ENV') ?: (getenv('ATLAS_ENV') ?: 'development')));
         if ($appEnv === 'production' && ($password === '' || strtolower($user) === 'root')) {
-            throw new RuntimeException('Lingkungan produksi mewajibkan konfigurasi akun database non-root dengan password di environment ATLAS_DB_*.');
+            throw new RuntimeException('The production environment requires a non-root database account with a password in the ATLAS_DB_* environment variables.');
         }
 
         // Port kosong berarti pakai port bawaan klien MySQL (3306), bukan DSN
@@ -95,7 +95,7 @@ function getDBConnection(): PDO {
             throw $e;
         }
         http_response_code(500);
-        $error = atlasWithErrorCode(['status' => 'error', 'message' => 'Koneksi database gagal. Hubungi administrator.']);
+        $error = atlasWithErrorCode(['status' => 'error', 'message' => 'Database connection failed. Contact the administrator.']);
         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || strpos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== false) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode($error);

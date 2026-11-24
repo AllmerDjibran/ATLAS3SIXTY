@@ -9,18 +9,18 @@ require_once __DIR__ . '/activityLog.php';
 
 // Menyimpan scene (termasuk upload panorama) hanya untuk admin/contributor.
 if (!isset($_SESSION['user'])) {
-    jsonError('Silakan login terlebih dahulu.', 401);
+    jsonError('Please sign in first.', 401);
 }
 if (($_SESSION['status'] ?? 'guest') !== 'approved'
     || !in_array($_SESSION['role'] ?? 'guest', ['admin', 'contributor'], true)) {
-    jsonError('Akses ditolak. Hanya admin dan contributor yang dapat menyimpan scene.', 403);
+    jsonError('Access denied. Only admins and contributors can save scenes.', 403);
 }
 
 $pdo = getDBConnection();
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        jsonError('Metode request tidak didukung.', 405);
+        jsonError('Request method not supported.', 405);
     }
 
     // Unggah panorama besar bisa lama; lepas lock sesi sebelum menyentuh berkas.
@@ -52,7 +52,7 @@ try {
         $raw = trim((string) ($_POST[$key] ?? ''));
         if ($raw === '') return null;
         if (!is_numeric($raw)) {
-            throw new Exception("Nilai $key harus berupa angka.", 422);
+            throw new Exception("Value $key must be a number.", 422);
         }
         return (float) $raw;
     };
@@ -71,7 +71,7 @@ try {
             ?: DateTime::createFromFormat('Y-m-d\TH:i:s', $captureDate)
             ?: DateTime::createFromFormat('Y-m-d', $captureDate);
         if ($parsedDate === false) {
-            throw new Exception("Format tanggal capture tidak valid.", 422);
+            throw new Exception("Invalid capture date format.", 422);
         }
     } else {
         $captureDate = null;
@@ -79,31 +79,31 @@ try {
 
     // Validasi Field Wajib
     if ($sceneId === '') {
-        throw new Exception("Scene ID wajib diisi.");
+        throw new Exception("Scene ID is required.");
     }
 
     // ID scene harus unik tanpa membedakan huruf besar/kecil.
     $dupe = $pdo->prepare('SELECT id FROM scenes WHERE scene_id COLLATE utf8mb4_unicode_ci = ? AND id <> ? LIMIT 1');
     $dupe->execute([$sceneId, $editId]);
     if ($dupe->fetch()) {
-        throw new Exception("ID scene \"$sceneId\" sudah dipakai scene lain.", 422);
+        throw new Exception("Scene ID \"$sceneId\" is already used by another scene.", 422);
     }
 
     // Koordinat boleh kosong (scene tanpa GPS); hanya nilai yang diisi yang divalidasi.
     if ($latitude !== null && ($latitude < -90 || $latitude > 90)) {
-        throw new Exception("Latitude harus berada di antara -90 dan 90.", 422);
+        throw new Exception("Latitude must be between -90 and 90.", 422);
     }
     if ($longitude !== null && ($longitude < -180 || $longitude > 180)) {
-        throw new Exception("Longitude harus berada di antara -180 dan 180.", 422);
+        throw new Exception("Longitude must be between -180 and 180.", 422);
     }
     if ($defaultPitch !== null && ($defaultPitch < -90 || $defaultPitch > 90)) {
-        throw new Exception("Default pitch harus berada di antara -90 dan 90.", 422);
+        throw new Exception("Default pitch must be between -90 and 90.", 422);
     }
     if ($hfov !== null && ($hfov <= 0 || $hfov > 360)) {
-        throw new Exception("HFOV harus berada di antara 1 dan 360 derajat.", 422);
+        throw new Exception("HFOV must be between 1 and 360 degrees.", 422);
     }
     if ($northOffset !== null && ($northOffset < 0 || $northOffset >= 360)) {
-        throw new Exception("Offset utara harus berada di antara 0 dan 359 derajat.", 422);
+        throw new Exception("North offset must be between 0 and 359 degrees.", 422);
     }
 
         // --- Mode Edit: Pastikan scene ada dan simpan path panorama lama ---
@@ -114,7 +114,7 @@ try {
             $oldData = $stmtOld->fetch(PDO::FETCH_ASSOC);
 
             if (!$oldData) {
-                throw new Exception("Scene tidak ditemukan.", 404);
+                throw new Exception("Scene not found.", 404);
             }
 
             $oldPanorama = $oldData['panorama'];
@@ -126,7 +126,7 @@ try {
 
         $uploadError = $_FILES['panoramaUpload']['error'] ?? UPLOAD_ERR_NO_FILE;
         if (!in_array($uploadError, [UPLOAD_ERR_OK, UPLOAD_ERR_NO_FILE], true)) {
-            throw new Exception('Unggah panorama gagal (kode ' . (int) $uploadError . '). Tidak ada perubahan yang disimpan.', 422);
+            throw new Exception('Panorama upload failed (code ' . (int) $uploadError . '). No changes were saved.', 422);
         }
         if ($uploadError === UPLOAD_ERR_OK) {
             $fileTmpPath = $_FILES['panoramaUpload']['tmp_name'];
@@ -136,24 +136,24 @@ try {
             // Validasi Ekstensi File
             $allowedExtensions = ['jpg', 'jpeg', 'png'];
             if (!in_array($fileExtension, $allowedExtensions)) {
-                throw new Exception("Format file tidak valid. Hanya diizinkan JPG, JPEG, dan PNG.");
+                throw new Exception("Invalid file format. Only JPG, JPEG, and PNG are allowed.");
             }
 
             // Validasi ukuran & isi file: harus benar-benar gambar JPEG/PNG
             if ($_FILES['panoramaUpload']['size'] > 50 * 1024 * 1024) {
-                throw new Exception("Ukuran file panorama maksimal 50 MB.");
+                throw new Exception("Panorama files can be at most 50 MB.");
             }
             $imageInfo = @getimagesize($fileTmpPath);
             if ($imageInfo === false || !in_array($imageInfo[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
-                throw new Exception("File bukan gambar JPG/PNG yang valid.");
+                throw new Exception("The file is not a valid JPG/PNG image.");
             }
             if (!uploadVerifyMime($fileTmpPath, ['image/jpeg', 'image/png'])) {
-                throw new Exception("Tipe konten file tidak sesuai (harus JPG/PNG).");
+                throw new Exception("File content type does not match (must be JPG/PNG).");
             }
             $fileExtension = $imageInfo[2] === IMAGETYPE_PNG ? 'png' : ($fileExtension === 'jpeg' ? 'jpeg' : 'jpg');
 
             if (uploadQuotaExceeded((int) $_FILES['panoramaUpload']['size'])) {
-                throw new Exception("Penyimpanan upload penuh. Hapus panorama lama atau hubungi administrator.", 413);
+                throw new Exception("Upload storage is full. Delete old panoramas or contact the administrator.", 413);
             }
 
             // Nama acak: uniqid() berbasis waktu mudah ditebak. 80 bit acak membuat
@@ -167,7 +167,7 @@ try {
 
             $dest_path = $uploadFileDir . $newFileName;
             if (!move_uploaded_file($fileTmpPath, $dest_path)) {
-                throw new Exception("Gagal memindahkan file yang diupload.");
+                throw new Exception("Could not move the uploaded file.");
             }
 
             // Relative path file baru
@@ -175,7 +175,7 @@ try {
             $panoramaPath    = $newPanoramaPath;
         } elseif ($editId <= 0) {
             // Mode Tambah Baru: File wajib ada
-            throw new Exception("File panorama wajib diupload dan tidak boleh error.");
+            throw new Exception("A panorama file is required and must upload without errors.");
         }
 
         // --- Eksekusi Database (INSERT atau UPDATE) ---
@@ -217,10 +217,10 @@ try {
                 ]);
 
                 if ($stmt->rowCount() === 0) {
-                    throw new Exception('Scene gagal diperbarui.');
+                    throw new Exception('Scene could not be updated.');
                 }
 
-                $message = 'Scene berhasil diperbarui.';
+                $message = 'Scene updated successfully.';
             } else {
                 // Query INSERT untuk mode Tambah Baru
                 $sql = "INSERT INTO scenes (scene_id, title, area, latitude, longitude, panorama, default_yaw, default_pitch, h_fov, north_offset, capture_date) 
@@ -242,7 +242,7 @@ try {
                 ]);
 
                 $savedId = (int) $pdo->lastInsertId();
-                $message = 'Scene berhasil ditambahkan.';
+                $message = 'Scene added successfully.';
             }
 
             $saved = $pdo->prepare('SELECT * FROM scenes WHERE id = ?');
@@ -259,7 +259,7 @@ try {
             // Balapan dua penyimpanan bisa lolos pemeriksaan awal; index unik
             // database menangkapnya sebagai duplicate key (MySQL 1062).
             if ($e instanceof PDOException && (int) ($e->errorInfo[1] ?? 0) === 1062) {
-                throw new Exception("ID scene \"$sceneId\" sudah dipakai scene lain.", 422);
+                throw new Exception("Scene ID \"$sceneId\" is already used by another scene.", 422);
             }
             throw $e;
         }
@@ -299,7 +299,7 @@ try {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(atlasWithErrorCode([
         'status' => 'error',
-        'message' => 'Terjadi kesalahan pada database.'
+        'message' => 'A database error occurred.'
     ]));
     exit;
 } catch (Exception $e) {

@@ -7,15 +7,15 @@
 // ==========================================
 
 const ACTIVITY_CATEGORIES = [
-    'auth' => 'Masuk & sesi',
-    'account' => 'Akun pengguna',
-    'scene' => 'Scene',
-    'link' => 'Tautan scene',
-    'tag' => 'Tag peralatan',
-    'observation' => 'Temuan',
-    'report' => 'Laporan',
-    'procedure' => 'Prosedur',
-    'settings' => 'Pengaturan',
+    'auth' => 'Sign-in & sessions',
+    'account' => 'User accounts',
+    'scene' => 'Scenes',
+    'link' => 'Scene links',
+    'tag' => 'Equipment tags',
+    'observation' => 'Observations',
+    'report' => 'Reports',
+    'procedure' => 'Procedures',
+    'settings' => 'Settings',
 ];
 
 const ACTIVITY_SEVERITIES = ['info', 'warning', 'critical'];

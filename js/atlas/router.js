@@ -7,10 +7,10 @@
 // ==========================================
 const AtlasShell = (() => {
   const TITLES = {
-    ringkasan: 'Ringkasan', viewer: 'Viewer 360°', temuan: 'Temuan', tag: 'Tag peralatan',
-    tautan: 'Tautan scene', scene: 'Scene', laporan: 'Laporan', prosedur: 'Prosedur',
-    pengguna: 'Pengguna', log: 'Log aktivitas', pengaturan: 'Pengaturan',
-    akun: 'Pengaturan akun',
+    ringkasan: 'Dashboard', viewer: '360° Viewer', temuan: 'Observations', tag: 'Equipment tags',
+    tautan: 'Scene links', scene: 'Scenes', laporan: 'Reports', prosedur: 'Procedures',
+    pengguna: 'Users', log: 'Activity log', pengaturan: 'Settings',
+    akun: 'Account settings',
   };
   const pages = {};
   const listeners = {};
@@ -52,7 +52,7 @@ const AtlasShell = (() => {
     const open = obs && obs.status === 'success' && obs.data ? Number(obs.data.open) || 0 : 0;
     if (count) {
       count.textContent = open ? String(open) : '';
-      count.setAttribute('aria-label', `${open} temuan belum selesai`);
+      count.setAttribute('aria-label', `${atlasPlural(open, 'open observation', 'open observations')}`);
     }
   }
 
@@ -82,9 +82,9 @@ const AtlasShell = (() => {
   }
 
   function errorView(route, message, code) {
-    const text = code ? `${message} (Kode ${code})` : message;
-    return `<div class="view"><div class="title-row"><div><h1>${escapeHtml(TITLES[route] || 'Halaman')}</h1></div></div>
-      <div class="error-box" role="alert"><span class="grow">${escapeHtml(text)}</span><button type="button" class="btn sm" data-retry>Coba lagi</button></div></div>`;
+    const text = code ? `${message} (Code ${code})` : message;
+    return `<div class="view"><div class="title-row"><div><h1>${escapeHtml(TITLES[route] || 'Page')}</h1></div></div>
+      <div class="error-box" role="alert"><span class="grow">${escapeHtml(text)}</span><button type="button" class="btn sm" data-retry>Try again</button></div></div>`;
   }
 
   async function route() {
@@ -118,7 +118,7 @@ const AtlasShell = (() => {
         confirmingLeave = true;
         let ok;
         try {
-          ok = await atlasConfirm({ title: 'Tinggalkan halaman ini?', message, confirmText: 'Tinggalkan', cancelText: 'Tetap di sini', danger: true });
+          ok = await atlasConfirm({ title: 'Leave this page?', message, confirmText: 'Leave', cancelText: 'Stay on page', danger: true });
         } finally { confirmingLeave = false; }
         if (!ok) return;
         history.replaceState(null, '', '#' + r);
@@ -142,15 +142,15 @@ const AtlasShell = (() => {
     try {
       await atlasEnsurePage(r);
       if (!context.isCurrent()) return;
-      if (!pages[r]) throw new Error('Halaman tidak tersedia.');
+      if (!pages[r]) throw new Error('Page not available.');
       active = pages[r];
       await active.render(sheet, context);
     } catch (e) {
       if (!context.isCurrent()) return;
-      console.error('[atlas] gagal merender', r, e);
+      console.error('[atlas] render failed', r, e);
       // Galat dari atlasRequire sudah memuat kodenya; galat lain diberi kode klien.
-      const message = e.message || 'Halaman gagal dimuat. Coba lagi.';
-      const code = e.atlasCode ? '' : (/^Gagal memuat /.test(message) ? 'E-005' : 'E-004');
+      const message = e.message || 'The page could not be loaded. Try again.';
+      const code = e.atlasCode ? '' : (/^Could not load /.test(message) ? 'E-005' : 'E-004');
       sheet.innerHTML = errorView(r, message, code);
       sheet.querySelector('[data-retry]')?.addEventListener('click', () => api.refresh());
     }
@@ -179,7 +179,7 @@ const AtlasShell = (() => {
     const btn = document.getElementById('btnThemeToggle');
     if (!btn) return;
     btn.setAttribute('aria-checked', dark ? 'true' : 'false');
-    btn.title = dark ? 'Tema gelap aktif — ganti ke tema terang' : 'Tema terang aktif — ganti ke tema gelap';
+    btn.title = dark ? 'Dark theme on — switch to light theme' : 'Light theme on — switch to dark theme';
   }
 
   function toggleTheme() {

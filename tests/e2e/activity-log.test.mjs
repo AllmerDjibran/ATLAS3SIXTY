@@ -30,7 +30,7 @@ test('admin melihat log aktivitas, filter kategori, dan detail', async () => {
     return link ? { label: link.textContent.trim(), current: link.getAttribute('aria-current') } : null;
   });
   assert.ok(nav, 'menu Log aktivitas harus ada untuk admin');
-  assert.match(nav.label, /Log aktivitas/i);
+  assert.match(nav.label, /Activity log/i);
   assert.equal(nav.current, 'page');
 
   await page.waitFor(() => document.querySelectorAll('.log-table tbody tr.log-row').length > 0, { timeout: 15000 });
@@ -41,19 +41,19 @@ test('admin melihat log aktivitas, filter kategori, dan detail', async () => {
     csv: document.querySelector('#logCsv')?.getAttribute('href') || '',
     card: document.querySelector('.log-results')?.classList.contains('page-table'),
   }));
-  assert.equal(head.title, 'Log aktivitas');
-  assert.match(head.sub, /aktivitas dalam 24 jam terakhir/);
+  assert.equal(head.title, 'Activity log');
+  assert.match(head.sub, /in the last 24 hours/);
   assert.match(head.csv, /activityLogController\.php\?/);
   assert.match(head.csv, /format=csv/);
   assert.equal(head.card, true, 'daftar log harus memakai kartu yang bisa digulir');
 
   const all = await rows();
   assert.ok(all.every((r) => r.user.includes('admin')), 'baris awal harus berisi pengguna yang login');
-  assert.ok(all.some((r) => /Masuk berhasil/.test(r.text)), 'login admin harus tercatat');
+  assert.ok(all.some((r) => /Signed in/.test(r.text)), 'login admin harus tercatat');
 
   // Filter kategori: pilih "Masuk & sesi" dan pastikan hanya kategori itu tampil.
   await page.eval(() => { const s = document.getElementById('logCat'); s.value = 'auth'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-  await page.waitFor(() => [...document.querySelectorAll('.log-table tbody tr.log-row')].every((tr) => /Masuk & sesi/.test(tr.children[2].textContent)), { timeout: 15000 }, 'filter kategori');
+  await page.waitFor(() => [...document.querySelectorAll('.log-table tbody tr.log-row')].every((tr) => /Sign-in & sessions/.test(tr.children[2].textContent)), { timeout: 15000 }, 'filter kategori');
   assert.ok((await rows()).length > 0, 'filter auth harus tetap menampilkan catatan login');
 
   // Filter pencarian yang tidak cocok memberi keadaan kosong.

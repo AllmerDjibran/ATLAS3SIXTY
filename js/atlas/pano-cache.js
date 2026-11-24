@@ -26,7 +26,7 @@
   function db() {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      if (!('indexedDB' in window)) { reject(new Error('IndexedDB tidak tersedia')); return; }
+      if (!('indexedDB' in window)) { reject(new Error('IndexedDB is not available')); return; }
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
         const d = req.result;
@@ -36,7 +36,7 @@
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error || new Error('IndexedDB gagal dibuka'));
+      req.onerror = () => reject(req.error || new Error('IndexedDB could not be opened'));
     });
     return dbPromise;
   }
@@ -99,7 +99,7 @@
     el.classList.remove('hidden', 'is-download', 'is-load', 'is-indeterminate');
     el.classList.add(mode === 'download' ? 'is-download' : 'is-load');
     const text = el.querySelector('.pano-status-text');
-    if (text) text.textContent = mode === 'download' ? 'Mengunduh panorama…' : 'Memuat panorama…';
+    if (text) text.textContent = mode === 'download' ? 'Downloading panorama…' : 'Loading panorama…';
     const fill = el.querySelector('.pano-status-fill');
     if (fill) fill.style.width = '0%';
     const detail = el.querySelector('.pano-status-detail');
@@ -138,7 +138,7 @@
         if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
         else reject(new Error('HTTP ' + xhr.status));
       };
-      xhr.onerror = () => reject(new Error('Jaringan gagal'));
+      xhr.onerror = () => reject(new Error('Network failed'));
       xhr.send();
     });
   }
@@ -179,7 +179,7 @@
       trimMemory(key);
       return objectUrl;
     })().catch((err) => {
-      console.warn('Cache panorama dilewati:', err);
+      console.warn('Panorama cache skipped:', err);
       if (key === activeKey) show('load');
       return path;
     }).finally(() => { pending.delete(key); });

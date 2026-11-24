@@ -12,5 +12,13 @@ echo "== Unit test JavaScript =="
 node "$ROOT/tests/js/utils.test.js"
 
 echo
+echo "== Teks antarmuka berbahasa Inggris =="
+node "$ROOT/tests/js/english-ui.test.js"
+
+echo
+echo "== Kode galat tetap sama dengan baseline =="
+php "$ROOT/tests/fixtures/error_code_inventory.php" --check "$ROOT/tests/fixtures/error-codes-baseline.json"
+
+echo
 echo "== Tes integrasi API =="
 bash "$ROOT/tests/api.sh"

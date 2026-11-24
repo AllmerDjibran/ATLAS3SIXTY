@@ -17,10 +17,10 @@ function prrFail(string $message, int $status = 422): void {
 }
 
 if (!isset($_SESSION['user'])) {
-    prrFail('Silakan login terlebih dahulu.', 401);
+    prrFail('Please sign in first.', 401);
 }
 if (($_SESSION['role'] ?? '') !== 'admin' || ($_SESSION['status'] ?? '') !== 'approved') {
-    prrFail('Akses ditolak. Hanya admin yang dapat mengelola akun.', 403);
+    prrFail('Access denied. Only admins can manage accounts.', 403);
 }
 $pdo = getDBConnection();
 
@@ -35,13 +35,13 @@ if ($method === 'GET') {
     prrRespond(['status' => 'success', 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
 }
 if ($method !== 'POST') {
-    prrFail('Metode request tidak didukung.', 405);
+    prrFail('Request method not supported.', 405);
 }
 
 $action = $_POST['action'] ?? '';
 $id = (int) ($_POST['id'] ?? 0);
 if ($id <= 0) {
-    prrFail('ID permintaan tidak valid.');
+    prrFail('Invalid request ID.');
 }
 
 // Satu permintaan per akun: cari lewat id permintaan, lalu pastikan masih terbuka.
@@ -52,7 +52,7 @@ $stmt = $pdo->prepare("SELECT r.id, r.user_id, r.username, u.password AS hash
 $stmt->execute([$id]);
 $request = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$request) {
-    prrFail('Permintaan reset tidak ditemukan (mungkin sudah ditangani).', 404);
+    prrFail('Reset request not found (it may have been handled already).', 404);
 }
 
 try {
@@ -60,14 +60,14 @@ try {
         $pdo->prepare('UPDATE password_reset_requests SET handled_at = UTC_TIMESTAMP(), handled_by = ? WHERE id = ?')
             ->execute([(string) $_SESSION['user'], $id]);
         activityLog($pdo, 'account', 'account.password_request_done',
-            "Menandai selesai permintaan reset kata sandi '{$request['username']}'.");
-        prrRespond(['status' => 'success', 'message' => 'Permintaan ditandai selesai.']);
+            "Marked password reset request for '{$request['username']}' as done.");
+        prrRespond(['status' => 'success', 'message' => 'Request marked as done.']);
     }
 
     if ($action === 'reset_password') {
         $newPass = (string) ($_POST['new_password'] ?? '');
         if ((int) $request['user_id'] <= 0 || !is_string($request['hash'])) {
-            prrFail('Akun tidak ditemukan.', 404);
+            prrFail('Account not found.', 404);
         }
         $passwordError = pv_passwordPolicyError((string) $request['username'], $newPass);
         if ($passwordError !== null) {
@@ -90,7 +90,7 @@ try {
             throw $txErr;
         }
         activityLog($pdo, 'account', 'account.password_reset',
-            "Mereset kata sandi akun '{$request['username']}' dari permintaan lupa kata sandi.", [
+            "Reset the password of account '{$request['username']}' from a forgot-password request.", [
                 'target' => (string) $request['username'],
             ], [
                 'severity' => 'warning',
@@ -99,13 +99,13 @@ try {
             ]);
         prrRespond([
             'status' => 'success',
-            'message' => 'Kata sandi akun berhasil diperbarui.',
+            'message' => 'Account password updated successfully.',
             'username' => $request['username'],
         ]);
     }
 
-    prrFail('Aksi tidak dikenal.', 405);
+    prrFail('Unknown action.', 405);
 } catch (PDOException $e) {
     error_log('[passwordResetController] ' . $e->getMessage());
-    prrFail('Terjadi kesalahan pada database.', 500);
+    prrFail('A database error occurred.', 500);
 }

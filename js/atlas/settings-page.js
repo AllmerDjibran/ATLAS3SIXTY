@@ -17,50 +17,50 @@
     const piPoints = atlasRequire(tg).filter((t) => t.pi_tag).length;
     const smMissingPublicBase = (m.smtp_host || '').trim() !== '' && !(m.public_base || '').trim();
     const inp = (id, label, v, extra = '') => `<div class="field"><label for="${id}">${label}</label><input class="input" id="${id}" value="${esc(v ?? '')}" ${extra}></div>`;
-    const passPh = (has, env) => (env ? 'Dikelola lewat environment server'
-      : (has ? 'Tersimpan. Isi untuk mengganti' : 'Belum diisi'));
+    const passPh = (has, env) => (env ? 'Managed through a server environment variable'
+      : (has ? 'Saved. Fill in to replace' : 'Not set'));
 
     sheet.innerHTML = `<div class="view settings-view">
-      <section class="page-head settings-head"><div class="title-row"><div><h1>Pengaturan</h1><p class="sub">Berlaku untuk semua pengguna. Hanya admin yang bisa mengubah.</p></div></div></section>
+      <section class="page-head settings-head"><div class="title-row"><div><h1>Settings</h1><p class="sub">Applies to all users. Only admins can change them.</p></div></div></section>
 
       <div class="settings-row">
-        <div class="label-col"><h2>PI Historian</h2><p>Nilai live di Viewer dibaca lewat server ATLAS. Browser tidak pernah menghubungi PI langsung.</p>
-          <div class="summary well"><p class="small muted">${piPoints} tag punya titik PI. Nilai dibaca dari PI Web API memakai pengaturan di samping.</p></div></div>
+        <div class="label-col"><h2>PI Historian</h2><p>Live values in the Viewer are read through the ATLAS server. The browser never contacts PI directly.</p>
+          <div class="summary well"><p class="small muted">${atlasPlural(piPoints, 'tag has', 'tags have')} a PI point. Values are read from PI Web API using the settings alongside.</p></div></div>
         <form class="settings-panel" id="piForm" novalidate>
-          ${inp('piUrl', `Alamat PI Web API${star}`, p.baseUrl, 'placeholder="https://server/piwebapi" aria-required="true"')}
-          <div class="form-grid">${inp('piUser', `Nama pengguna${star}`, p.username, 'autocomplete="off" aria-required="true"')}
-            <div class="field"><label for="piPass">Kata sandi${p.hasPassword ? '' : star}</label><input class="input" id="piPass" type="password" autocomplete="new-password" placeholder="${passPh(p.hasPassword, p.passwordManagedByEnv)}" aria-describedby="piPass-h" aria-required="${p.hasPassword ? 'false' : 'true'}" ${p.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="piPass-h">${p.passwordManagedByEnv ? 'Dikelola lewat environment ATLAS_PI_PASSWORD di server.' : 'Tidak pernah dikirim kembali ke browser.'}</span></div></div>
+          ${inp('piUrl', `PI Web API address${star}`, p.baseUrl, 'placeholder="https://server/piwebapi" aria-required="true"')}
+          <div class="form-grid">${inp('piUser', `Username${star}`, p.username, 'autocomplete="off" aria-required="true"')}
+            <div class="field"><label for="piPass">Password${p.hasPassword ? '' : star}</label><input class="input" id="piPass" type="password" autocomplete="new-password" placeholder="${passPh(p.hasPassword, p.passwordManagedByEnv)}" aria-describedby="piPass-h" aria-required="${p.hasPassword ? 'false' : 'true'}" ${p.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="piPass-h">${p.passwordManagedByEnv ? 'Managed through the ATLAS_PI_PASSWORD environment variable on the server.' : 'Never sent back to the browser.'}</span></div></div>
           <div class="form-grid">
-            <div class="field"><label for="piPoll">Interval baca</label><div class="inline-unit"><input class="input" id="piPoll" style="width:96px" value="${p.pollInterval ?? 60}" inputmode="numeric"><span class="muted">detik</span></div><span class="hint">5 sampai 3600 detik.</span></div>
-            <div class="field"><label for="piStale">Nilai dianggap expired setelah</label><div class="inline-unit"><input class="input" id="piStale" style="width:96px" value="${p.staleMinutes ?? 5}" inputmode="numeric"><span class="muted">menit</span></div><span class="hint">Batas bawaan untuk tag yang tidak punya batas sendiri.</span></div>
+            <div class="field"><label for="piPoll">Read interval</label><div class="inline-unit"><input class="input" id="piPoll" style="width:96px" value="${p.pollInterval ?? 60}" inputmode="numeric"><span class="muted">seconds</span></div><span class="hint">5 to 3600 seconds.</span></div>
+            <div class="field"><label for="piStale">Values are considered stale after</label><div class="inline-unit"><input class="input" id="piStale" style="width:96px" value="${p.staleMinutes ?? 5}" inputmode="numeric"><span class="muted">minutes</span></div><span class="hint">Default limit for tags without their own limit.</span></div>
           </div>
-          <label class="switch-row"><span class="t"><b>Abaikan verifikasi sertifikat TLS</b><p>Hanya untuk server PI dengan sertifikat buatan sendiri.</p></span><span class="toggle"><input type="checkbox" id="piTls" ${p.insecureTls ? 'checked' : ''} aria-label="Abaikan verifikasi sertifikat TLS"><span></span></span></label>
+          <label class="switch-row"><span class="t"><b>Skip TLS certificate verification</b><p>Only for PI servers with self-signed certificates.</p></span><span class="toggle"><input type="checkbox" id="piTls" ${p.insecureTls ? 'checked' : ''} aria-label="Skip TLS certificate verification"><span></span></span></label>
           ${piTestText ? `<div class="well small" id="piTestResult" role="status">${esc(piTestText)}</div>` : ''}
-          <div class="foot"><button type="button" class="btn" id="piTest">Uji koneksi</button><button type="submit" class="btn primary" id="piSave">Simpan</button></div>
+          <div class="foot"><button type="button" class="btn" id="piTest">Test connection</button><button type="submit" class="btn primary" id="piSave">Save</button></div>
         </form>
       </div>
 
       <div class="settings-row">
-        <div class="label-col"><h2>Email laporan</h2><p>Server SMTP untuk mengirim laporan dari layar Laporan.</p>
-          <div class="summary well"><p class="small">Pengirim: <b>${esc(m.smtp_from || m.smtp_user || 'belum diisi')}</b></p>
-            <p class="small muted" style="margin-top:4px">${lastMail ? `Terakhir terkirim ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'Belum ada email terkirim.'}</p></div></div>
+        <div class="label-col"><h2>Report email</h2><p>SMTP server for sending reports from the Reports page.</p>
+          <div class="summary well"><p class="small">Sender: <b>${esc(m.smtp_from || m.smtp_user || 'not set')}</b></p>
+            <p class="small muted" style="margin-top:4px">${lastMail ? `Last sent ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'No emails sent yet.'}</p></div></div>
         <form class="settings-panel" id="smForm" novalidate>
           ${smMissingPublicBase ? `<div class="alert warning small" style="margin-bottom:12px;padding:10px 12px;background:rgba(217,119,6,0.1);border-left:3px solid #d97706;border-radius:4px;display:flex;align-items:flex-start;gap:8px" role="alert">
             <span style="font-size:16px;line-height:1">⚠️</span>
-            <div><b>URL Publik Laporan Belum Disetel</b><br>
-            Tautan laporan dalam email akan menggunakan host lokal pengirim yang mungkin tidak dapat diakses penerima di luar jaringan. Disarankan mengisi <i>URL Publik Aplikasi</i> di bawah.</div>
+            <div><b>Public report URL not set</b><br>
+            Report links in emails will use the sender's local host, which recipients outside the network may not be able to reach. Fill in <i>Public app URL</i> below.</div>
           </div>` : ''}
-          <div class="form-grid">${inp('smHost', `Host SMTP${star}`, m.smtp_host, 'aria-required="true"')}${inp('smPort', 'Port', m.smtp_port, 'inputmode="numeric"')}${inp('smUser', `Nama pengguna${star}`, m.smtp_user, 'autocomplete="off" aria-required="true"')}
-            <div class="field"><label for="smPass">Kata sandi${m.hasPassword ? '' : star}</label><input class="input" id="smPass" type="password" autocomplete="new-password" placeholder="${passPh(m.hasPassword, m.passwordManagedByEnv)}" aria-describedby="smPass-h" aria-required="${m.hasPassword ? 'false' : 'true'}" ${m.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="smPass-h">${m.passwordManagedByEnv ? 'Dikelola lewat environment ATLAS_SMTP_PASSWORD di server.' : ''}</span></div></div>
-          ${inp('smFrom', `Alamat pengirim${star}`, m.smtp_from, 'autocomplete="off" aria-required="true"')}
-          ${inp('smPublicBase', 'URL Publik Aplikasi (mis. https://atlas.pertamina.com)', m.public_base, 'placeholder="https://atlas.pertamina.com"')}
-          <label class="switch-row"><span class="t"><b>Pakai TLS (STARTTLS)</b><p>Port 465 otomatis memakai SMTPS.</p></span><span class="toggle"><input type="checkbox" id="smTls" ${m.use_tls ? 'checked' : ''} aria-label="Pakai TLS"><span></span></span></label>
-          <div class="foot"><button type="button" class="btn" id="smTest">Kirim email uji</button><button type="submit" class="btn primary" id="smSave">Simpan</button></div>
+          <div class="form-grid">${inp('smHost', `Host SMTP${star}`, m.smtp_host, 'aria-required="true"')}${inp('smPort', 'Port', m.smtp_port, 'inputmode="numeric"')}${inp('smUser', `Username${star}`, m.smtp_user, 'autocomplete="off" aria-required="true"')}
+            <div class="field"><label for="smPass">Password${m.hasPassword ? '' : star}</label><input class="input" id="smPass" type="password" autocomplete="new-password" placeholder="${passPh(m.hasPassword, m.passwordManagedByEnv)}" aria-describedby="smPass-h" aria-required="${m.hasPassword ? 'false' : 'true'}" ${m.passwordManagedByEnv ? 'disabled' : ''}><span class="hint" id="smPass-h">${m.passwordManagedByEnv ? 'Managed through the ATLAS_SMTP_PASSWORD environment variable on the server.' : ''}</span></div></div>
+          ${inp('smFrom', `Sender address${star}`, m.smtp_from, 'autocomplete="off" aria-required="true"')}
+          ${inp('smPublicBase', 'Public app URL (e.g. https://atlas.pertamina.com)', m.public_base, 'placeholder="https://atlas.pertamina.com"')}
+          <label class="switch-row"><span class="t"><b>Use TLS (STARTTLS)</b><p>Port 465 uses SMTPS automatically.</p></span><span class="toggle"><input type="checkbox" id="smTls" ${m.use_tls ? 'checked' : ''} aria-label="Use TLS"><span></span></span></label>
+          <div class="foot"><button type="button" class="btn" id="smTest">Send test email</button><button type="submit" class="btn primary" id="smSave">Save</button></div>
         </form>
       </div>
     </div>`;
 
-    const NO_CHANGE = 'Tidak ada perubahan untuk disimpan';
+    const NO_CHANGE = 'No changes to save';
 
     // ---------- PI ----------
     const piForm = sheet.querySelector('#piForm'), piBase = atlasSnapshot(piForm);
@@ -73,7 +73,7 @@
       if (atlasToast.respond(r)) { piTestText = null; AtlasShell.refresh(); }
     });
     sheet.querySelector('#piTest').addEventListener('click', async () => {
-      if (atlasIsDirty(piForm, piBase)) { atlasToast.warning('Simpan pengaturan PI dulu, lalu uji koneksi.'); return; }
+      if (atlasIsDirty(piForm, piBase)) { atlasToast.warning('Save the PI settings first, then test the connection.'); return; }
       const r = await atlasApi('piController.php?action=test');
       if (r.status !== 'success') { atlasToast.respond(r); return; }
       piTestText = r.message;
@@ -92,12 +92,12 @@
       if (atlasToast.respond(r)) AtlasShell.refresh();
     });
     sheet.querySelector('#smTest').addEventListener('click', async () => {
-      if (atlasIsDirty(smForm, smBase)) { atlasToast.warning('Simpan pengaturan email dulu, lalu kirim email uji.'); return; }
+      if (atlasIsDirty(smForm, smBase)) { atlasToast.warning('Save the email settings first, then send a test email.'); return; }
       const to = (m.smtp_from || m.smtp_user || '').trim();
-      if (!to) { atlasToast.warning('Isi alamat pengirim dulu. Email uji dikirim ke alamat itu.'); return; }
+      if (!to) { atlasToast.warning('Fill in the sender address first. The test email is sent to that address.'); return; }
       const now = atlasLocalIso(AtlasClock.now());
-      const html = `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;font-size:13px;color:#131416;padding:16px"><p style="margin:0 0 8px">Email uji dari ATLAS 3SIXTY.</p><p style="margin:0;color:#5d5f60">Dikirim ${esc(atlasFmt.dateTime(now))} lewat ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. Bila email ini sampai, pengaturan SMTP sudah benar.</p></div>`;
-      const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'send_email', to: [to], subject: 'Email uji ATLAS 3SIXTY', html } });
+      const html = `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;font-size:13px;color:#131416;padding:16px"><p style="margin:0 0 8px">Test email from ATLAS 3SIXTY.</p><p style="margin:0;color:#5d5f60">Sent ${esc(atlasFmt.dateTime(now))} via ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. If this email arrives, the SMTP settings are correct.</p></div>`;
+      const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'send_email', to: [to], subject: 'ATLAS 3SIXTY test email', html } });
       if (atlasToast.respond(r)) AtlasShell.refresh();
     });
   }

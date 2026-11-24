@@ -44,7 +44,7 @@ $pvSessionJson = json_encode([
 ?>
 
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
     <head>
         <?php include('partials/head.php'); ?>
         <?php if ($isLoggedIn): ?>

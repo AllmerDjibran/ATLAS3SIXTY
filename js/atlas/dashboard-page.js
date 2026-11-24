@@ -8,15 +8,15 @@
 
   // Warna grafik hanya dari token; nama status dan peran ditampilkan dengan label Indonesia.
   const STATUS_COLOR = { Open: 'var(--status-open)', 'In Progress': 'var(--chart-1)', Closed: 'var(--positive)' };
-  const ROLE_COLOR = { Admin: 'var(--chart-mark)', Kontributor: 'var(--chart-1)', Pengunjung: 'var(--muted)', Menunggu: 'var(--negative)' };
-  const ROLE_LABEL = { Admin: 'Admin', Kontributor: 'Kontributor', Pengunjung: 'Pengunjung', Menunggu: 'Menunggu' };
-  const PASS_COLOR = { Lulus: 'var(--positive)', 'Tidak lulus': 'var(--negative)' };
+  const ROLE_COLOR = { Admin: 'var(--chart-mark)', Contributor: 'var(--chart-1)', Visitor: 'var(--muted)', Pending: 'var(--negative)' };
+  const ROLE_LABEL = { Admin: 'Admin', Contributor: 'Contributor', Visitor: 'Visitor', Pending: 'Pending' };
+  const PASS_COLOR = { Passed: 'var(--positive)', 'Not passed': 'var(--negative)' };
 
   async function render(sheet) {
     const admin = AtlasShell.isAdmin();
     const [db, ob] = await Promise.all([atlasApi('dashboardController.php'), atlasApi('observationController.php')]);
     if (db.status !== 'success') {
-      sheet.innerHTML = `<div class="view"><div class="title-row"><div><h1>Ringkasan</h1></div></div><div class="error-box" role="alert"><span class="grow">Gagal memuat ringkasan: ${escapeHtml(atlasErrText(db, 'galat tidak dikenal'))}.</span><button type="button" class="btn sm" id="dashReload">Coba lagi</button></div></div>`;
+      sheet.innerHTML = `<div class="view"><div class="title-row"><div><h1>Dashboard</h1></div></div><div class="error-box" role="alert"><span class="grow">Could not load the dashboard: ${escapeHtml(atlasErrText(db, 'unknown error'))}.</span><button type="button" class="btn sm" id="dashReload">Try again</button></div></div>`;
       sheet.querySelector('#dashReload').addEventListener('click', () => AtlasShell.refresh());
       return;
     }
@@ -25,15 +25,15 @@
     const open = obs.filter((o) => o.status !== 'Closed');
     const overdue = open.filter((o) => { const d = atlasFmt.relativeDue(o.due_date); return d && d.overdue; });
     const sentence = overdue.length
-      ? `<strong>${overdue.length} temuan lewat tenggat:</strong> ${overdue.slice(0, 2).map((o) => `${escapeHtml(o.title)} (${-atlasFmt.relativeDue(o.due_date).days} hari)`).join(' dan ')}${overdue.length > 2 ? ` dan ${overdue.length - 2} lainnya` : ''}.`
-      : 'Tidak ada temuan yang lewat tenggat.';
+      ? `<strong>${atlasPlural(overdue.length, 'observation', 'observations')} overdue:</strong> ${overdue.slice(0, 2).map((o) => `${escapeHtml(o.title)} (${atlasPlural(-atlasFmt.relativeDue(o.due_date).days, 'day', 'days')})`).join(' and ')}${overdue.length > 2 ? ` and ${overdue.length - 2} more` : ''}.`
+      : 'No overdue observations.';
     const queueRow = (o) => {
       const d = atlasFmt.relativeDue(o.due_date);
       return `<div class="queue-row">
         <span>${plate(o.scene_code)}</span>
         <span class="what"><a class="qlink" href="#viewer" data-obs="${o.id}" data-scene="${o.scene_id}">${escapeHtml(o.title)}</a><span>${atlasObsTypeHtml(o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></span>
         <span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span>
-        <span class="due">${d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span>${escapeHtml(atlasFmt.dateShort(o.due_date))}</span>` : '<span class="dash">Tanpa tenggat</span>'}</span>
+        <span class="due">${d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span>${escapeHtml(atlasFmt.dateShort(o.due_date))}</span>` : '<span class="dash">No due date</span>'}</span>
       </div>`;
     };
 
@@ -43,14 +43,14 @@
     const kpi = (icon, accent, label, value, sub, cls = '') => `<div class="kpi" style="--kpi-accent:${accent}"><div class="kpi-head"><span class="l">${label}</span><span class="kpi-ico">${atlasIcon(icon, 15)}</span></div><div class="v num ${cls}">${value}</div><div class="s">${sub}</div></div>`;
     const dash = '<span class="dash">-</span>';
     const kpis = [
-      kpi('scene', 'var(--dash-scene)', 'Scene panorama', k.scenes, `${k.scenesWithGps} punya GPS · ${k.areas} area`),
-      kpi('tags', 'var(--dash-tag)', 'Tag peralatan', k.tags, `di ${k.tagScenes} scene`),
-      kpi('observations', 'var(--dash-obs)', 'Temuan', k.observations, `${k.openObs} terbuka, ${k.overdueObs} lewat tenggat`),
-      kpi('users', 'var(--dash-users)', 'Pengguna aktif', k.activeUsers ?? dash, `aktif dalam ${k.idleMinutes} menit terakhir`),
-      kpi('reports', 'var(--dash-docs)', 'Dokumen tersimpan', k.savedDocuments ?? dash, 'di pustaka Laporan'),
-      kpi('flask', 'var(--dash-scenario)', 'Skenario', k.scenarios, `${k.simRuns || 0} run`),
-      kpi('gauge', 'var(--dash-score)', 'Rata-rata skor simulasi', hasRuns ? `${k.avgSimScore}%` : dash, hasRuns ? `${k.passedRuns || 0} lulus · ${failed} tidak lulus` : 'Belum ada run', hasRuns ? (k.avgSimScore >= 80 ? 'pos' : 'neg') : ''),
-      kpi('clipboard', 'var(--dash-report)', 'Item laporan', k.rpTemplates + (k.rpSnippets || 0), `${k.rpTemplates} template · ${k.rpSnippets || 0} bagian`),
+      kpi('scene', 'var(--dash-scene)', 'Panorama scenes', k.scenes, `${k.scenesWithGps} with GPS · ${atlasPlural(k.areas, 'area', 'areas')}`),
+      kpi('tags', 'var(--dash-tag)', 'Equipment tags', k.tags, `in ${atlasPlural(k.tagScenes, 'scene', 'scenes')}`),
+      kpi('observations', 'var(--dash-obs)', 'Observations', k.observations, `${k.openObs} open, ${k.overdueObs} overdue`),
+      kpi('users', 'var(--dash-users)', 'Active users', k.activeUsers ?? dash, `active in the last ${atlasPlural(k.idleMinutes, 'minute', 'minutes')}`),
+      kpi('reports', 'var(--dash-docs)', 'Saved documents', k.savedDocuments ?? dash, 'in the Reports library'),
+      kpi('flask', 'var(--dash-scenario)', 'Scenarios', k.scenarios, atlasPlural(k.simRuns || 0, 'run', 'runs')),
+      kpi('gauge', 'var(--dash-score)', 'Average simulation score', hasRuns ? `${k.avgSimScore}%` : dash, hasRuns ? `${k.passedRuns || 0} passed · ${failed} not passed` : 'No runs yet', hasRuns ? (k.avgSimScore >= 80 ? 'pos' : 'neg') : ''),
+      kpi('clipboard', 'var(--dash-report)', 'Report items', k.rpTemplates + (k.rpSnippets || 0), `${atlasPlural(k.rpTemplates, 'template', 'templates')} · ${atlasPlural(k.rpSnippets || 0, 'section', 'sections')}`),
     ].join('');
 
     const passRate = hasRuns ? Math.round((k.passedRuns || 0) / k.simRuns * 100) : 0;
@@ -58,35 +58,35 @@
     const pendingCount = admin ? k.pendingUsers || 0 : 0;
     const activity = st.activity.length
       ? `<ul class="activity" id="activity">${st.activity.map((a) => `<li><span class="act-dot k-${escapeHtml(a.kind)}" aria-hidden="true"></span><span class="t">${escapeHtml(a.text)}</span><time class="muted num">${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(a.time)))}</time></li>`).join('')}</ul>`
-      : '<p class="muted chart-empty">Belum ada aktivitas.</p>';
+      : '<p class="muted chart-empty">No activity yet.</p>';
     const section = (id, title, body, span, extra = '') => `<section class="panel ${span}" aria-labelledby="${id}"><div class="panel-head"><h2 id="${id}">${title}</h2>${extra}</div><div class="panel-body">${body}</div></section>`;
 
     sheet.innerHTML = `<div class="view dashboard-view">
       <div class="title-row">
-        <div><h1>Ringkasan</h1><p class="sub">${sentence}</p></div>
-        <div class="actions"><span class="fresh">Diperbarui ${escapeHtml(atlasFmt.time(atlasUtcLocal(db.generatedAt)))}</span>
-          <button type="button" class="btn text" id="dashReload">${atlasIcon('refresh')}Muat ulang</button>
-          ${AtlasShell.canWrite() ? '<button type="button" class="btn primary" id="recordObs" data-requires="write">Catat temuan</button>' : ''}</div>
+        <div><h1>Dashboard</h1><p class="sub">${sentence}</p></div>
+        <div class="actions"><span class="fresh">Updated ${escapeHtml(atlasFmt.time(atlasUtcLocal(db.generatedAt)))}</span>
+          <button type="button" class="btn text" id="dashReload">${atlasIcon('refresh')}Reload</button>
+          ${AtlasShell.canWrite() ? '<button type="button" class="btn primary" id="recordObs" data-requires="write">Record observation</button>' : ''}</div>
       </div>
       <div class="kpi-row" id="kpiRow">${kpis}</div>
       <div class="grid-12">
-        ${section('h-queue', 'Perlu ditindak', open.length ? open.slice(0, 6).map(queueRow).join('') : '<div class="empty"><span class="grow">Tidak ada temuan yang perlu ditindak. Temuan baru dicatat dari Viewer.</span><a class="btn sm" href="#viewer">Buka Viewer</a></div>', 'span-8',
-          `<span class="muted">${open.length} belum selesai, urut tenggat</span><span class="right"><a class="link" href="#temuan">Lihat semua temuan</a></span>`).replace('<div class="panel-body">', '<div class="panel-body" id="queue">')}
-        ${section('h-status', 'Temuan per status', atlasRing(st.obsByStatus, STATUS_COLOR, { label: 'Temuan per status', names: atlasStatusLabel }), 'span-4')}
-        ${section('h-tags', 'Tag per scene (8 teratas)', atlasBars(st.tagsPerScene), admin ? 'span-8' : 'span-12')}
-        ${admin ? section('h-users', 'Pengguna per peran', atlasRing(st.usersByRole, ROLE_COLOR, { label: 'Pengguna per peran', names: ROLE_LABEL })
-          + (pendingCount ? `<p class="pending-line" id="pendingNotice">${pendingCount} akun menunggu persetujuan. <a class="link" href="#pengguna">Tinjau</a></p>` : ''), 'span-4') : ''}
-        ${section('h-simperf', 'Performa simulasi', `<div class="strip-figs">${fig(k.scenarios, 'Skenario')}${fig(k.simRuns || 0, 'Total run')}${fig(hasRuns ? `${k.avgSimScore}%` : '-', 'Rata-rata skor')}${fig(hasRuns ? `${passRate}%` : '-', 'Tingkat lulus')}</div>
-          ${hasRuns ? `<div class="sim-split"><div><h3 class="section-title">Run per skenario</h3>${atlasBars(st.simRunsPerScenario)}</div>
-            <div>${atlasRing([{ name: 'Lulus', value: k.passedRuns || 0 }, { name: 'Tidak lulus', value: failed }], PASS_COLOR, { label: 'Hasil run' })}</div></div>` : '<p class="muted chart-empty">Belum ada run simulasi.</p>'}`, 'span-8 stretch',
-          '<span class="right"><a class="link" href="#prosedur">Buka Prosedur</a></span>')}
-        ${section('h-docs', 'Dokumen tersimpan', `<div class="strip-figs">${fig(k.savedDocuments || 0, 'Berkas')}${fig(st.savedDocsFolders.length, 'Folder')}</div>
-          ${st.savedDocsFolders.length ? `<h3 class="section-title">Per folder</h3>${atlasBars(st.savedDocsFolders)}` : '<p class="muted chart-empty">Belum ada dokumen tersimpan.</p>'}`, 'span-4 stretch',
-          '<span class="right"><a class="link" href="#laporan">Buka Laporan</a></span>')}
-        ${section('h-activity', 'Aktivitas terbaru', activity, 'span-12')}
+        ${section('h-queue', 'Needs action', open.length ? open.slice(0, 6).map(queueRow).join('') : '<div class="empty"><span class="grow">No observations need action. New observations are recorded from the Viewer.</span><a class="btn sm" href="#viewer">Open Viewer</a></div>', 'span-8',
+          `<span class="muted">${open.length} not closed, by due date</span><span class="right"><a class="link" href="#temuan">See all observations</a></span>`).replace('<div class="panel-body">', '<div class="panel-body" id="queue">')}
+        ${section('h-status', 'Observations by status', atlasRing(st.obsByStatus, STATUS_COLOR, { label: 'Observations by status', names: atlasStatusLabel }), 'span-4')}
+        ${section('h-tags', 'Tags per scene (top 8)', atlasBars(st.tagsPerScene), admin ? 'span-8' : 'span-12')}
+        ${admin ? section('h-users', 'Users by role', atlasRing(st.usersByRole, ROLE_COLOR, { label: 'Users by role', names: ROLE_LABEL })
+          + (pendingCount ? `<p class="pending-line" id="pendingNotice">${atlasPlural(pendingCount, 'account', 'accounts')} pending approval. <a class="link" href="#pengguna">Review</a></p>` : ''), 'span-4') : ''}
+        ${section('h-simperf', 'Simulation performance', `<div class="strip-figs">${fig(k.scenarios, 'Scenarios')}${fig(k.simRuns || 0, 'Total runs')}${fig(hasRuns ? `${k.avgSimScore}%` : '-', 'Average score')}${fig(hasRuns ? `${passRate}%` : '-', 'Pass rate')}</div>
+          ${hasRuns ? `<div class="sim-split"><div><h3 class="section-title">Runs per scenario</h3>${atlasBars(st.simRunsPerScenario)}</div>
+            <div>${atlasRing([{ name: 'Passed', value: k.passedRuns || 0 }, { name: 'Not passed', value: failed }], PASS_COLOR, { label: 'Run results' })}</div></div>` : '<p class="muted chart-empty">No simulation runs yet.</p>'}`, 'span-8 stretch',
+          '<span class="right"><a class="link" href="#prosedur">Open Procedures</a></span>')}
+        ${section('h-docs', 'Saved documents', `<div class="strip-figs">${fig(k.savedDocuments || 0, 'Files')}${fig(st.savedDocsFolders.length, 'Folder')}</div>
+          ${st.savedDocsFolders.length ? `<h3 class="section-title">By folder</h3>${atlasBars(st.savedDocsFolders)}` : '<p class="muted chart-empty">No saved documents yet.</p>'}`, 'span-4 stretch',
+          '<span class="right"><a class="link" href="#laporan">Open Reports</a></span>')}
+        ${section('h-activity', 'Recent activity', activity, 'span-12')}
       </div>
     </div>`;
-    sheet.querySelector('#dashReload').addEventListener('click', async () => { await AtlasShell.refresh(); atlasToast.info('Ringkasan diperbarui.'); });
+    sheet.querySelector('#dashReload').addEventListener('click', async () => { await AtlasShell.refresh(); atlasToast.info('Dashboard updated.'); });
     const rec = sheet.querySelector('#recordObs');
     if (rec) rec.addEventListener('click', () => { AtlasViewer.queue({ mode: 'obs' }); location.hash = '#viewer'; });
     sheet.querySelectorAll('a.qlink').forEach((a) => a.addEventListener('click', () => {
@@ -118,7 +118,7 @@
     if (t) { AtlasViewer.queue({ sceneId: t.scene_id, select: { kind: 'tag', id: t.id } }); }
     else if (s) { AtlasViewer.queue({ sceneId: s.id }); }
     else if (o) { if (window.AtlasObservations) AtlasObservations.focus(o.id); AtlasShell.go('temuan'); if (input) input.value = ''; return; }
-    else { atlasToast.info(`Tidak ada tag, scene, atau temuan yang cocok dengan "${raw}".`); return; }
+    else { atlasToast.info(`No tags, scenes, or observations match "${raw}".`); return; }
     if (input) input.value = '';
     if (location.hash === '#viewer') AtlasShell.refresh(); else location.hash = '#viewer';
   });

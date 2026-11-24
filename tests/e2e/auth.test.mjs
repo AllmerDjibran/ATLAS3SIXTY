@@ -53,7 +53,7 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   assert.equal(state.auth, true);
   assert.match(state.photo, /assets\/photos\/refinery-tanks-2\.jpg/);
   assert.match(state.caption, /CC BY-SA 4\.0/);
-  assert.deepEqual(state.tabs, ['Masuk', 'Minta akses']);
+  assert.deepEqual(state.tabs, ['Sign in', 'Request access']);
   assert.deepEqual(state.selected, ['true', 'false']);
   assert.equal(state.demo, false, 'tombol akun contoh prototipe harus hilang');
   assert.equal(state.horizon, false, 'kompas tidak boleh tampil pada layar masuk');
@@ -77,9 +77,9 @@ test('tab Minta akses membuka formulir pendaftaran', async () => {
 
   assert.equal(state.login, false);
   assert.equal(state.reg, true);
-  assert.match(state.hint, /Minimal 8 karakter/);
+  assert.match(state.hint, /At least 8 characters/);
   assert.deepEqual(state.selected, ['false', 'true']);
-  assert.match(state.submit, /^Kirim permintaan/);
+  assert.match(state.submit, /^Send request/);
   assert.equal(await page.eval(() => !!document.querySelector('#authHz, .auth-hz, .hz')), false);
   assert.ok(!(await scripts()).includes('horizon.js'));
   assert.deepEqual(appErrors(), []);
@@ -104,7 +104,7 @@ test('pendaftaran dengan sandi lemah menampilkan pesan dan tetap di tab Minta ak
     };
   }, { timeout: 15000 });
 
-  assert.match(state.text, /minimal 8 karakter/i);
+  assert.match(state.text, /at least 8 characters/i);
   assert.equal(state.login, false, 'pesan pendaftaran harus membuka tab Minta akses');
   assert.deepEqual(state.selected, ['false', 'true']);
   assert.deepEqual(appErrors(), []);
@@ -123,8 +123,8 @@ test('akun pending melihat halaman tunggu tanpa bingkai aplikasi', async () => {
     session: window.ATLAS_SESSION,
   }));
 
-  assert.equal(state.heading, 'Permintaan akses sedang ditinjau');
-  assert.equal(state.status, 'Menunggu persetujuan');
+  assert.equal(state.heading, 'Access request under review');
+  assert.equal(state.status, 'Pending approval');
   assert.match(state.logout, /csrf=/);
   assert.equal(state.shell, false);
   assert.equal(state.sheet, false);
@@ -141,8 +141,8 @@ test('akun ditolak melihat status ditolak', async () => {
     status: document.querySelector('.wait-card .status')?.textContent.trim() || '',
   }));
 
-  assert.equal(state.heading, 'Permintaan akses ditolak');
-  assert.equal(state.status, 'Ditolak');
+  assert.equal(state.heading, 'Access request rejected');
+  assert.equal(state.status, 'Rejected');
   assert.deepEqual(appErrors(), []);
 });
 

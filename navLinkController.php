@@ -51,15 +51,15 @@ function nlAngle($value, bool $isPitch, bool $allowNull = false) {
 // Tangani berdasarkan jenis request (GET, POST, DELETE)
 try {
     if (!isset($_SESSION['user'])) {
-        nlDeny('Silakan login terlebih dahulu.', 401);
+        nlDeny('Please sign in first.', 401);
     }
 
     if (!nlCanRead()) {
-        nlDeny('Akses ditolak. Silakan login dengan akun yang sudah disetujui.', 403);
+        nlDeny('Access denied. Please sign in with an approved account.', 403);
     }
 
     if ($method !== 'GET' && !nlCanWrite()) {
-        nlDeny('Hanya admin dan contributor yang dapat mengubah nav link.', 403);
+        nlDeny('Only admins and contributors can change nav links.', 403);
     }
 
     if ($method === 'GET') {
@@ -86,7 +86,7 @@ try {
         $sceneId = isset($_GET['scene_id']) ? intval($_GET['scene_id']) : 0;
         
         if ($sceneId <= 0) {
-            nlRespond(['status' => 'error', 'message' => 'Scene ID tidak valid.'], 422);
+            nlRespond(['status' => 'error', 'message' => 'Invalid scene ID.'], 422);
         }
 
         $stmt = $pdo->prepare("
@@ -107,10 +107,10 @@ try {
             $payload = json_decode(file_get_contents('php://input'), true);
             $updates = is_array($payload['updates'] ?? null) ? $payload['updates'] : [];
             if (!count($updates)) {
-                nlRespond(['status' => 'error', 'message' => 'Tidak ada perubahan untuk disimpan.'], 422);
+                nlRespond(['status' => 'error', 'message' => 'No changes to save.'], 422);
             }
             if (count($updates) > 500) {
-                nlRespond(['status' => 'error', 'message' => 'Maksimal 500 tautan per penyimpanan massal.'], 422);
+                nlRespond(['status' => 'error', 'message' => 'At most 500 links per bulk save.'], 422);
             }
 
             $editable = ['target_scene_id', 'label', 'symbol', 'pitch', 'yaw', 'target_pitch', 'target_yaw'];
@@ -157,22 +157,22 @@ try {
                         $val = $u[$col];
                         if ($col === 'symbol') {
                             if (!in_array($val, $allowedSymbols, true)) {
-                                throw new InvalidArgumentException('Simbol arah tidak valid.');
+                                throw new InvalidArgumentException('Invalid direction symbol.');
                             }
                         } elseif ($col === 'pitch' || $col === 'yaw') {
                             $val = nlAngle($val, $col === 'pitch', true);
                             if ($val === false) {
-                                throw new InvalidArgumentException('Pitch harus -90..90 dan yaw harus berupa angka.');
+                                throw new InvalidArgumentException('Pitch must be -90..90 and yaw must be a number.');
                             }
                         } elseif ($col === 'target_pitch' || $col === 'target_yaw') {
                             $val = nlAngle($val, $col === 'target_pitch', true);
                             if ($val === false) {
-                                throw new InvalidArgumentException('Pitch/yaw tujuan harus berupa angka yang valid.');
+                                throw new InvalidArgumentException('Target pitch/yaw must be valid numbers.');
                             }
                         } elseif ($col === 'target_scene_id') {
                             $val = intval($val);
                             if ($val <= 0 || $val === $linkScenes[$linkId] || !isset($validTargets[$val])) {
-                                throw new InvalidArgumentException('Scene tujuan tidak valid.');
+                                throw new InvalidArgumentException('Invalid target scene.');
                             }
                         } else {
                             $val = trim((string) $val);
@@ -201,14 +201,14 @@ try {
             $out->execute();
 
             activityLog($pdo, 'link', 'link.bulk_update',
-                "Memperbarui $saved tautan scene sekaligus.",
+                'Updated ' . atlasPlural($saved, 'scene link', 'scene links') . ' at once.',
                 ['rows' => $saved, 'ids' => array_slice(array_map(fn($u) => (int) ($u['id'] ?? 0), $updates), 0, 100)], [
                     'entity' => 'tautan',
                 ]);
 
             nlRespond([
                 'status' => 'success',
-                'message' => "Nav link berhasil diperbarui ($saved baris).",
+                'message' => 'Nav link updated successfully (' . atlasPlural($saved, 'row', 'rows') . ').',
                 'data' => $out->fetchAll(PDO::FETCH_ASSOC)
             ]);
         }
@@ -230,27 +230,27 @@ try {
 
         // Validasi data wajib
         if ($sceneId <= 0 || $targetSceneId <= 0) {
-            nlRespond(['status' => 'error', 'message' => 'Scene asal dan Scene tujuan wajib diisi.'], 422);
+            nlRespond(['status' => 'error', 'message' => 'Source scene and target scene are required.'], 422);
         }
 
         if ($pitch === false || $yaw === false || $targetPitch === false || $targetYaw === false) {
-            nlRespond(['status' => 'error', 'message' => 'Pitch harus -90..90 dan yaw harus berupa angka.'], 422);
+            nlRespond(['status' => 'error', 'message' => 'Pitch must be -90..90 and yaw must be a number.'], 422);
         }
 
         if ($sceneId === $targetSceneId) {
-            nlRespond(['status' => 'error', 'message' => 'Scene tujuan tidak boleh sama dengan scene saat ini.'], 409);
+            nlRespond(['status' => 'error', 'message' => 'The target scene cannot be the current scene.'], 409);
         }
 
         if (!in_array($symbol, $allowedSymbols, true)) {
-            nlRespond(['status' => 'error', 'message' => 'Simbol arah tidak valid.'], 422);
+            nlRespond(['status' => 'error', 'message' => 'Invalid direction symbol.'], 422);
         }
 
         if (!sceneExists($pdo, $sceneId)) {
-            nlRespond(['status' => 'error', 'message' => 'Scene asal tidak ditemukan (mungkin sudah dihapus).'], 404);
+            nlRespond(['status' => 'error', 'message' => 'Source scene not found (it may have been deleted).'], 404);
         }
 
         if (!sceneExists($pdo, $targetSceneId)) {
-            nlRespond(['status' => 'error', 'message' => 'Scene tujuan tidak ditemukan (mungkin sudah dihapus).'], 404);
+            nlRespond(['status' => 'error', 'message' => 'Target scene not found (it may have been deleted).'], 404);
         }
 
         if ($id > 0) {
@@ -263,17 +263,17 @@ try {
             $stmt->execute([$targetSceneId, $label, $symbol, $pitch, $yaw, $targetPitch, $targetYaw, $id, $sceneId]);
 
             if ($stmt->rowCount() === 0) {
-                nlRespond(['status' => 'error', 'message' => 'Nav link tidak ditemukan atau tidak ada perubahan yang disimpan.'], 404);
+                nlRespond(['status' => 'error', 'message' => 'Nav link not found or no changes were saved.'], 404);
             }
 
-            activityLog($pdo, 'link', 'link.update', 'Memperbarui tautan scene.', [
+            activityLog($pdo, 'link', 'link.update', 'Updated a scene link.', [
                 'scene_id' => $sceneId,
                 'target_scene_id' => $targetSceneId,
                 'label' => $label,
                 'symbol' => $symbol,
             ], ['entity' => 'tautan', 'entity_id' => (string) $id]);
 
-            nlRespond(['status' => 'success', 'message' => 'Nav link berhasil diperbarui.']);
+            nlRespond(['status' => 'success', 'message' => 'Nav link updated successfully.']);
         } else {
             // CREATE Nav Link Baru
             $stmt = $pdo->prepare("
@@ -283,14 +283,14 @@ try {
             $stmt->execute([$sceneId, $targetSceneId, $label, $symbol, $pitch, $yaw, $targetPitch, $targetYaw]);
             $newId = (int) $pdo->lastInsertId();
 
-            activityLog($pdo, 'link', 'link.create', 'Menambahkan tautan scene.', [
+            activityLog($pdo, 'link', 'link.create', 'Added a scene link.', [
                 'scene_id' => $sceneId,
                 'target_scene_id' => $targetSceneId,
                 'label' => $label,
                 'symbol' => $symbol,
             ], ['entity' => 'tautan', 'entity_id' => (string) $newId]);
 
-            nlRespond(['status' => 'success', 'message' => 'Nav link berhasil ditambahkan.']);
+            nlRespond(['status' => 'success', 'message' => 'Nav link added successfully.']);
         }
     } 
     
@@ -300,7 +300,7 @@ try {
         $id = isset($_DELETE['id']) ? intval($_DELETE['id']) : 0;
 
         if ($id <= 0) {
-            nlRespond(['status' => 'error', 'message' => 'ID Nav link tidak valid.'], 422);
+            nlRespond(['status' => 'error', 'message' => 'Invalid nav link ID.'], 422);
         }
 
         $before = $pdo->prepare("SELECT scene_id, target_scene_id, label FROM nav_links WHERE id = ?");
@@ -311,21 +311,21 @@ try {
         $stmt->execute([$id]);
 
         if ($stmt->rowCount() === 0) {
-            nlRespond(['status' => 'error', 'message' => 'Nav link tidak ditemukan (mungkin sudah dihapus sebelumnya).'], 404);
+            nlRespond(['status' => 'error', 'message' => 'Nav link not found (it may have already been deleted).'], 404);
         }
 
-        activityLog($pdo, 'link', 'link.delete', 'Menghapus tautan scene.', [
+        activityLog($pdo, 'link', 'link.delete', 'Deleted a scene link.', [
             'scene_id' => $deleted['scene_id'] ?? null,
             'target_scene_id' => $deleted['target_scene_id'] ?? null,
             'label' => $deleted['label'] ?? null,
         ], ['severity' => 'warning', 'entity' => 'tautan', 'entity_id' => (string) $id]);
 
-        nlRespond(['status' => 'success', 'message' => 'Nav link berhasil dihapus.']);
+        nlRespond(['status' => 'success', 'message' => 'Nav link deleted successfully.']);
     }
 
-    nlRespond(['status' => 'error', 'message' => 'Metode request tidak didukung.'], 405);
+    nlRespond(['status' => 'error', 'message' => 'Request method not supported.'], 405);
 
 } catch (PDOException $e) {
     error_log('[navLinkController] ' . $e->getMessage());
-    nlRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
+    nlRespond(['status' => 'error', 'message' => 'A database error occurred.'], 500);
 }

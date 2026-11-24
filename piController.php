@@ -38,7 +38,7 @@ function piDeadlineExceeded() {
 }
 
 function piTimeoutMessage() {
-    return 'Gagal terhubung ke PI Web API: batas waktu permintaan terlampaui.';
+    return 'Could not connect to PI Web API: the request timed out.';
 }
 
 function piCircuitTripped(PDO $pdo): bool {
@@ -110,10 +110,10 @@ function piConfig(PDO $pdo) {
  */
 function piHttp($method, $url, $config, $body = null) {
     if (!function_exists('curl_init')) {
-        return [false, 'Ekstensi PHP curl tidak tersedia di server ini.', 0];
+        return [false, 'The PHP curl extension is not available on this server.', 0];
     }
     if ($config['baseUrl'] === '') {
-        return [false, 'PI Web API base URL belum dikonfigurasi.', 0];
+        return [false, 'PI Web API base URL is not configured.', 0];
     }
 
     if (piDeadlineExceeded()) {
@@ -185,7 +185,7 @@ function piHttp($method, $url, $config, $body = null) {
 
     if ($raw === false) {
         error_log('[piController] ' . $method . ' ' . $url . ' gagal: ' . $err);
-        return [false, 'Gagal terhubung ke PI Web API: ' . $err, 0];
+        return [false, 'Could not connect to PI Web API: ' . $err, 0];
     }
 
     $decoded = json_decode($raw, true);
@@ -201,7 +201,7 @@ function piHttp($method, $url, $config, $body = null) {
         return [false, "PI Web API error $status" . ($detail ? ": $detail" : ''), $status];
     }
     if (!is_array($decoded)) {
-        return [false, 'Respons PI Web API bukan JSON valid.', $status];
+        return [false, 'The PI Web API response is not valid JSON.', $status];
     }
     return [true, $decoded, $status];
 }
@@ -211,11 +211,11 @@ function piHttp($method, $url, $config, $body = null) {
  */
 function piNormalize($piTag, $content) {
     if (!is_array($content)) {
-        return ['piTag' => $piTag, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-509', 'error' => 'Konten respons tidak valid'];
+        return ['piTag' => $piTag, 'value' => null, 'timestamp' => null, 'uom' => '', 'status' => 'Error', 'code' => 'E-509', 'error' => 'Invalid response content'];
     }
     $value = $content['Value'] ?? null;
     if (isset($content['Good']) && $content['Good'] === false) {
-        return ['piTag' => $piTag, 'value' => null, 'timestamp' => $content['Timestamp'] ?? null, 'uom' => '', 'status' => 'Error', 'code' => 'E-510', 'error' => 'Kualitas data buruk (Good=false)'];
+        return ['piTag' => $piTag, 'value' => null, 'timestamp' => $content['Timestamp'] ?? null, 'uom' => '', 'status' => 'Error', 'code' => 'E-510', 'error' => 'Bad data quality (Good=false)'];
     }
     $digital = (is_array($value) && isset($value['Name'])) ? $value['Name'] : null;
     return [
@@ -331,10 +331,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? ($_POST['action'] ?? '');
 
 if (!isset($_SESSION['user'])) {
-    piRespond(['status' => 'error', 'message' => 'Silakan login terlebih dahulu.'], 401);
+    piRespond(['status' => 'error', 'message' => 'Please sign in first.'], 401);
 }
 if (!piApproved()) {
-    piRespond(['status' => 'error', 'message' => 'Akses ditolak. Akun Anda belum disetujui.'], 403);
+    piRespond(['status' => 'error', 'message' => 'Access denied. Your account has not been approved yet.'], 403);
 }
 
 // Semua aksi PI hanya membaca sesi. Lepas lock sebelum curl: permintaan PI bisa
@@ -366,7 +366,7 @@ try {
     // ---------- WRITE settings (admin) ----------
     if ($method === 'POST' && $action === 'settings') {
         if (!piIsAdmin()) {
-            piRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat mengubah pengaturan PI.'], 403);
+            piRespond(['status' => 'error', 'message' => 'Only admins can change PI settings.'], 403);
         }
 
         $baseUrl = trim($_POST['base_url'] ?? '');
@@ -374,10 +374,10 @@ try {
             $baseParts = parse_url($baseUrl);
             $baseScheme = strtolower((string) ($baseParts['scheme'] ?? ''));
             if (!filter_var($baseUrl, FILTER_VALIDATE_URL) || !in_array($baseScheme, ['http', 'https'], true)) {
-                piRespond(['status' => 'error', 'message' => 'Base URL tidak valid (harus URL lengkap dengan http:// atau https://, mis. https://server/piwebapi).'], 422);
+                piRespond(['status' => 'error', 'message' => 'Invalid base URL (must be a full URL with http:// or https://, e.g. https://server/piwebapi).'], 422);
             }
             if (isset($baseParts['user']) || isset($baseParts['pass'])) {
-                piRespond(['status' => 'error', 'message' => 'Base URL PI tidak boleh memuat nama pengguna atau kata sandi.'], 422);
+                piRespond(['status' => 'error', 'message' => 'The PI base URL cannot contain a username or password.'], 422);
             }
         }
 
@@ -386,7 +386,7 @@ try {
 
         $stale = intval($_POST['stale_minutes'] ?? 5);
         if ($stale < 1 || $stale > 10080) {
-            piRespond(['status' => 'error', 'message' => 'Batas stale default harus 1..10080 menit.'], 422);
+            piRespond(['status' => 'error', 'message' => 'The default stale limit must be 1..10080 minutes.'], 422);
         }
 
         piSetSetting($pdo, 'pi_base_url', $baseUrl);
@@ -394,7 +394,7 @@ try {
         $password = $_POST['password'] ?? '';
         if ($password !== '' && $password !== PI_PASS_PLACEHOLDER) {
             if (getenv('ATLAS_PI_PASSWORD') !== false && getenv('ATLAS_PI_PASSWORD') !== '') {
-                piRespond(['status' => 'error', 'message' => 'Password PI dikelola lewat environment ATLAS_PI_PASSWORD dan tidak dapat diubah dari sini.'], 422);
+                piRespond(['status' => 'error', 'message' => 'The PI password is managed through the ATLAS_PI_PASSWORD environment variable and cannot be changed here.'], 422);
             }
             piSetSetting($pdo, 'pi_password', $password);
         }
@@ -405,7 +405,7 @@ try {
         // Konfigurasi berubah -> cache WebId tidak relevan lagi
         $pdo->exec('DELETE FROM pi_webids');
 
-        activityLog($pdo, 'settings', 'settings.pi', 'Memperbarui pengaturan PI Historian.', [
+        activityLog($pdo, 'settings', 'settings.pi', 'Updated PI Historian settings.', [
             'base_url' => $baseUrl,
             'username' => trim($_POST['username'] ?? ''),
             'poll_interval' => $poll,
@@ -414,25 +414,25 @@ try {
             'password_changed' => $password !== '' && $password !== PI_PASS_PLACEHOLDER,
         ], ['severity' => 'warning', 'entity' => 'pengaturan', 'entity_id' => 'pi']);
 
-        piRespond(['status' => 'success', 'message' => 'Pengaturan PI berhasil diperbarui.']);
+        piRespond(['status' => 'success', 'message' => 'PI settings updated successfully.']);
     }
 
     // ---------- TEST connection (admin) ----------
     if ($action === 'test') {
         if (!piIsAdmin()) {
-            piRespond(['status' => 'error', 'message' => 'Hanya admin yang dapat menguji koneksi PI.'], 403);
+            piRespond(['status' => 'error', 'message' => 'Only admins can test the PI connection.'], 403);
         }
         $config = piConfig($pdo);
         piDeadlineStart();
         [$ok, $data] = piHttp('GET', $config['baseUrl'] . '/system/versions', $config);
         if (!$ok) {
             piCircuitRecordFailure($pdo);
-            piRespond(['status' => 'error', 'message' => is_string($data) ? $data : 'Gagal menghubungi PI Web API.'], 502);
+            piRespond(['status' => 'error', 'message' => is_string($data) ? $data : 'Could not reach PI Web API.'], 502);
         }
         piCircuitRecordSuccess($pdo);
         piRespond([
             'status' => 'success',
-            'message' => 'Terhubung! PI Web API v' . ($data['PIWEBAPIVersion'] ?? $data['PIWebAPI'] ?? '?')
+            'message' => 'Connected! PI Web API v' . ($data['PIWEBAPIVersion'] ?? $data['PIWebAPI'] ?? '?')
                 . ' on ' . ($data['MachineName'] ?? $data['PI Data Archive'] ?? '?'),
         ]);
     }
@@ -441,11 +441,11 @@ try {
     if ($method === 'POST' && $action === 'batch') {
         $payload = json_decode(file_get_contents('php://input'), true);
         if (!is_array($payload)) {
-            piRespond(['status' => 'error', 'message' => 'Body JSON tidak valid.'], 422);
+            piRespond(['status' => 'error', 'message' => 'Invalid JSON body.'], 422);
         }
         $pathsInput = $payload['paths'] ?? [];
         if (!is_array($pathsInput)) {
-            piRespond(['status' => 'error', 'message' => 'Field paths harus berupa array.'], 422);
+            piRespond(['status' => 'error', 'message' => 'Field paths must be an array.'], 422);
         }
         $paths = array_values(array_unique(array_filter(array_map(
             fn($p) => is_string($p) ? trim($p) : '',
@@ -453,7 +453,7 @@ try {
         ))));
 
         if (count($paths) > 100) {
-            piRespond(['status' => 'error', 'message' => 'Maksimal 100 tag per permintaan batch.'], 422);
+            piRespond(['status' => 'error', 'message' => 'At most 100 tags per batch request.'], 422);
         }
 
         // Non-admin hanya boleh membaca tag yang memang dipakai di aplikasi,
@@ -469,7 +469,7 @@ try {
                     $allowedPaths[] = $p;
                 } else {
                     $denied[] = ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '',
-                        'status' => 'Error', 'code' => 'E-102', 'error' => 'Tag tidak diizinkan.'];
+                        'status' => 'Error', 'code' => 'E-102', 'error' => 'Tag not allowed.'];
                 }
             }
             $paths = $allowedPaths;
@@ -494,7 +494,7 @@ try {
             piRespond(['status' => 'success', 'data' => array_merge($denied, array_map(
                 fn($p) => ['piTag' => $p, 'value' => null, 'timestamp' => null, 'uom' => '',
                     'status' => 'Error', 'code' => 'E-909',
-                    'error' => "PI Web API sementara tidak dapat dihubungi (circuit breaker aktif {$wait}d)"],
+                    'error' => "PI Web API is temporarily unreachable (circuit breaker active {$wait}s)"],
                 $paths
             ))]);
         }
@@ -565,7 +565,7 @@ try {
                 $reason = is_string($data) ? $data : 'status ' . $batchStatus;
                 foreach ($keys as $path) {
                     $results[] = ['piTag' => $path, 'value' => null, 'timestamp' => null, 'uom' => '',
-                        'status' => 'Error', 'code' => 'E-511', 'error' => 'Batch PI gagal: ' . $reason];
+                        'status' => 'Error', 'code' => 'E-511', 'error' => 'PI batch failed: ' . $reason];
                 }
             }
         }
@@ -578,7 +578,7 @@ try {
         if (!$admin) {
             foreach ($results as &$row) {
                 if (($row['code'] ?? '') === 'E-511') {
-                    $row['error'] = 'Nilai PI tidak tersedia. Hubungi administrator.';
+                    $row['error'] = 'PI value not available. Contact the administrator.';
                 }
             }
             unset($row);
@@ -587,11 +587,11 @@ try {
         piRespond(['status' => 'success', 'data' => array_merge($results, $denied)]);
     }
 
-    piRespond(['status' => 'error', 'message' => 'Aksi PI tidak dikenal.'], 405);
+    piRespond(['status' => 'error', 'message' => 'Unknown PI action.'], 405);
 
 } catch (PDOException $e) {
     error_log('[piController] ' . $e->getMessage());
-    piRespond(['status' => 'error', 'message' => 'Terjadi kesalahan pada database.'], 500);
+    piRespond(['status' => 'error', 'message' => 'A database error occurred.'], 500);
 } catch (RuntimeException $e) {
     piRespond(['status' => 'error', 'message' => $e->getMessage()], 502);
 }

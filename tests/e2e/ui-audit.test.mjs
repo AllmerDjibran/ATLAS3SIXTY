@@ -167,7 +167,7 @@ test('BUG-22: EXIF segera menampilkan status, dedupe, dan pesan HTTP yang tepat'
     document.querySelector('#sfReadExif').click();
   });
   await page.waitFor(() => !!window.releaseExif);
-  assert.match(await page.eval(() => document.querySelector('#sfExifHint').textContent), /Membaca EXIF/);
+  assert.match(await page.eval(() => document.querySelector('#sfExifHint').textContent), /Reading EXIF/);
   assert.deepEqual(await page.eval(() => window.exifRequests), ['bytes=0-131071']);
   await page.eval(() => window.releaseExif());
   await page.waitFor(() => /HTTP 404/.test(document.querySelector('#sfExifHint').textContent));

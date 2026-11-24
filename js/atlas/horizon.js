@@ -52,8 +52,8 @@ function atlasHorizon(el, opts) {
     el.className = `hz${o.big ? ' big' : ''}${o.dark ? ' dark' : ''}${o.onPick ? ' pickable' : ''}`;
     el.style.height = m.stepRows > 1 ? `${38 + m.stepRows * 22}px` : '';
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', o.label || 'Cakrawala 360 derajat');
-    const cards = hasNorth() ? [['U', 0], ['T', 90], ['S', 180], ['B', 270]].map(([c, d]) => `<span class="hz-card" style="left:${d / 3.6}%${d === 0 ? ';transform:none' : ''}">${c}</span>`).join('') : (o.big ? '<span class="hz-nonorth">Arah utara belum diatur</span>' : '');
+    el.setAttribute('aria-label', o.label || '360-degree horizon');
+    const cards = hasNorth() ? [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([c, d]) => `<span class="hz-card" style="left:${d / 3.6}%${d === 0 ? ';transform:none' : ''}">${c}</span>`).join('') : (o.big ? '<span class="hz-nonorth">North direction not set</span>' : '');
     el.innerHTML = `<span class="hz-fovs">${fovHtml()}</span>${ticks()}${o.big ? cards : ''}${m.html}`;
   }
   const onClick = (e) => {
