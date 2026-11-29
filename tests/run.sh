@@ -12,6 +12,10 @@ echo "== Unit test JavaScript =="
 node "$ROOT/tests/js/utils.test.js"
 
 echo
+echo "== Kulit CSS (token dan kartu) =="
+node "$ROOT/tests/js/css-skin.test.js"
+
+echo
 echo "== Teks antarmuka berbahasa Inggris =="
 node "$ROOT/tests/js/english-ui.test.js"
 

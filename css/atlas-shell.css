@@ -368,3 +368,8 @@ html {
                  calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
     }
 }
+
+/* Tab segmented selebar layar di HP; bila tab tidak muat, wadah bergulir mendatar (di atasnya selebar isi). */
+@media (max-width: 640px) {
+    .tabs { display: flex; width: 100%; }
+}
