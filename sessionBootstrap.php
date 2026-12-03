@@ -64,7 +64,7 @@ if (!headers_sent()) {
     // Ke situs lain hanya origin yang dikirim (tile OpenStreetMap mewajibkan Referer)
     header('Referrer-Policy: strict-origin-when-cross-origin');
     $pvNonce = pv_cspNonce();
-    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$pvNonce}' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$pvNonce}' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
     if (pv_requestIsHttps()) {
         header('Strict-Transport-Security: max-age=31536000');
     }

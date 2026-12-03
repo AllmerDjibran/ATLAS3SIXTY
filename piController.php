@@ -127,6 +127,9 @@ function piHttp($method, $url, $config, $body = null) {
         $headers = $body !== null
             ? ['Content-Type: application/json', 'Accept: application/json']
             : ['Accept: application/json'];
+        // Sebagian PI Web API (termasuk simulator lokal) menolak POST tanpa header ini
+        // sebagai perlindungan CSRF. Harmless bagi server PI standar.
+        $headers[] = 'X-Requested-With: XMLHttpRequest';
         if ($basicHeader) {
             // Aplikasi lama mengirim Basic langsung. Header eksplisit membuat
             // server/proxy yang tidak mengirim tantangan tetap bisa diautentikasi.
