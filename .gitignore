@@ -8,3 +8,5 @@ data/backups/
 FadhilWorkspace/
 CLAUDE.md
 docs
+__pycache__/
+*.pyc

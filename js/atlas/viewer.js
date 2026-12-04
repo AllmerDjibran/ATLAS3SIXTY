@@ -362,8 +362,9 @@ const AtlasViewer = (() => {
       piPollTimer = setTimeout(loop, Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
     };
     if (!piCfg && !(await refreshCfg())) { paintPi(); return; }
-    await loop();
-    if (!valid()) return;
+    // Poll pertama dijadwalkan setelah frame tergambar agar scene tidak
+    // menunggu jaringan PI.
+    piPollTimer = setTimeout(loop, 0);
     piTickTimer = setInterval(paintPi, 1000);
   }
   function stopPi() { piToken++; clearTimeout(piPollTimer); clearInterval(piTickTimer); piPollTimer = 0; piTickTimer = 0; }

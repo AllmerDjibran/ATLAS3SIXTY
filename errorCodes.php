@@ -45,6 +45,7 @@ const ATLAS_ERROR_COMMON = [
     'Only admins can view the email configuration.' => 'E-102',
     'Only admins can view the user list.' => 'E-102',
     'Only admins can view the activity log.' => 'E-102',
+    'Only admins can manage the activity log.' => 'E-102',
     'Only admins and contributors can prepare report attachments.' => 'E-102',
     'Only admins and contributors can write report logs.' => 'E-102',
     'Only admins and contributors can change observations.' => 'E-102',

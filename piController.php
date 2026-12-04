@@ -17,7 +17,11 @@ header('Content-Type: application/json; charset=utf-8');
 const PI_PASS_PLACEHOLDER = '••••••••';
 // Batas total untuk satu permintaan batch/uji. Tanpa ini, cache WebId dingin
 // atau server PI yang lambat dapat membuat satu request berjalan sangat lama.
-const PI_REQUEST_BUDGET_SECONDS = 25;
+const PI_REQUEST_BUDGET_SECONDS = 4;
+// Satu panggilan HTTP ke PI tidak boleh lebih lama dari ini.
+const PI_HTTP_TIMEOUT_SECONDS = 3;
+// Sambungan yang tidak terjawab diputus cepat agar batch paralel tetap singkat.
+const PI_CONNECT_TIMEOUT_SECONDS = 2;
 
 function piRespond($payload, $code = null) {
     httpRespond($payload, $code);
@@ -122,8 +126,10 @@ function piHttp($method, $url, $config, $body = null) {
 
     $request = function ($basicHeader = false) use ($method, $url, $config, $body) {
         $remaining = piDeadlineRemaining();
-        $timeout = $remaining === null ? 30 : max(1, (int) ceil(min(30, $remaining)));
-        $connectTimeout = $remaining === null ? 15 : max(1, (int) ceil(min(15, $remaining)));
+        $timeout = $remaining === null ? PI_HTTP_TIMEOUT_SECONDS
+            : max(1, (int) ceil(min(PI_HTTP_TIMEOUT_SECONDS, $remaining)));
+        $connectTimeout = $remaining === null ? PI_CONNECT_TIMEOUT_SECONDS
+            : max(1, (int) ceil(min(PI_CONNECT_TIMEOUT_SECONDS, $remaining)));
         $headers = $body !== null
             ? ['Content-Type: application/json', 'Accept: application/json']
             : ['Accept: application/json'];
@@ -280,6 +286,170 @@ function piWebId(PDO $pdo, $path, $config) {
         if (!$ok) $lastError = $data;
     }
     throw new RuntimeException($lastError);
+}
+
+/**
+ * Jalankan banyak GET PI sekaligus (curl_multi) dengan kredensial dan batas
+ * waktu yang sama seperti piHttp. Return [key => [ok, data|pesanError, status]].
+ * Dipakai untuk resolusi WebId: satu tag yang lambat tidak menahan tag lain.
+ */
+function piHttpGetMany(array $urls, $config) {
+    $results = [];
+    if (!$urls) return $results;
+    if ($config['baseUrl'] === '') {
+        foreach ($urls as $key => $url) {
+            $results[$key] = [false, 'PI Web API base URL is not configured.', 0];
+        }
+        return $results;
+    }
+    if (!function_exists('curl_multi_init')) {
+        foreach ($urls as $key => $url) {
+            $results[$key] = piHttp('GET', $url, $config);
+        }
+        return $results;
+    }
+
+    $remaining = piDeadlineRemaining();
+    $timeout = $remaining === null ? PI_HTTP_TIMEOUT_SECONDS
+        : max(1, (int) ceil(min(PI_HTTP_TIMEOUT_SECONDS, $remaining)));
+    $connectTimeout = $remaining === null ? PI_CONNECT_TIMEOUT_SECONDS
+        : max(1, (int) ceil(min(PI_CONNECT_TIMEOUT_SECONDS, $remaining)));
+
+    $multi = curl_multi_init();
+    $handles = [];
+    foreach ($urls as $key => $url) {
+        $ch = curl_init($url);
+        $options = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'X-Requested-With: XMLHttpRequest'],
+            CURLOPT_SSL_VERIFYPEER => !$config['insecureTls'],
+            CURLOPT_SSL_VERIFYHOST => $config['insecureTls'] ? 0 : 2,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+        ];
+        if ($config['username'] !== '') {
+            $options[CURLOPT_HTTPAUTH] = CURLAUTH_BASIC | CURLAUTH_NTLM | CURLAUTH_GSSNEGOTIATE;
+            $options[CURLOPT_USERNAME] = $config['username'];
+            $options[CURLOPT_PASSWORD] = $config['password'];
+        }
+        curl_setopt_array($ch, $options);
+        curl_multi_add_handle($multi, $ch);
+        $handles[$key] = $ch;
+    }
+
+    $running = null;
+    do {
+        $state = curl_multi_exec($multi, $running);
+        if ($running) curl_multi_select($multi, 0.2);
+    } while ($running > 0 && $state === CURLM_OK);
+
+    foreach ($handles as $key => $ch) {
+        $raw = curl_multi_getcontent($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_multi_remove_handle($multi, $ch);
+        curl_close($ch);
+        if (($raw === null || $raw === false || $raw === '') && $err !== '') {
+            error_log('[piController] GET ' . $urls[$key] . ' gagal: ' . $err);
+            $results[$key] = [false, 'Could not connect to PI Web API: ' . $err, 0];
+            continue;
+        }
+        $decoded = json_decode((string) $raw, true);
+        if ($status < 200 || $status >= 300) {
+            $detail = is_array($decoded) ? ($decoded['error'] ?? $decoded['message'] ?? '') : '';
+            if (!$detail) $detail = mb_substr(strip_tags((string) $raw), 0, 300);
+            $results[$key] = [false, "PI Web API error $status" . ($detail ? ": $detail" : ''), $status];
+            continue;
+        }
+        if (!is_array($decoded)) {
+            $results[$key] = [false, 'The PI Web API response is not valid JSON.', $status];
+            continue;
+        }
+        $results[$key] = [true, $decoded, $status];
+    }
+    curl_multi_close($multi);
+    return $results;
+}
+
+/**
+ * Simpan cache WebId sekaligus (satu INSERT) agar resolusi paralel tidak
+ * menghasilkan satu query per tag.
+ */
+function piStoreWebIds(PDO $pdo, array $webIds) {
+    if (!$webIds) return;
+    $values = [];
+    $params = [];
+    foreach ($webIds as $path => $webId) {
+        $values[] = '(?, ?)';
+        $params[] = (string) $path;
+        $params[] = (string) $webId;
+    }
+    $pdo->prepare('INSERT INTO pi_webids (path, webid) VALUES ' . implode(',', $values)
+        . ' ON DUPLICATE KEY UPDATE webid = VALUES(webid)')->execute($params);
+}
+
+/**
+ * Resolusi WebId untuk banyak path: cache DB dibaca dalam satu query, lalu
+ * sisa tag diresolusi paralel (bukan satu per satu). Return [webIds, errors].
+ */
+function piResolveWebIds(PDO $pdo, array $paths, $config) {
+    $webIds = [];
+    $resolveErrors = [];
+    if (!$paths) return [$webIds, $resolveErrors];
+
+    $placeholders = implode(',', array_fill(0, count($paths), '?'));
+    $stmt = $pdo->prepare("SELECT path, webid FROM pi_webids WHERE path IN ($placeholders)");
+    $stmt->execute(array_values($paths));
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $webIds[(string) $row['path']] = (string) $row['webid'];
+    }
+
+    $missing = array_values(array_diff($paths, array_keys($webIds)));
+    $lastError = [];
+    // Aplikasi lama memakai /points?path=; endpoint itu dicoba lebih dulu agar
+    // hasilnya identik, lalu /points/findbypath sebagai cadangan.
+    foreach (['/points?path=', '/points/findbypath?path='] as $endpoint) {
+        if (!$missing) break;
+        if (piDeadlineExceeded()) {
+            foreach ($missing as $path) $lastError[$path] = piTimeoutMessage();
+            break;
+        }
+        $requests = [];
+        foreach ($missing as $path) {
+            $requests[$path] = $config['baseUrl'] . $endpoint . rawurlencode($path);
+        }
+        $responses = piHttpGetMany($requests, $config);
+        $found = [];
+        $next = [];
+        foreach ($missing as $path) {
+            [$ok, $data, $status] = $responses[$path] ?? [false, 'No WebId found for PI tag: ' . $path, 0];
+            if ($ok && is_array($data) && !empty($data['WebId'])) {
+                $webIds[$path] = (string) $data['WebId'];
+                $found[$path] = (string) $data['WebId'];
+            } else {
+                $lastError[$path] = is_string($data) ? $data : 'No WebId found for PI tag: ' . $path;
+                // Endpoint cadangan hanya berguna bila endpoint utama memang
+                // tidak ada. Kegagalan jaringan/timeout tidak diulang agar
+                // request tidak menunggu dua kali batas waktu.
+                if ($status === 400 || $status === 404 || $status === 405 || ($ok && empty($data['WebId']))) {
+                    $next[] = $path;
+                }
+            }
+        }
+        piStoreWebIds($pdo, $found);
+        $missing = $next;
+    }
+
+    foreach ($paths as $path) {
+        if (!isset($webIds[$path])) {
+            $resolveErrors[$path] = $lastError[$path] ?? ('No WebId found for PI tag: ' . $path);
+        }
+    }
+    return [$webIds, $resolveErrors];
 }
 
 /**
@@ -505,22 +675,8 @@ try {
         piDeadlineStart();
         $admin = piIsAdmin();
 
-        // 1. Resolve semua WebId (tercache di DB)
-        $webIds = [];
-        $resolveErrors = [];
-        foreach ($paths as $index => $path) {
-            if (piDeadlineExceeded()) {
-                foreach (array_slice($paths, $index) as $remainingPath) {
-                    $resolveErrors[$remainingPath] = piTimeoutMessage();
-                }
-                break;
-            }
-            try {
-                $webIds[$path] = piWebId($pdo, $path, $config);
-            } catch (RuntimeException $e) {
-                $resolveErrors[$path] = $e->getMessage();
-            }
-        }
+        // 1. Resolve semua WebId: cache DB satu query, sisanya paralel.
+        [$webIds, $resolveErrors] = piResolveWebIds($pdo, $paths, $config);
 
         $results = [];
 

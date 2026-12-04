@@ -75,7 +75,9 @@ if ($method === 'POST') {
             jsonError('A database error occurred while purging the log.', 500);
         }
     }
-    jsonError('POST action not supported.', 400);
+    // POST hanya untuk prune; aksi lain berarti endpoint tidak menyediakan
+    // operasi tersebut, jadi 405 (bukan 400) dan kode E-201.
+    jsonError('Unknown POST action.', 405);
 }
 
 if ($method !== 'GET') {

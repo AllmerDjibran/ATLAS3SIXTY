@@ -156,8 +156,8 @@ bash tests/run.sh
 `tests/api.sh` menyalin aplikasi ke folder sementara, menyiapkan database MySQL
 uji bernama acak `atlas_test_*`, lalu menjalankan server di port terpisah (default
 `8099`). MySQL harus aktif; akun pengujian memerlukan izin membuat dan menghapus
-database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **23 unit test JS** dan **412
-pemeriksaan integrasi API**: autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
+database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **29 unit test JS** dan **507
+pemeriksaan integrasi API** (diukur 4 Desember 2026, 0 gagal): autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
 user management, PI/dashboard, Laporan (CRUD snippet/template/group, dokumen, email
 config, lampiran), Prosedur (skor kanonis, snapshot, identitas run), kuota/keamanan
@@ -168,6 +168,7 @@ Uji browser memakai Chrome/Edge lewat `tests/e2e/` (tanpa dependensi npm) dan
 menjalankan aplikasi pada salinan terisolasi dengan database fixture:
 
 ```bash
+node --test tests/e2e/account.test.mjs
 node --test tests/e2e/auth.test.mjs
 node --test tests/e2e/smoke.test.mjs
 node --test tests/e2e/scene-layout.test.mjs
@@ -176,11 +177,12 @@ node --test tests/e2e/backend-audit.test.mjs
 node --test tests/e2e/reports-audit.test.mjs
 node --test tests/e2e/procedures-audit.test.mjs
 node --test tests/e2e/activity-log.test.mjs
+node --test tests/e2e/visual-skin.test.mjs
 ```
 
-Kedelapan berkas e2e saat ini berisi **80 uji** (login/pending/menu per peran, layout
-Scene desktop/ponsel, pembaruan setempat tanpa mengganti bingkai atau memuat ulang daftar,
-alur UI dan backend audit, regresi MySQL, laporan, prosedur, log aktivitas, serta smoke test).
+Kesepuluh berkas e2e berisi **109 uji** (login/pending/menu per peran, pengaturan akun,
+layout Scene desktop/ponsel, pembaruan setempat tanpa mengganti bingkai atau memuat ulang daftar,
+alur UI dan backend audit, regresi MySQL, laporan, prosedur, log aktivitas, kulit visual, serta smoke test).
 Ringkasan temuan dan status perbaikannya ada di
 [`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md).
 Buku panduan ditulis tanpa istilah teknis dan dipisah
@@ -194,7 +196,9 @@ Setiap buku diawali **Daftar Isi** bertaut dan hanya berisi empat bagian — **P
 **Penjelasan**, **Tutorial** langkah demi langkah, dan **Bantuan dan Penanganan Masalah**.
 Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus diselesaikan lebih
 dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Tiga buku
-dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**.
+dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**. Sejak UI berbahasa Inggris (17.0.0),
+nama menu, tombol, kolom, dan pesan di buku panduan memakai teks Inggris yang sama dengan layar;
+versi aplikasi pada sampul buku **17.1.2** dan versi manual **5.1**.
 Buku disusun dari master [`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md) dengan
 `python docs/tools/build_manual_books.py` (butuh `python-docx`); penanda `<!-- role:... -->`,
 `<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
@@ -367,6 +371,20 @@ Catatan:
 - Guard: menyimpan konfigurasi = admin; pengiriman = admin/contributor berstatus approved.
 - Gagal kirim → toast berisi pesan SMTP dari PHPMailer (mis. login ditolak, timeout,
   sertifikat), tanpa membocorkan kredensial.
+
+---
+
+## Status integrasi PI
+
+Pembacaan nilai dan **Test connection** PI Web API sudah berfungsi, tetapi integrasi masih
+**dalam tahap pengujian** dan belum diverifikasi pada server PI produksi milik client: nama titik,
+autentikasi (Basic/NTLM), dan jangkauan jaringan dari server ATLAS perlu dikonfirmasi di lokasi
+sebelum nilainya dipakai untuk keputusan operasional. Kompatibilitas dengan `pi-config.json`
+aplikasi lama (alamat `.../piwebapi`, akun domain, interval baca, sertifikat buatan sendiri, format
+`/batch` `Items[]` maupun format lama, serta header `X-Requested-With` untuk perlindungan CSRF PI)
+diuji terhadap mock PI lokal, belum terhadap server PI nyata. Kegagalan terbaca sebagai kode
+**E-509**, **E-510**, **E-511**, **E-908**, dan **E-909**, dan detail teknisnya hanya terlihat oleh
+admin.
 
 ---
 
@@ -1218,3 +1236,11 @@ version 17.1.1
 - **POST ke PI Web API tidak lagi ditolak CSRF**: `piController.php` kini menyertakan header `X-Requested-With: XMLHttpRequest` pada setiap permintaan PI. PI Web API 2017 ke atas mengaktifkan perlindungan CSRF secara default dan mewajibkan header ini pada POST/PUT/PATCH/DELETE — nilainya bebas, yang penting ada. Tanpa header, permintaan dicatat sebagai `CSRF attack … was detected` di log PI dan ditolak (umumnya **403**). Server PI versi lama atau yang `EnableCSRFDefense`-nya dimatikan hanya mengabaikan header ini, dan permintaan GET tidak berubah. Bila instalasi PI dikonfigurasi memakai nama header CSRF non-standar, nama itulah yang harus dikirim, bukan header bawaan ini
 - **baca EXIF panorama dari cache tidak lagi diblokir CSP**: `sessionBootstrap.php` menambahkan `blob:` pada `connect-src` (`connect-src 'self' blob:`). Panorama yang sudah di-cache disajikan sebagai object URL `blob:`, dan pembacaan GPS/tanggal pada halaman Scene memakai `fetch()` ke URL tersebut; sebelumnya CSP menolaknya sehingga EXIF panorama tersimpan gagal dibaca. Tidak ada domain luar baru yang diizinkan, `img-src` (tile OpenStreetMap, `blob:`, `data:`) tidak berubah, dan batas cache panorama tetap: memori **6 entri / 128 MB** dengan scene aktif dilindungi, serta IndexedDB **20 entri terbaru** dengan entri terlama dibuang lebih dulu
 - **verifikasi**: `php -l` bersih untuk `piController.php` dan `sessionBootstrap.php` (PHP 8.2.12). POST ke server PI lokal sudah diuji pengguna dan berhasil. Pembacaan EXIF dari panorama ter-cache di browser dan POST ke PI produksi belum diuji pada kesempatan ini; aplikasi live, database, dan unggahan asli tidak disentuh; tanpa commit/push
+
+version 17.1.2
+- **dua kegagalan tes log aktivitas ditutup**: pesan `Only admins can manage the activity log.` kini dipetakan ke **E-102** (sebelumnya jatuh ke fallback E-999), dan POST dengan aksi tak dikenal dibalas **405** dengan pesan `Unknown POST action.` (**E-201**) alih-alih 400/E-999. Baseline inventaris kode galat diperbarui hanya untuk dua entri itu (`activityLogController.php` n=1 → E-102, n=4 → E-201); penulisan ulang penuh lewat `error_code_inventory.php --write` tidak dipakai karena ikut menggeser tiga entri `accountController.php` yang tidak terkait
+- **buku panduan diselaraskan dengan UI berbahasa Inggris**: seluruh label di master `docs/MANUAL_BOOK.md` memakai teks yang sama dengan layar — menu (Dashboard, Observations, Equipment tags, Scene links, Reports, Procedures, Users, Activity log, Settings, Account settings), tombol (Sign in, Save, Save changes, Reload, Try again, Approve, Reset password, Start/Finish simulation, Manage, Compose report, Save to library, Attach PDF, Send and save), kolom (Title, Type, Description, PIC and Due, Tag number, Specification, Install date, PI variable, PI stale limit (minutes), Passing score (%), Recipients), status (Open, In Progress, Closed, Overdue, Not closed, Active, Rejected, Pending approval), serta pesan (Incorrect username or password!, Too many failed sign-in attempts…, Report sent, The report could not be sent, Upload storage is full. (Code E-609), Downloading panorama…, Not updated since, This tag is not linked to a PI point.). Tabel peran, daftar halaman, tabel jenis bagian laporan, opsi urutan langkah (**Must be in order** / **Any time**), dan contoh pesan bantuan ikut diperbaiki; versi aplikasi pada sampul **17.1.2** dan versi manual **5.1**
+- **klaim integrasi PI disamakan dengan kenyataan**: catatan di tutorial nilai proses (3.5), tag (3.6), dan pengaturan (3.15) tidak lagi menyebut "siap produksi"/"terhubung penuh", melainkan **tahap pengujian** yang belum diverifikasi pada server PI produksi milik client
+- **README**: angka suite menjadi **29 unit test JS + 507 pemeriksaan API** (diukur 4 Desember 2026, 0 gagal) dan e2e **109 uji** pada sepuluh berkas (termasuk `account` dan `visual-skin` yang sebelumnya tidak terdaftar); bagian baru **Status integrasi PI** menjelaskan batas pengujian, kompatibilitas `pi-config.json` aplikasi lama, dan kode E-509/E-510/E-511/E-908/E-909
+- **alat bangun manual**: `REF_ALIASES` untuk `masuk` dan `viewer` disesuaikan agar rujukan prasyarat tetap terpetakan setelah judul subbab berubah; `__pycache__/` dan `*.pyc` masuk `.gitignore` dan pyc yang terlanjur terlacak dikembalikan ke HEAD
+- verifikasi: `bash tests/run.sh` lulus **29/29 unit JS + 507/507 API**; inventaris kode galat **348 pesan** identik dengan baseline setelah dua entri diperbarui; tiga DOCX dibangun ulang dengan tautan internal **39/34/31** tanpa tujuan hilang, versi 17.1.2 pada sampul dan footer, tanpa sisa penanda `{{ref:}}`/`<!-- role -->`, tanpa label bold berbahasa Indonesia dan tanpa nomor subbab ganda. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

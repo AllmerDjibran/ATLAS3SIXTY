@@ -14,34 +14,26 @@
 
   async function render(sheet) {
     stopPiRefresh();
-    const [tg, sc, cfg] = await Promise.all([
+    const [tg, sc] = await Promise.all([
       atlasApi('tagController.php?all=1'),
       atlasApi('getScenes.php'),
-      atlasApi('piController.php?action=settings'),
     ]);
     if (!sheet.isConnected) return;
     const tags = atlasRequire(tg), scenes = atlasRequire(sc);
     allTags = tags;
-    piCfg = cfg && cfg.status === 'success' ? cfg.data : null;
     piCache = {};
     piError = '';
-    const piTags = tags.filter((t) => t.pi_tag).map((t) => t.pi_tag);
-    // Server membatasi 100 tag per batch; pecah agar daftar tag besar tetap terbaca.
-    for (let i = 0; i < piTags.length; i += 100) {
-      const pr = await atlasApi('piController.php?action=batch', { method: 'POST', json: { paths: piTags.slice(i, i + 100) } });
-      if (!sheet.isConnected) return;
-      if (pr.status === 'success') pr.data.forEach((d) => { piCache[d.piTag] = d; });
-      else { piError = atlasErrText(pr, 'PI values could not be loaded.'); break; }
-    }
+    // Daftar tag digambar lebih dulu; nilai PI menyusul agar server PI yang
+    // lambat atau mati tidak menahan tampilan halaman.
     paint(sheet, tags, scenes, piError);
-    startPiRefresh(sheet);
+    startPiRefresh(sheet, true);
   }
 
   function stopPiRefresh() { piToken++; clearTimeout(piTimer); piTimer = 0; }
 
   // Perbarui hanya sel nilai PI agar suntingan yang belum disimpan dan fokus
   // pencarian tidak terganggu; konfigurasi ikut dibaca ulang tiap siklus.
-  async function startPiRefresh(sheet) {
+  async function startPiRefresh(sheet, immediate = false) {
     const token = piToken;
     const loop = async () => {
       piTimer = 0;
@@ -83,7 +75,7 @@
       if (token !== piToken || !sheet.isConnected) return;
       piTimer = setTimeout(loop, Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
     };
-    piTimer = setTimeout(loop, Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
+    piTimer = setTimeout(loop, immediate ? 0 : Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
   }
 
   const piStaleMinutes = (t) => {
