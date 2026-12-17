@@ -72,12 +72,12 @@
       </section>` : '';
 
     const mainList = `
-      ${reqBlock}
-      ${showPending ? `<h2 class="section-title"${req.length ? ' style="margin-top:40px"' : ''}>Pending approval <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}` : ''}
-      ${showActive ? `<h2 class="section-title"${showPending ? ' style="margin-top:40px"' : ''}>Active accounts <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}` : ''}
-      ${showRejected ? `${status === 'rejected' ? `<h2 class="section-title">Rejected accounts <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}` : ''}`;
+      ${reqBlock ? `<section class="page-table">${reqBlock}</section>` : ''}
+      ${showPending ? `<section class="page-table"><h2 class="section-title">Pending approval <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}</section>` : ''}
+      ${showActive ? `<section class="page-table"><h2 class="section-title">Active accounts <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}</section>` : ''}
+      ${showRejected && (status === 'rejected' || rej.length) ? `<section class="page-table">${status === 'rejected' ? `<h2 class="section-title">Rejected accounts <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}</section>` : ''}`;
 
-    const right = st.adding ? `<div class="panel-head"><h2 id="h-uf">Add account</h2></div>
+    const right = st.adding ? `<div class="panel-head bar-head"><h2 id="h-uf">Add account</h2></div>
         <form class="panel-body uf" id="userForm" novalidate>
           <div class="field"><label for="uf-name">Username</label><input class="input" id="uf-name" autocomplete="off"></div>
           <div class="field"><label for="uf-pass">Initial password</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">At least 8 characters and at least 4 different characters, not the same as the username. Share it with the account owner.</span></div>
@@ -85,7 +85,7 @@
           <span class="err" id="ufErr" role="alert" hidden></span>
           <div class="sel-actions"><button type="submit" class="btn primary">Add account</button><button type="button" class="btn" id="ufCancel">Cancel</button></div>
         </form>`
-      : `<div class="panel-head"><h2 id="h-roles">What each role can do</h2></div>
+      : `<div class="panel-head bar-head"><h2 id="h-roles">What each role can do</h2></div>
         <div class="panel-body"><table class="data role-table"><thead><tr><th>Feature</th><th class="c">Visitor</th><th class="c">Contributor</th><th class="c">Admin</th></tr></thead>
           <tbody>${[['Viewer, observations, reports', 1, 1, 1], ['Run simulations', 1, 1, 1], ['Record observations', 0, 1, 1], ['Edit scenes and tags', 0, 1, 1], ['Send reports', 0, 1, 1], ['Accounts and settings', 0, 0, 1]]
             .map(([f, ...v]) => `<tr><td>${f}</td>${v.map((x) => `<td class="c">${x ? '<span class="yes">Yes</span>' : '<span class="dash" aria-label="no">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -111,7 +111,7 @@
       ${st.pw ? `<div class="notice" id="pwNotice" role="status"><span class="grow">New password for <b>${esc(st.pw.user)}</b>: <span class="mono pw" id="pwValue">${esc(st.pw.pass)}</span>. Share it with the account owner; it will not be shown again after you close this.</span>
         <button type="button" class="btn sm" id="pwCopy">Copy</button><button type="button" class="btn sm" id="pwHide">Close</button></div>` : ''}
       <div class="split users-split">
-        <section class="page-table users-main" aria-label="Account list">
+        <section class="users-main users-cards" aria-label="Account list">
           ${mainList}
         </section>
         <section class="panel users-side">${right}</section>

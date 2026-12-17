@@ -101,16 +101,34 @@ REF_ALIASES = {
     "pengaturan": "mengatur-nilai-proses-dan-email-laporan",
 }
 
-REF_FALLBACK = {
-    "scene": "buku Admin/Kontributor bagian 3.8",
-    "tautan": "buku Admin/Kontributor bagian 3.7",
-    "catat": "buku Kontributor bagian 3.5",
-    "tag": "buku Admin/Kontributor bagian 3.6",
-    "pustaka": "buku Admin bagian 3.11",
-    "skenario": "buku Admin bagian 3.13",
-    "pengguna": "buku Admin bagian 3.14",
-    "pengaturan": "buku Admin bagian 3.15",
+# Rujukan ke bab yang hanya ada di buku lain. Nomornya diisi dari buku Admin
+# supaya tidak perlu diperbarui manual setiap kali ada bab baru.
+REF_FALLBACK = {}
+
+REF_FALLBACK_LABELS = {
+    "scene": "buku Admin/Kontributor bagian {}",
+    "tautan": "buku Admin/Kontributor bagian {}",
+    "catat": "buku Kontributor bagian {}",
+    "tag": "buku Admin/Kontributor bagian {}",
+    "pustaka": "buku Admin bagian {}",
+    "skenario": "buku Admin bagian {}",
+    "pengguna": "buku Admin bagian {}",
+    "pengaturan": "buku Admin bagian {}",
 }
+
+
+def fill_ref_fallback(admin_lines):
+    """Isi REF_FALLBACK dengan nomor bab dari buku Admin (buku terlengkap)."""
+    numbers = {}
+    for line in admin_lines:
+        m = re.match(r"^### (\d+\.\d+)\s+(.*)$", line)
+        if m:
+            numbers[slugify(m.group(2))] = m.group(1)
+    for key, label in REF_FALLBACK_LABELS.items():
+        number = numbers.get(REF_ALIASES[key])
+        if not number:
+            raise ValueError("Bab rujukan tidak ditemukan di buku Admin: " + key)
+        REF_FALLBACK[key] = label.format(number)
 
 
 def slugify(text: str) -> str:
@@ -1076,6 +1094,8 @@ def main():
     master_lines = MASTER.read_text(encoding="utf-8").splitlines()
     version, date = master_meta(master_lines)
     footer = f"Versi {version} · {date}"
+
+    fill_ref_fallback(compose(master_lines, BOOKS[0]))
 
     for book in BOOKS:
         if wanted and book["key"] not in wanted:

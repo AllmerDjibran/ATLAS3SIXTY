@@ -144,7 +144,7 @@ async function atlasPreparePanorama(file) {
         ${field('sf-capture', 'Capture time', s && s.capture_date ? String(s.capture_date).slice(0, 16) : '', 'type="datetime-local"')}
         ${field('sf-hfov', 'Camera H.FOV (°)', s ? n(s.h_fov) : '90', 'inputmode="decimal"')}
       </div>
-      <h2 class="section-title" style="margin-top:28px">Direction and initial view</h2>
+      <h2 class="plain-title" style="margin-top:28px">Direction and initial view</h2>
       <p class="muted" style="margin-bottom:12px">The strip below is the 360° of this panorama. The grey sector is the view when the scene opens.</p>
       <div id="sfHorizon"></div>
       <div class="form-grid split-50" style="margin-top:16px">

@@ -59,7 +59,7 @@
     const activity = st.activity.length
       ? `<ul class="activity" id="activity">${st.activity.map((a) => `<li><span class="act-dot k-${escapeHtml(a.kind)}" aria-hidden="true"></span><span class="t">${escapeHtml(a.text)}</span><time class="muted num">${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(a.time)))}</time></li>`).join('')}</ul>`
       : '<p class="muted chart-empty">No activity yet.</p>';
-    const section = (id, title, body, span, extra = '') => `<section class="panel ${span}" aria-labelledby="${id}"><div class="panel-head"><h2 id="${id}">${title}</h2>${extra}</div><div class="panel-body">${body}</div></section>`;
+    const section = (id, title, body, span, extra = '') => `<section class="panel ${span}" aria-labelledby="${id}"><div class="panel-head bar-head"><h2 id="${id}">${title}</h2>${extra}</div><div class="panel-body">${body}</div></section>`;
 
     sheet.innerHTML = `<div class="view dashboard-view">
       <div class="title-row">

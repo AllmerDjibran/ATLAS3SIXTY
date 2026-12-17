@@ -4,10 +4,10 @@
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
 | Versi aplikasi | 17.1.2 |
-| Tanggal dokumen | 4 Desember 2026 |
+| Tanggal dokumen | 17 Desember 2026 |
 | Untuk | Kontributor ATLAS 3SIXTY |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 5.1 |
+| Versi manual | 5.3 |
 
 ---
 
@@ -34,13 +34,15 @@
    - [3.2 Menjelajah panorama di 360° Viewer](#32-menjelajah-panorama-di-360-viewer)
    - [3.3 Mencari tag, scene, atau temuan](#33-mencari-tag-scene-atau-temuan)
    - [3.4 Membaca dan menyaring Temuan](#34-membaca-dan-menyaring-temuan)
-   - [3.5 Mencatat dan memperbarui temuan](#35-mencatat-dan-memperbarui-temuan)
-   - [3.6 Menambah dan merawat tag peralatan](#36-menambah-dan-merawat-tag-peralatan)
-   - [3.7 Membuat tautan antar-scene](#37-membuat-tautan-antar-scene)
-   - [3.8 Membuat dan merawat scene](#38-membuat-dan-merawat-scene)
-   - [3.9 Menyusun laporan, mencetak, dan mengunduh PDF](#39-menyusun-laporan-mencetak-dan-mengunduh-pdf)
-   - [3.10 Mengirim laporan lewat email](#310-mengirim-laporan-lewat-email)
-   - [3.11 Menjalankan simulasi Prosedur](#311-menjalankan-simulasi-prosedur)
+   - [3.5 Membaca nilai proses di panel tag](#35-membaca-nilai-proses-di-panel-tag)
+   - [3.6 Membuka dokumen laporan yang tersimpan](#36-membuka-dokumen-laporan-yang-tersimpan)
+   - [3.7 Mencatat dan memperbarui temuan](#37-mencatat-dan-memperbarui-temuan)
+   - [3.8 Menambah dan merawat tag peralatan](#38-menambah-dan-merawat-tag-peralatan)
+   - [3.9 Membuat tautan antar-scene](#39-membuat-tautan-antar-scene)
+   - [3.10 Membuat dan merawat scene](#310-membuat-dan-merawat-scene)
+   - [3.11 Menyusun laporan, mencetak, dan mengunduh PDF](#311-menyusun-laporan-mencetak-dan-mengunduh-pdf)
+   - [3.12 Mengirim laporan lewat email](#312-mengirim-laporan-lewat-email)
+   - [3.13 Menjalankan simulasi Prosedur](#313-menjalankan-simulasi-prosedur)
 - [4. Bantuan dan Penanganan Masalah](#4-bantuan-dan-penanganan-masalah)
    - [4.1 Langkah pertama saat ada masalah](#41-langkah-pertama-saat-ada-masalah)
    - [4.2 Masalah umum dan solusinya](#42-masalah-umum-dan-solusinya)
@@ -206,18 +208,23 @@ muat ulang halaman agar menu menyesuaikan.
 
 Setelah masuk, Anda berada di halaman **Dashboard**. Susunan layar selalu sama:
 
-- **Menu kiri** untuk berpindah halaman, dikelompokkan menjadi Data lapangan, Pelaporan, dan
-  Admin. Angka di samping **Observations** menunjukkan temuan yang belum selesai.
+- **Menu kiri** untuk berpindah halaman, dikelompokkan menjadi **Field data**, **Reporting**, dan
+  **Admin**. Angka di samping **Observations** menunjukkan temuan yang belum selesai.
 - **Nama dan peran** di kiri bawah, dengan **Account menu** (**⋮**) untuk membuka
   **Account settings** dan **Sign out**. Di tablet tombol itu berada di deretan ikon; di ponsel
   berada di dalam menu yang dibuka lewat **☰**.
 - **Kotak pencarian** di atas untuk mencari tag, scene, atau temuan. Tekan **Ctrl + K** untuk
   langsung menuju kotak itu.
-- **Sakelar tema** di kanan atas untuk mengganti tampilan terang atau gelap.
+- **Sakelar tema** di kanan atas untuk mengganti tampilan terang atau gelap. Kedua tema memakai aksen biru untuk tombol utama, menu aktif, dan tautan.
 - **Tombol menu** di ponsel untuk membuka menu kiri yang tersembunyi.
 
 Hasil pencarian langsung membuka yang Anda cari: tag disorot di Viewer, scene dibuka di Viewer,
 dan temuan dibuka di layar **Observations**.
+
+Saat membuka halaman atau memuat ulang data, ATLAS menampilkan roda pemuat di tengah layar
+sampai data siap. Bilah judul di setiap kartu memakai latar abu-abu seperti navbar agar batas
+antarbagian mudah dikenali. Ukuran teks antarmuka terkecil 13 px (isi laporan A4 memakai ukuran
+kertas sendiri) dan warna teks sekunder dibuat cukup kontras agar nyaman dibaca dalam sesi panjang.
 
 Di **Scene links**, **Scene**, **Reports**, dan **Procedures**, memilih data atau mengubah
 pencarian hanya memperbarui daftar, detail, atau pratinjau yang berkaitan. Setelah menyimpan
@@ -299,7 +306,7 @@ berhak.
 
 | Tindakan | Yang ikut terhapus |
 | --- | --- |
-| Menghapus temuan | Temuan dan lampirannya. |
+| Menghapus temuan | Temuan, lampirannya, dan riwayat statusnya. |
 | Menghapus tag | Tag, datasheet lokal, dan tautan file yang tidak dipakai data lain. |
 | Menghapus scene | Seluruh tag, temuan, lampiran, tautan, datasheet, dan foto panorama pada scene itu. |
 | Menghapus skenario | Skenario dan langkahnya; hasil percobaan tetap ada. |
@@ -321,10 +328,10 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
    bentuk yang sama; tombol **Show** di dalam kolom kata sandi memperlihatkan isinya bila
    Anda perlu memeriksa ketikan.
 3. Bila akun aktif, aplikasi membuka halaman **Dashboard**.
-4. Perhatikan kotak angka di bagian atas: jumlah scene, tag, temuan, pengguna aktif, dokumen,
-   skenario, item laporan, dan hasil simulasi.
-5. Baca bagian **Needs action** untuk melihat temuan terdekat tenggat. Klik salah satu baris
-   untuk membuka temuan itu di Viewer, atau pilih **See all observations**.
+4. Perhatikan kotak angka di bagian atas: **Panorama scenes**, **Equipment tags**, **Observations**,
+   **Active users**, **Saved documents**, **Scenarios**, **Average simulation score**, dan **Report items**.
+5. Baca bagian **Needs action** untuk melihat temuan terdekat tenggat. Klik judul temuan pada
+   salah satu baris untuk membuka temuan itu di Viewer, atau pilih **See all observations**.
 6. Pilih **Reload** bila data berubah dari perangkat lain.
 7. Untuk membuka akun sendiri, pilih titik tiga (**⋮**) di samping nama Anda, lalu pilih
    **Account settings**. Untuk keluar, pilih **Sign out** pada menu yang sama.
@@ -342,20 +349,20 @@ Hubungi Admin agar permintaan Anda disetujui.
 **Bila lupa kata sandi:** pada layar masuk pilih **Forgot password?**. Kolom yang tampil hanya
 **Username**. Isi nama pengguna, lalu pilih **Request password reset**. Setelah itu layar
 menampilkan **Request sent. Please contact an admin to speed up the process.** Permintaan
-masuk ke halaman **Users** milik Admin (buku Admin bagian 3.14); hubungi Admin bila perlu dipercepat.
+masuk ke halaman **Users** milik Admin (buku Admin bagian 3.16); hubungi Admin bila perlu dipercepat.
 Anda dapat kembali ke layar masuk lewat **Back to sign in**.
 
 **Bila belum punya akun:** buka halaman masuk, pilih tab **Request access**, isi **Username**,
 **Password**, dan **Repeat password**, lalu pilih **Send request**. Permintaan masuk ke
-daftar Admin dan harus disetujui sebelum Anda dapat masuk (buku Admin bagian 3.14). Anda belum bisa
+daftar Admin dan harus disetujui sebelum Anda dapat masuk (buku Admin bagian 3.16). Anda belum bisa
 memakai aplikasi selama permintaan masih menunggu.
 
 ### 3.2 Menjelajah panorama di 360° Viewer
 
-**Prasyarat:** sudah masuk (3.1) dan scene dengan foto panorama sudah dibuat (3.8); untuk berpindah lewat peta, scene perlu koordinat dan tautan (3.7).
+**Prasyarat:** sudah masuk (3.1) dan scene dengan foto panorama sudah dibuat (3.10); untuk berpindah lewat peta, scene perlu koordinat dan tautan (3.9).
 
 1. Pilih **360° Viewer** pada menu kiri.
-2. Pilih scene dari daftar di atas panorama atau dari peta **Position in area**.
+2. Pilih scene dari pilihan di atas panorama atau dari peta **Position in area**.
 3. Seret panorama dengan mouse, atau geser dengan jari, untuk melihat ke segala arah.
 4. Gunakan tombol perbesar, perkecil, dan layar penuh di kiri bawah panorama bila perlu.
    Ketiga tombol diletakkan tepat di atas pita horizon sehingga tidak tertutup pita itu,
@@ -365,9 +372,9 @@ memakai aplikasi selama permintaan masih menunggu.
    - **Tag** menampilkan nomor tag, keterangan alat, datasheet, dan nilai proses.
    - **Observations** menampilkan status, PIC, tenggat, deskripsi, serta foto dan video. Penanda temuan
      di panorama memakai ikon sesuai jenisnya. Warna titik status di daftar **Observations in this scene**:
-     biru untuk **Open**, kuning untuk **In Progress**, dan hijau untuk **Closed**. Tanda
+     biru untuk **Open**, kuning untuk **In progress**, dan hijau untuk **Closed**. Tanda
      berbentuk belah ketupat pada pita horizon juga mengikuti warna status itu, sehingga arah
-     temuan **Open** tampak biru dan **In Progress** kuning.
+     temuan **Open** tampak biru dan **In progress** kuning.
      Foto dan video tampil sebagai gambar kecil di bawah keterangan. Pilih salah satu untuk
      melihatnya berukuran besar; pada penampil besar tersedia **Previous**, **Next**,
      dan **Close**.
@@ -393,7 +400,7 @@ lengkap.
 
 ### 3.4 Membaca dan menyaring Temuan
 
-**Prasyarat:** sudah masuk (3.1) dan temuan sudah dicatat (3.5).
+**Prasyarat:** sudah masuk (3.1) dan temuan sudah dicatat (3.7).
 
 1. Pilih **Observations** pada menu kiri.
 2. Pilih tab **Not closed**, **Overdue**, **Closed**, atau **All**.
@@ -402,7 +409,8 @@ lengkap.
 4. Klik satu baris untuk membuka panel detail di kanan.
 5. Di panel detail, pilih **View in Viewer** untuk melihat lokasi temuan di panorama.
 6. Pilih **Download CSV** bila daftar perlu diolah di Excel. Isi CSV mengikuti filter yang aktif.
-7. Pilih **Clear filters** untuk kembali ke daftar lengkap.
+7. Bila tidak ada temuan yang cocok, pilih **Clear filters** untuk menghapus semua filter dan
+   kembali ke daftar lengkap.
 
 Di ponsel, panel detail tampil di atas tabel daftar temuan sehingga Anda tidak perlu menggulir
 melewati daftar untuk membaca detail. Di komputer, bila isi panel lebih tinggi daripada layar,
@@ -412,16 +420,63 @@ ujung meneruskan gulir ke panel.
 
 Temuan lewat tenggat ditandai merah dan muncul di **Needs action** pada **Dashboard**. Temuan
 **Closed** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
-yang sama di seluruh aplikasi: **Open** biru, **In Progress** kuning, dan **Closed** hijau.
+yang sama di seluruh aplikasi: **Open** biru, **In progress** kuning, dan **Closed** hijau.
 Ikon di depan judul menunjukkan jenis temuan.
 
-### 3.5 Mencatat dan memperbarui temuan
+### 3.5 Membaca nilai proses di panel tag
 
-**Prasyarat:** sudah masuk (3.1) dan scene dengan panorama sudah dibuat (3.8); tag dan tautan bersifat opsional (3.6, 3.7).
+**Prasyarat:** sudah masuk (3.1) dan tag yang terhubung ke titik PI sudah dipasang pada scene (3.8).
+
+1. Buka **360° Viewer**, pilih scene, lalu klik hotspot bertanda tag pada panorama.
+2. Panel kanan menampilkan nomor tag dan tulisan **Equipment tag**, diikuti judul, **Equipment ID**,
+   **Manufacturer**, **Model**, **Specification**, **Location**, **Installed**, **Link** dan **PI variable**
+   bila diisi, serta **Datasheet**.
+3. Gulir ke bagian **PI Historian value**.
+4. Bila tag terhubung, Anda melihat angka nilai terakhir beserta satuannya. Di bawahnya tertulis
+   keterangan seperti “Updated 12 seconds ago · TAG-01 · read every 60 seconds”.
+5. Bila keterangan berubah menjadi “**Not updated since** …” dengan warna merah, nilai yang tampil
+   sudah lama tidak diperbarui. Jangan memakainya sebagai dasar keputusan; laporkan kepada Admin
+atau tim TI.
+6. Bila muncul tulisan “This tag is not linked to a PI point.” atau “PI not configured”, tag itu
+   memang belum punya nilai proses. Data lain pada tag tetap dapat dibaca.
+7. Bila koneksi ke nilai proses gagal, muncul pesan error dan tombol **Try again**. Tunggu sebentar,
+   lalu pilih tombol itu sekali lagi.
+8. Klik nama berkas pada **Datasheet** untuk membuka dokumen PDF peralatan di tab baru.
+
+Badge kecil di samping hotspot menampilkan nilai terakhir tanpa harus membuka panel. Badge berubah
+merah saat nilainya expired. Bila tag sulit ditemukan di panorama, tekan **Ctrl + K** dan cari nomor
+tag-nya.
+
+**Catatan:** integrasi PI Historian masih dalam tahap pengujian. Pembacaan nilai dan **Test connection** sudah
+berfungsi, tetapi nama titik, autentikasi, dan jaringan server PI belum dikonfirmasi di lokasi, sehingga nilainya
+belum dipakai sebagai dasar keputusan operasional. Pastikan titik PI pada instrumen sudah sesuai dengan tag pada PI
+Data Archive Pertamina (misalnya format `CDU.PI1011.PV` atau `\\PTMRU5BPNPPIS01\1:FC0862.PV`). Jika nilai tidak
+tampil, periksa status koneksi PI pada menu **Settings** bersama tim TI.
+
+### 3.6 Membuka dokumen laporan yang tersimpan
+
+**Prasyarat:** sudah masuk (3.1) dan Admin sudah menyimpan laporan ke Document library (buku Admin bagian 3.13).
+
+1. Pilih **Reports** pada menu kiri.
+2. Buka tab **Document library**. Tab ini berisi dokumen laporan yang pernah disimpan.
+3. Ketik nama laporan atau nama folder pada kotak pencarian yang bertuliskan **Search name or folder** untuk mempersempit daftar.
+4. Pilih **Download** pada baris yang Anda butuhkan. Berkas dokumen tersimpan ke perangkat Anda.
+5. Buka tab **History** untuk melihat catatan penggunaan laporan: **Action**, **Report**, **File**,
+   **By**, dan **Time**.
+6. Gunakan **History** untuk memastikan laporan mana yang sudah dibuat, dicetak, diunduh, atau
+   dikirim, serta siapa yang melakukannya.
+
+Tab **Document library** dan **History** dapat dibaca semua peran: Anda dapat mencari dan
+mengunduh. Hanya Admin yang dapat mengunggah atau menghapus dokumen. Catatan **History** tidak
+dapat diubah atau dihapus siapa pun.
+
+### 3.7 Mencatat dan memperbarui temuan
+
+**Prasyarat:** sudah masuk (3.1) dan scene dengan panorama sudah dibuat (3.10); tag dan tautan bersifat opsional (3.8, 3.9).
 
 **Mencatat temuan baru:**
 
-1. Buka **Ringkasan** atau **Observations**, lalu pilih **Record observation**. Aplikasi membuka Viewer dalam
+1. Buka **Dashboard** atau **Observations**, lalu pilih **Record observation**. Aplikasi membuka Viewer dalam
    mode penempatan.
 2. Klik lokasi temuan pada panorama. Anda juga dapat menekan Enter untuk menaruhnya di tengah
    pandangan, atau Esc untuk membatalkan.
@@ -431,8 +486,9 @@ Ikon di depan judul menunjukkan jenis temuan.
 | --- | --- |
 | **Title** | Wajib, maksimal 200 karakter. |
 | **Type** | Pilih jenis dari daftar berikon. |
-| **Status** | **Open**, **In Progress**, atau **Closed**. |
-| **PIC and Due** | Penanggung jawab dan tanggal batas penyelesaian. |
+| **Status** | **Open**, **In progress**, atau **Closed**. |
+| **PIC** | Penanggung jawab temuan. |
+| **Due date** | Tanggal batas penyelesaian. |
 | **Description** | Penjelasan kondisi, maksimal 5000 karakter. |
 | **Photo or video attachments** | Paling banyak 5 file; foto 8 MB, video 25 MB. |
 
@@ -452,9 +508,9 @@ kembali perubahan sebelum menyimpulkan sesuatu.
 **Saran:** ambil foto dari beberapa sudut dan sebutkan lokasi serta bagian alat yang bermasalah di
 deskripsi.
 
-### 3.6 Menambah dan merawat tag peralatan
+### 3.8 Menambah dan merawat tag peralatan
 
-**Prasyarat:** sudah masuk (3.1) dan scene dengan panorama sudah dibuat (3.8).
+**Prasyarat:** sudah masuk (3.1) dan scene dengan panorama sudah dibuat (3.10).
 
 **Menambah tag:**
 
@@ -471,7 +527,7 @@ deskripsi.
 | **Equipment ID, Install date, Manufacturer, Model, Specification, Location** | Identitas dan data teknis peralatan. |
 | **PI point, PI unit, PI variable name** | Titik data proses yang dipantau, satuannya, dan nama yang tampil. |
 | **PI stale limit (minutes)** | 1–10080 menit; kosongkan untuk memakai batas dari **Settings**. |
-| **Datasheet** | URL file atau unggahan PDF maksimal 20 MB; bila keduanya diisi, file yang dipakai. |
+| **URL datasheet, Datasheet (PDF)** | Alamat file atau unggahan PDF maksimal 20 MB; bila keduanya diisi, file yang dipakai. |
 
 4. Pilih **Save**.
 
@@ -482,10 +538,10 @@ petunjuk.
 **Mengubah beberapa tag sekaligus:**
 
 1. Ubah **Description**, **Manufacturer**, atau **Model** langsung di dalam sel tabel, atau klik
-   panah di samping nomor tag untuk membuka baris **Show all data**.
-2. Baris **Show all data** menampilkan seluruh isian yang bisa disunting: nomor tag, ikon,
-   Equipment ID, tanggal pasang, spesifikasi, lokasi, titik PI, satuan PI, nama variabel PI,
-   batas expired PI, dan tautan.
+   panah di samping nomor tag untuk membuka isian lengkapnya (**Show all data for …**).
+2. Baris yang terbuka menampilkan seluruh isian yang bisa disunting: **Tag number**, **Icon**,
+   **Equipment ID**, **Install date**, **Specification**, **Location**, **PI point**, **PI unit**,
+   **PI variable name**, **PI stale limit (minutes)**, dan **Link**.
 3. Isian yang berubah ditandai kuning.
 4. Pilih **Save all** untuk menyimpan, atau **Discard changes** untuk membatalkan.
 
@@ -493,20 +549,20 @@ petunjuk.
 harus PDF maksimal 20 MB.
 
 **Membaca nilai proses:** tag yang terhubung ke titik PI menampilkan angka terbaru dan waktu
-pembaruan. Tag tanpa titik PI menampilkan **Not linked**, atau **Not configured** bila pengaturan PI belum diisi.
+pembaruan. Tag tanpa titik PI menampilkan **Not linked**, atau **PI not configured** bila pengaturan PI belum diisi.
 
 **Catatan:** integrasi PI Historian masih diuji dan belum diverifikasi pada server PI produksi milik client. Data
 titik PI (`pi_tag`), satuan (`pi_unit`), nama variabel (`pi_var_name`), dan batas expired (`pi_stale_minutes`)
 langsung tampil pada badge di **360° Viewer** dan tabel **Equipment tags**.
 
-### 3.7 Membuat tautan antar-scene
+### 3.9 Membuat tautan antar-scene
 
-**Prasyarat:** sudah masuk (3.1) dan minimal dua scene sudah dibuat (3.8).
+**Prasyarat:** sudah masuk (3.1) dan minimal dua scene sudah dibuat (3.10).
 
 1. Buka **Scene links**, lalu pilih scene asal. Kotak pencarian, pilihan **All areas**, dan
    pilihan scene mempersempit daftar; memilih scene pada pilihan itu langsung membuka detailnya.
    Di ponsel, detail scene tampil di atas tabel.
-2. Pilih **Add link from [scene name]**.
+2. Pilih **Add link from [ID scene]**.
 3. Klik titik pada panorama scene asal untuk memasang pin.
 4. Tentukan **Target scene** (wajib), **Arrow label** (misalnya “Ke kolom T-101”), **Arrow direction**, dan
    pandangan saat tiba. Bila pandangan dikosongkan, scene tujuan memakai pandangan awalnya.
@@ -524,7 +580,7 @@ ujungnya, gulir diteruskan ke panel.
 **Perlu diingat:** scene tidak dapat menjadi tujuan bagi dirinya sendiri. Menghapus scene juga
 menghapus semua tautan masuk dan keluar dari scene itu.
 
-### 3.8 Membuat dan merawat scene
+### 3.10 Membuat dan merawat scene
 
 **Prasyarat:** sudah masuk (3.1) dan foto panorama 2:1 sudah disiapkan; batas ukuran file ada di 2.6.
 
@@ -536,21 +592,24 @@ menghapus semua tautan masuk dan keluar dari scene itu.
 
 | Isian | Keterangan |
 | --- | --- |
-| **Scene ID and Area** | ID wajib dan unik, misalnya `TK-04`. Area sebaiknya seragam dengan scene lain. |
-| **Title and capture time** | Nama yang tampil dan tanggal/jam foto diambil. |
-| **Latitude and longitude** | Koordinat lokasi; dapat diisi manual atau dengan mengklik peta. |
-| **Camera H.FOV and north offset** | H.FOV 1–360 derajat (bawaan 90); offset utara 0–359 derajat. |
-| **Initial view** | Arah pandang saat scene pertama kali dibuka. |
+| **Scene ID** (wajib) dan **Area** | ID wajib dan unik, misalnya `TK-04`. Area sebaiknya seragam dengan scene lain. |
+| **Title** dan **Capture time** | Nama yang tampil dan tanggal/jam foto diambil. |
+| **Latitude** dan **Longitude** | Koordinat lokasi; dapat diisi manual atau dengan mengklik peta. |
+| **Camera H.FOV (°)** dan **North offset (°)** | H.FOV 1–360 derajat (bawaan 90); offset utara 0–359 derajat. |
+| **Initial view** (**Yaw** dan **Pitch**) | Arah pandang saat scene pertama kali dibuka. |
 
-4. Pilih **Read GPS & date (EXIF)** untuk mengambil data dari foto, lalu pilih **Use image coordinates & date**. Bila isian sudah berisi data, muncul dialog pembanding.
-5. Koreksi posisi di peta bila perlu, lalu pilih **Save scene**.
+4. Pilih **Read GPS & date (EXIF)** untuk membaca data foto. Bila perlu, pilih **Use image
+   coordinates & date**. Untuk scene baru, data mengisi formulir dan Anda masih perlu memilih
+   **Save scene**. Untuk scene yang sudah ada dan sudah berisi data, muncul dialog pembanding;
+   pilih **Replace with image data** untuk langsung menyimpan.
+5. Koreksi posisi di peta bila perlu, lalu pilih **Save scene** atau **Save changes**.
 
 **Mengubah scene:**
 
 1. Pilih scene dari daftar, lalu ubah isian yang perlu.
 2. Pilih **Replace photo** bila panorama diganti.
-3. Untuk arah utara dan pandangan awal, gunakan **Set from Viewer**: putar panorama ke arah yang
-   benar, lalu pilih **This direction is north** atau **Set as initial view**.
+3. Untuk arah utara, pilih **Set in Viewer**; untuk pandangan awal, pilih **Set from Viewer**.
+   Putar panorama ke arah yang benar, lalu pilih **This direction is north** atau **Set as initial view**.
 4. Pilih **Save changes**.
 
 **Menghapus scene:** pilih **Delete scene**, lalu konfirmasi. Seluruh tag, temuan, lampiran,
@@ -559,9 +618,9 @@ tautan, datasheet, dan foto panorama pada scene itu ikut terhapus dan tidak dapa
 **Perlu diingat:** peta memerlukan internet. Bila peta kosong, isi koordinat secara manual.
 Sebaiknya ID scene tidak diubah setelah dipakai di laporan atau prosedur.
 
-### 3.9 Menyusun laporan, mencetak, dan mengunduh PDF
+### 3.11 Menyusun laporan, mencetak, dan mengunduh PDF
 
-**Prasyarat:** sudah masuk (3.1) dan data temuan atau tag sudah ada (3.4); template laporan disiapkan Admin (buku Admin bagian 3.11).
+**Prasyarat:** sudah masuk (3.1) dan data temuan atau tag sudah ada (3.4); template laporan disiapkan Admin (buku Admin bagian 3.13).
 
 1. Buka **Reports**, lalu tab **Compose report**.
 2. Pilih **Template** (wajib; tombol aksi nonaktif sebelum template dipilih) di panel kiri. Di bawahnya tampil **Template contents**, yaitu bagian-bagian
@@ -581,9 +640,9 @@ ikut bergulir sehingga tetap terlihat selama Anda memeriksa pratinjau.
 **Perlu diingat:** bila template belum punya bagian, pratinjau kosong. Hubungi Admin untuk
 melengkapi template.
 
-### 3.10 Mengirim laporan lewat email
+### 3.12 Mengirim laporan lewat email
 
-**Prasyarat:** laporan sudah disusun (3.9) dan email laporan sudah diatur Admin (buku Admin bagian 3.15).
+**Prasyarat:** laporan sudah disusun (3.11) dan email laporan sudah diatur Admin (buku Admin bagian 3.17).
 
 1. Buka **Reports**, tab **Compose report**, lalu pilih template dan grup cakupan.
 2. Isi **Recipients** (wajib); pisahkan beberapa alamat dengan koma.
@@ -597,18 +656,21 @@ melengkapi template.
 Bila **Attach PDF** aktif, PDF otomatis tersimpan di **Document library** dan email menyertakan
 tautan unduh yang berlaku 30 hari. Perlakukan tautan itu seperti dokumen rahasia.
 
-### 3.11 Menjalankan simulasi Prosedur
+### 3.13 Menjalankan simulasi Prosedur
 
-**Prasyarat:** sudah masuk (3.1) dan skenario sudah dibuat Admin (buku Admin bagian 3.13); bila skenario terbatas, nama Anda harus terdaftar.
+**Prasyarat:** sudah masuk (3.1) dan skenario sudah dibuat Admin (buku Admin bagian 3.15); bila skenario terbatas, nama Anda harus terdaftar.
 
-1. Buka **Procedures**, lalu pilih skenario dari daftar.
+1. Buka **Procedures**, lalu pilih skenario dari daftar. Setiap baris menampilkan nama
+   skenario, jumlah langkah, scene, dan rasio lulus (contoh: **3 / 3**).
 2. Periksa deskripsi, batas waktu, dan daftar langkah di panel detail.
 3. Pilih **Start simulation**.
 4. Ikuti instruksi pada panel kanan. Klik nomor langkah di panorama, lalu pilih tindakan yang benar
-   pada panel kanan. Bila langkah berada di scene lain, klik langkah itu untuk berpindah scene.
+   pada panel kanan. Bila skenario memakai beberapa scene, klik langkah pada daftar di panel kanan
+   untuk berpindah ke scene langkah itu.
 5. Pilih **Finish simulation** untuk mengakhiri lebih awal, atau biarkan waktu berjalan.
    **Cancel** menghentikan simulasi tanpa menyimpan hasil.
-6. Setelah selesai, nilai dan status kelulusan muncul di **Recent runs**.
+6. Setelah selesai, nilai dan status kelulusan muncul di panel kanan. Pilih **Back to Procedures**
+   agar hasilnya tampil di **Recent runs**.
 7. Pilih **Repeat** untuk mencoba lagi, atau **Back to Procedures**.
 8. Buka **PDF** pada daftar hasil bila ringkasan satu percobaan perlu diunduh.
 
@@ -627,8 +689,9 @@ bila nama Anda belum ada di daftar peserta.
 
 1. Pastikan Anda sudah masuk dan akun Anda aktif.
 2. Muat ulang halaman.
-3. Baca pesan di layar, bukan hanya tombol yang tidak berfungsi. Pesan error dari server diakhiri
-   kode berformat **E-###**; pesan pemeriksaan formulir di layar kadang tampil tanpa kode.
+3. Baca pesan di layar, bukan hanya tombol yang tidak berfungsi. Hampir semua pesan error diakhiri
+   kode berformat **E-###**. Server memakai kode E-1xx sampai E-9xx; pemeriksaan di browser memakai
+   kode E-0xx.
 4. Periksa koneksi jaringan, lalu coba browser lain.
 5. Bila masalah berlanjut, hubungi bantuan dengan informasi di Bagian 4.4.
 
@@ -641,8 +704,8 @@ bila nama Anda belum ada di daftar peserta.
 | Halaman “Access request under review” | Akun belum disetujui. | Hubungi Admin. |
 | Halaman “Access request rejected” | Permintaan ditolak. | Hubungi Admin untuk peninjauan ulang. |
 | Tiba-tiba keluar | Akun dipakai di perangkat lain, direset Admin, atau koneksi terputus. | Masuk kembali dengan satu perangkat. |
-| Halaman kosong atau terus memuat | Koneksi terputus atau server lambat. | Muat ulang; periksa jaringan. |
-| Data tidak berubah setelah disimpan | Tampilan belum dimuat ulang. | Pilih **Reload**. |
+| Halaman kosong, roda pemuat tidak berhenti, atau terus memuat | Koneksi terputus atau server lambat. | Muat ulang; periksa jaringan. |
+| Data tidak berubah setelah disimpan | Tampilan belum dimuat ulang. | Muat ulang halaman, atau pilih **Reload** pada **Dashboard**. |
 | Pencarian tidak menemukan data | Ejaan berbeda atau data belum ada. | Coba ID persis dan periksa ejaan. |
 | Panorama hitam atau kosong | Tampilan 3D diblokir atau file foto hilang. | Izinkan tampilan 3D; hubungi Admin bila file hilang. |
 | Peta tidak muncul | Tidak ada koneksi internet. | Hubungkan internet atau isi koordinat manual. |
@@ -656,7 +719,7 @@ bila nama Anda belum ada di daftar peserta.
 | Yang terlihat | Kemungkinan penyebab | Yang perlu dilakukan |
 | --- | --- | --- |
 | “Invalid file format” | Format tidak didukung atau file rusak. | Gunakan format yang diminta. |
-| “Panorama files can be at most 50 MB” | File terlalu besar. | Perkecil resolusi atau kompres foto. |
+| “Panorama files can be at most 50 MB” (**E-008**) | File terlalu besar. | Perkecil resolusi atau kompres foto. |
 | Datasheet gagal diunggah | Bukan PDF atau lebih dari 20 MB. | Gunakan PDF yang lebih kecil. |
 | Video tidak terbaca | Format tidak didukung atau file rusak. | Gunakan MP4, WEBM, atau MOV yang valid. |
 | Penyimpanan penuh | Batas penyimpanan bersama tercapai. | Hubungi Admin untuk pembersihan. |
@@ -666,14 +729,13 @@ bila nama Anda belum ada di daftar peserta.
 
 ### 4.3 Arti kode error
 
-Pesan error dari server diakhiri kode dalam tanda kurung, misalnya “(Code E-304)”. Kode menunjukkan
-bagian aplikasi yang bermasalah dan memudahkan Admin mencari catatan server. Pesan pemeriksaan
-formulir di layar kadang tampil tanpa kode; perbaiki kolom yang ditandai lalu kirim ulang. Sebutkan
-kode ini saat menghubungi bantuan.
+Pesan error di layar diakhiri kode dalam tanda kurung, misalnya “(Code E-304)”. Kode menunjukkan
+bagian aplikasi yang bermasalah dan memudahkan Admin mencari catatan server. Pesan dari pemeriksaan
+di browser memakai kode E-0xx. Sebutkan kode ini saat menghubungi bantuan.
 
 | Kelompok | Bagian | Arti umum |
 | --- | --- | --- |
-| E-0xx | Browser Anda | Jaringan, balasan server rusak, atau halaman gagal dimuat. |
+| E-0xx | Browser Anda | Jaringan, halaman gagal dimuat, berkas ditolak, atau formulir kedaluwarsa. |
 | E-1xx | Sesi dan akun | Masuk, keluar, hak akses, dan kata sandi. |
 | E-2xx | Umum | Permintaan tidak dikenal, database, atau data tidak ada. |
 | E-3xx | Scene | Simpan scene dan unggah panorama. |
@@ -691,8 +753,12 @@ kode ini saat menghubungi bantuan.
 | E-001 | Server tidak terjangkau. Periksa jaringan, lalu coba lagi. |
 | E-002 | Balasan server tidak terbaca. Muat ulang; hubungi Admin bila berulang. |
 | E-003 | Sesi formulir kedaluwarsa. Muat ulang halaman, lalu ulangi. |
-| E-004 | Halaman gagal dimuat. Muat ulang; hubungi Admin bila berulang. |
+| E-004 | Halaman gagal dibuka. Muat ulang; hubungi Admin bila berulang. |
+| E-005 | Data halaman gagal dimuat. Muat ulang; periksa koneksi, lalu coba lagi. |
+| E-006 | Tindakan di layar gagal diselesaikan, misalnya menyusun laporan atau memeriksa foto. Muat ulang lalu ulangi. |
 | E-007 | Panorama gagal dimuat. Periksa berkas foto dan izin tampilan 3D. |
+| E-008 | Berkas atau formulir ditolak sebelum dikirim: format salah, panorama lebih dari 50 MB, rasio foto bukan 2:1, lampiran lebih dari 5, atau PDF gagal dibuat. Perbaiki berkas lalu ulangi. |
+| E-009 | Alamat layanan tidak valid. Muat ulang halaman; hubungi Admin bila berulang. |
 | E-101 | Belum masuk atau sesi berakhir. Masuk lagi. |
 | E-102 | Akses ditolak. Minta Admin menyesuaikan peran Anda. |
 | E-103 | Akun belum disetujui. Hubungi Admin. |
@@ -720,7 +786,7 @@ kode ini saat menghubungi bantuan.
 | E-301 | Isian scene tidak valid. Perbaiki kolom yang ditandai. |
 | E-302 | Scene tidak ditemukan. Muat ulang; scene mungkin sudah dihapus. |
 | E-303 | ID scene sudah dipakai. Gunakan ID yang berbeda. |
-| E-304 | Panorama gagal diunggah. Gunakan JPG/PNG, maks. 50 MB, rasio 2:1. |
+| E-304 | Panorama ditolak server saat diunggah. Gunakan JPG/PNG, maks. 50 MB, rasio 2:1. |
 | E-401 | Isian tautan tidak valid. Periksa scene asal, tujuan, dan posisi panah. |
 | E-403 | Scene tujuan sama dengan scene saat ini. Pilih scene lain. |
 | E-501 | Isian tag tidak valid. Periksa label, posisi, dan alamat tautan. |

@@ -198,7 +198,7 @@ Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus 
 dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Tiga buku
 dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**. Sejak UI berbahasa Inggris (17.0.0),
 nama menu, tombol, kolom, dan pesan di buku panduan memakai teks Inggris yang sama dengan layar;
-versi aplikasi pada sampul buku **17.1.2** dan versi manual **5.1**.
+versi aplikasi pada sampul buku **17.1.2** dan versi manual **5.3**.
 Buku disusun dari master [`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md) dengan
 `python docs/tools/build_manual_books.py` (butuh `python-docx`); penanda `<!-- role:... -->`,
 `<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
@@ -337,11 +337,11 @@ dilampirkan/dibagikan divalidasi ulang lewat `rpSafeDocPath()` (harus benar-bena
 di dalam `data/reports/`, ekstensi wajib PDF) dan diperiksa sebelum SMTP dimulai —
 lampiran yang tidak valid menolak pengiriman, bukan dilewati diam-diam.
 
-Agar tautan itu bisa dibuka dari luar, isi setting **Public base URL**
-(`settings.rp_public_base`, mis. `https://atlas.example.com/balikpapan`). UI baru tidak
-menampilkan field ini; nilai yang sudah tersimpan dipertahankan saat konfigurasi email
-disimpan, dan nilai kosong hanya terhapus bila dikirim eksplisit. Bila kosong, alamat
-diturunkan dari request yang sedang dibuka — cukup untuk uji lokal, tapi tidak boleh
+Agar tautan itu bisa dibuka dari luar, isi field **Public app URL (e.g. https://atlas.pertamina.com)**
+pada **Settings → Report email** (`settings.rp_public_base`, mis. `https://atlas.example.com/balikpapan`).
+Field ini tampil di UI. Nilai yang sudah tersimpan dipertahankan saat konfigurasi email
+disimpan. Bila kosong, alamat diturunkan dari request yang sedang dibuka dan aplikasi
+menampilkan peringatan — cukup untuk uji lokal, tapi tidak boleh
 dipakai di produksi karena penerima email akan mendapat link ke host internal.
 
 Contoh isian Gmail:

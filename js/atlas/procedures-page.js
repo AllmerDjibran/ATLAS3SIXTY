@@ -179,7 +179,7 @@
     const sceneText = multi ? `${used.length} scenes: ${used.map((id) => sceneOfId(id)?.scene_id || id).join(', ')}` : (s ? `${s.scene_id} · ${s.title}` : 'Scene not found');
     const ready = p.steps.length > 0 && used.every((id) => sceneOfId(id));
     return `<section class="panel">
-        <div class="panel-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${escapeHtml(sceneText)}</span>
+        <div class="panel-head bar-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${escapeHtml(sceneText)}</span>
           <span class="right">${admin ? `<button type="button" class="btn text danger" id="psDelete" data-requires="admin">Delete</button><button type="button" class="btn" id="psEdit" data-requires="admin">Edit</button>` : ''}<button type="button" class="btn primary" id="psStart" data-id="${escapeHtml(p.id)}" ${ready ? '' : 'disabled'}>Start simulation</button></span></div>
         <div class="panel-body">
           ${p.description ? `<p style="margin-bottom:8px">${escapeHtml(p.description)}</p>` : ''}
@@ -194,7 +194,7 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>Recent runs</h2><span class="muted" id="psRunSummary">${atlasPlural(rs.length, 'run', 'runs')}, ${rs.filter((r) => r.passed).length} passed</span>
+        <div class="panel-head bar-head"><h2>Recent runs</h2><span class="muted" id="psRunSummary">${atlasPlural(rs.length, 'run', 'runs')}, ${rs.filter((r) => r.passed).length} passed</span>
           <span class="right" id="psEvalFilter">${admin && evalUsers.length ? `<label class="sr" for="psEvalUser">Participant</label><select class="select sm" id="psEvalUser"><option value="">All users</option>${evalUsers.map((u) => `<option value="${escapeHtml(u)}" ${u === evalUser ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}</select>` : ''}</span></div>
         <div class="panel-body" id="psRunBody">${rs.length ? `<table class="data" id="psRuns"><thead><tr><th>Participant</th><th class="num">Time</th><th class="num">Duration</th><th class="num">Score</th><th>First wrong step</th><th>Result</th><th></th></tr></thead><tbody>
           ${rs.map((r) => { const steps = r.scenarioSnapshot?.steps || p.steps; const f = psFirstProblem(r.stepResults, steps); const stale = r.scenarioSnapshot?.version && p.version && r.scenarioSnapshot.version !== p.version; return `<tr><td>${escapeHtml(r.username)}</td><td class="num nowrap">${escapeHtml(localDT(r.startTime))}</td><td class="num nowrap">${r.endTime ? dur(r.startTime, r.endTime) : '-'}</td><td class="num">${r.score}%</td>

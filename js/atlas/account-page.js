@@ -42,7 +42,7 @@
       <div class="split account-split">
         <section class="page-table account-main" aria-label="Account profile">
           <div class="panel">
-            <div class="panel-head"><h2>Profile</h2></div>
+            <div class="panel-head bar-head"><h2>Profile</h2></div>
             <div class="panel-body account-profile">
               <div class="account-avatar">
                 <span class="account-avatar-pic" id="acctAvatar">${avatarNode(d.username, st.avatar)}</span>
@@ -67,7 +67,7 @@
           </div>
         </section>
         <section class="panel account-side" aria-label="Password">
-          <div class="panel-head"><h2>Password</h2></div>
+          <div class="panel-head bar-head"><h2>Password</h2></div>
           <div class="panel-body" id="pwBox"></div>
         </section>
       </div>

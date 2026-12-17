@@ -570,7 +570,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       <div class="rp-sec-head"><h2 class="section-title">Template <span class="req" aria-hidden="true">*</span></h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Manage</button>` : ''}</div>
       ${data.templates.length ? `<div class="tpl-list" id="rpTplList">${data.templates.map((t) => `<button type="button" data-tpl="${esc(t.id)}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}<span>${atlasPlural((t.snippetIds || []).length, 'section', 'sections')}</span></button>`).join('')}</div>`
         : `<p class="muted small">No templates yet.</p>`}
-      ${tpl ? `<h2 class="section-title rp-gap">Template contents</h2>
+      ${tpl ? `<h2 class="plain-title rp-gap">Template contents</h2>
         ${partsHtml()}` : ''}`;
     const grpOptions = data.groups.length
       ? data.groups.map((g) => `<option value="${esc(g.id)}" ${g.id === st.grp ? 'selected' : ''}>${esc(g.name)} (${sceneCount(g)})</option>`).join('')
@@ -581,7 +581,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       <div class="rp-side">
         <h2 class="section-title">Send and save</h2>
         <div class="field"><label for="rpTitle">Document title</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
-        <div class="field"><div class="rp-sec-head"><label for="rpGroup">Scope group</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Manage</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
+        <div class="field"><div class="rp-plain-head"><label for="rpGroup">Scope group</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Manage</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
         ${write ? `<div class="field"><label for="rpTo">Recipients <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="rpTo" rows="3" aria-required="true">${esc(toNow())}</textarea><span class="hint">Separate addresses with commas.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
           <label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Attach PDF</b><p class="small">The report PDF is attached and saved to the Document library.</p></span></label>
           <button type="button" class="btn primary block" id="rpSend" ${tpl ? '' : 'disabled'}>Send email</button>` : ''}

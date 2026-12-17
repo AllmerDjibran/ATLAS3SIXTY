@@ -81,6 +81,10 @@ const AtlasShell = (() => {
     });
   }
 
+  function loadingView() {
+    return '<div class="view page-loading" role="status" aria-live="polite"><span class="page-loading-wheel" aria-hidden="true"></span><span class="page-loading-text">Loading…</span></div>';
+  }
+
   function errorView(route, message, code) {
     const text = code ? `${message} (Code ${code})` : message;
     return `<div class="view"><div class="title-row"><div><h1>${escapeHtml(TITLES[route] || 'Page')}</h1></div></div>
@@ -136,6 +140,8 @@ const AtlasShell = (() => {
     sheet = nextSheet;
     const context = { isCurrent: () => token === rendering && sheet.isConnected };
     document.title = `${TITLES[r]} · ATLAS 3SIXTY`;
+    // Tampilkan loading wheel selama modul halaman dan data dari server dimuat.
+    sheet.innerHTML = loadingView();
 
     const page = pages[r];
     active = page;
