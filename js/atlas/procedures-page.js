@@ -67,7 +67,7 @@
     m.view.querySelector('#psNoScenarios').hidden = !!m.scenarios.length;
     m.view.querySelector('#psTable tbody').innerHTML = m.scenarios.map((p) => {
       const rs = m.runs.filter((r) => r.scenarioId === p.id), s = sceneOf(m, p), ids = stepSceneIds(p);
-      return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(p.id)}" aria-selected="${p.id === sel}"><td>${escapeHtml(p.title)}<span class="line2">${atlasPlural(p.steps.length, 'step', 'steps')}${ids.length > 1 ? ` · ${atlasPlural(ids.length, 'scene', 'scenes')}` : s ? ` · <span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`;
+      return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(p.id)}" aria-selected="${p.id === sel}"><td>${escapeHtml(p.title)}<span class="line2">${atlasPlural(p.steps.length, 'step', 'steps')}${ids.length > 1 ? ` <span class="meta-part">${atlasPlural(ids.length, 'scene', 'scenes')}</span>` : s ? ` <span class="meta-part"><span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`;
     }).join('');
     filterList(m);
   }
@@ -176,7 +176,7 @@
     const stepSceneId = (st) => String(st.sceneId ?? p.steps[0]?.sceneId ?? '');
     const used = [...new Set(p.steps.map(stepSceneId))];
     const multi = used.length > 1;
-    const sceneText = multi ? `${used.length} scenes: ${used.map((id) => sceneOfId(id)?.scene_id || id).join(', ')}` : (s ? `${s.scene_id} · ${s.title}` : 'Scene not found');
+    const sceneText = multi ? `${used.length} scenes: ${used.map((id) => sceneOfId(id)?.scene_id || id).join(', ')}` : (s ? `${s.title}` : 'Scene not found');
     const ready = p.steps.length > 0 && used.every((id) => sceneOfId(id));
     return `<section class="panel">
         <div class="panel-head bar-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${escapeHtml(sceneText)}</span>
@@ -186,7 +186,7 @@
           <p class="muted" style="margin-bottom:12px">Passed with a score of ${g.passingScore ?? 80}% or more${lim ? ` within ${atlasPlural(lim, 'minute', 'minutes')}` : ''}. Wrong action choice −${g.wrongPenalty ?? 0}%, step out of order −${g.sequencePenalty ?? 0}%${lim ? `, time is up −${g.timePenalty ?? 0}%` : ''}.</p>
           <div id="psHorizons" class="ps-horizons">${used.map((id) => {
             const scn = sceneOfId(id);
-            return `<div class="ps-hz-block" data-hz="${escapeHtml(id)}">${multi ? `<p class="small muted">${escapeHtml(scn ? `${scn.scene_id} · ${scn.title}` : 'Scene not found')}</p>` : ''}<div data-horizon></div></div>`;
+            return `<div class="ps-hz-block" data-hz="${escapeHtml(id)}">${multi ? `<p class="small muted">${escapeHtml(scn ? scn.title : 'Scene not found')}</p>` : ''}<div data-horizon></div></div>`;
           }).join('')}</div>
           <div class="steps-head"><span>Step</span><span class="num">Yaw</span><span class="num">Participants first went wrong here</span></div>
           <ol class="steps" id="psSteps">${p.steps.map((st, i) => { const n = fails[i]; const scn = sceneOfId(stepSceneId(st)); return `<li><span>${multi && scn ? `<span class="plate">${escapeHtml(scn.scene_id)}</span> ` : ''}${escapeHtml(st.instructions || st.title || '')}${st.required === false ? ' <span class="pill">optional</span>' : ''}</span><span class="num muted">${Math.round(Number(st.hotspot?.yaw || 0))}°</span>

@@ -1,0 +1,81 @@
+/* ==========================================================================
+   ATLAS 3SIXTY — base.css (Hallmark)
+   Aturan dasar yang berlaku di seluruh aplikasi. Dimuat setelah tokens.css
+   dan sebelum style.css, jadi berkas halaman masih bisa menimpa bila perlu.
+   ========================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Floor 34: clip, bukan hidden — hidden mematikan position: sticky di dalamnya. */
+html, body { overflow-x: clip; }
+
+html { scrollbar-color: var(--border-strong) var(--bg); }
+
+::selection { background: color-mix(in oklab, var(--amber) 28%, transparent); }
+
+/* Floor 26a: satu cincin fokus, muncul seketika, di mana pun. */
+:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+/* Mouse tidak memunculkan cincin, papan ketik selalu. */
+:focus:not(:focus-visible) { outline: none; }
+
+button, input, select, textarea { font: inherit; }
+
+img, video { max-width: 100%; }
+svg { display: block; }
+[hidden] { display: none !important; }
+
+/* ---------- Yang ditulis alat ----------
+   Nilai PI, id scene, koordinat, cap waktu, kode galat: huruf Atkinson Mono,
+   angka tabular, nol bergaris. Bukan untuk label, judul, atau tombol. */
+.measured,
+.reading,
+.mono,
+code, kbd, samp, pre {
+    font-family: var(--font-measured);
+    font-variant-numeric: tabular-nums slashed-zero;
+}
+.reading {
+    font-size: var(--text-display);
+    font-weight: 400;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--ink);
+}
+
+/* Angka yang dibandingkan selalu rata kolom. */
+.num, .figure, td.num, .kpi-value, .kpi-num { font-variant-numeric: tabular-nums; }
+
+/* Floor 50: kepala besar tidak boleh menjebol kolomnya. */
+h1, h2, h3, h4 { overflow-wrap: break-word; min-width: 0; }
+
+.visually-hidden {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Floor 27: gerak boleh dimatikan sepenuhnya. */
+@media (prefers-reduced-motion: reduce) {
+    *:not(.keep-motion),
+    *:not(.keep-motion)::before,
+    *:not(.keep-motion)::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ---------- Angka yang dibandingkan ----------
+   Tabel data, nilai simulasi, status muat, dan pemilih status memuat angka
+   yang dibaca berdampingan: semuanya rata kolom (F6). */
+#tableContainer table, #tableContainer th,
+.equip-table, .te-table, .te-count,
+.popup-desc-table, .log-table, .data,
+.run-score .num, .pano-status-text,
+.obs-status-editor-label, .obs-status-select {
+    font-variant-numeric: tabular-nums;
+}

@@ -102,7 +102,7 @@ async function atlasPreparePanorama(file) {
         <td><span class="cell-truncate">${escapeHtml(t.label)}</span>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
         <td>${t.pi_tag ? `<span class="id">${escapeHtml(t.pi_tag)}</span>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'No tags in this scene yet.')
       + sec('seObs', 'obs', 'seObsNew', 'Observations in this scene', 'Add observation', obs.length ? `<table class="data"><thead><tr><th>Observation</th><th>Status</th><th class="num">Due</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${obs.map((o) => `<tr>
-        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></td>
+        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? '<span class="meta-part">' + escapeHtml(o.pic) + '</span>' : ''}</span></td>
         <td><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span></td>
         <td class="num">${o.due_date ? escapeHtml(atlasFmt.dateShort(o.due_date)) : '<span class="dash">-</span>'}</td>${acts('obs', o, o.title)}</tr>`).join('')}</tbody></table>` : '', 'No observations in this scene yet.')
       + sec('seLinks', 'link', 'seLinkNew', 'Links from this scene', 'Add link', links.length ? `<table class="data"><thead><tr><th>Target</th><th>Arrow label</th><th class="num">Yaw</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${links.map((l) => `<tr>
@@ -117,7 +117,7 @@ async function atlasPreparePanorama(file) {
     return `<form id="sceneForm" novalidate>
       <div class="title-row">
         <div><div class="crumb"><span>Scene</span><span>/</span><span>${escapeHtml(s ? s.area || 'No area' : 'New')}</span></div>
-          <h1>${isNew ? 'New scene' : `${escapeHtml(s.scene_id)} · ${escapeHtml(s.title)}`}</h1>
+          <h1>${isNew ? 'New scene' : `${escapeHtml(s.title)}`}</h1>
           <p class="sub" id="sfSub">${subHtml(s)}</p></div>
         <div class="actions">${isNew ? '' : '<button type="button" class="btn" id="sceneOpenViewer">View in Viewer</button>'}</div>
       </div>
@@ -252,7 +252,7 @@ async function atlasPreparePanorama(file) {
         if (!preview.querySelector('img')) preview.innerHTML = '<img alt="" id="sfPreviewImg">';
         const img = preview.querySelector('img'), info = form.querySelector('#sfFileInfo');
         info.textContent = String(s.panorama).split('/').pop();
-        img.onload = () => { if (isCurrent() && !prepared) info.textContent = `${String(s.panorama).split('/').pop()} · ${img.naturalWidth} × ${img.naturalHeight}`; };
+        img.onload = () => { if (isCurrent() && !prepared) info.textContent = `${String(s.panorama).split('/').pop()}, ${img.naturalWidth} × ${img.naturalHeight}`; };
         img.src = url;
       });
     };
@@ -434,7 +434,7 @@ async function atlasPreparePanorama(file) {
     function showPrepared() {
       revokePreview();
       const file = lastFile || prepared.blob;
-      form.querySelector('#sfFileInfo').textContent = `${file.name} · ${prepared.originalWidth} × ${prepared.originalHeight}${prepared.downscaled ? `, downscaled to ${prepared.width} × ${prepared.height} so it can be shown on this laptop` : ''}`;
+      form.querySelector('#sfFileInfo').textContent = `${file.name}, ${prepared.originalWidth} × ${prepared.originalHeight}${prepared.downscaled ? `, downscaled to ${prepared.width} × ${prepared.height} so it can be shown on this laptop` : ''}`;
       const prev = form.querySelector('#sfPreview');
       prev.innerHTML = '<img alt="" id="sfPreviewImg">';
       previewUrl = URL.createObjectURL(prepared.blob);
@@ -502,7 +502,7 @@ async function atlasPreparePanorama(file) {
           paintScene(sheet);
         } else {
           Object.assign(s, r.data); base = submitted; original = values;
-          form.querySelector('h1').textContent = `${s.scene_id} · ${s.title}`;
+          form.querySelector('h1').textContent = `${s.title}`;
           form.querySelector('.crumb span:last-child').textContent = s.area || 'No area';
           form.querySelector('#sfSub').innerHTML = subHtml(s);
           form.querySelector('#sfAreas').innerHTML = [...new Set(data.scenes.map((x) => x.area).filter(Boolean))].map((a) => `<option value="${escapeHtml(a)}"></option>`).join('');

@@ -169,7 +169,7 @@
         <td class="row-acts"><button type="button" class="btn sm text" data-log-detail="${r.id}" aria-expanded="${isOpen ? 'true' : 'false'}">${isOpen ? 'Close' : 'Details'}</button></td>
       </tr>${isOpen ? `<tr class="log-detail"><td colspan="7">
         <div class="log-detail-body">
-          <p class="small"><b>Action:</b> <span class="mono">${esc(r.action)}</span> · <b>Time (UTC):</b> <span class="mono">${esc(r.created_at)}</span>${r.user_id ? ` · <b>User ID:</b> ${r.user_id}` : ''}</p>
+          <p class="small"><b>Action:</b> <span class="mono">${esc(r.action)}</span> <span class="meta-part"><b>Time (UTC):</b> <span class="mono">${esc(r.created_at)}</span></span>${r.user_id ? ` <span class="meta-part"><b>User ID:</b> ${r.user_id}</span>` : ''}</p>
           <p class="small"><b>Device:</b> ${esc(r.user_agent || '-')}</p>
           ${detail ? `<pre>${esc(detail)}</pre>` : '<p class="small muted">No additional details.</p>'}
         </div></td></tr>` : ''}`;
@@ -180,7 +180,7 @@
         <thead><tr><th>Time</th><th>User</th><th>Category</th><th>Activity</th><th>Target</th><th>IP</th><th></th></tr></thead>
         <tbody>${body}</tbody>
       </table>
-      ${pages > 1 || total > PAGE_SIZE ? `<div class="pager"><span class="muted num">${atlasPlural(total, 'entry', 'entries')} · page ${page} of ${pages}</span>
+      ${pages > 1 || total > PAGE_SIZE ? `<div class="pager"><span class="muted num">${atlasPlural(total, 'entry', 'entries')}, page ${page} of ${pages}</span>
         <button type="button" class="btn sm" id="logPrev" ${page === 1 ? 'disabled' : ''}>Previous</button>
         <button type="button" class="btn sm" id="logNext" ${page === pages ? 'disabled' : ''}>Next</button></div>` : ''}
     </div>`;

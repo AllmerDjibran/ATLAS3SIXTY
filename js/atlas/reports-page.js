@@ -4,6 +4,7 @@
 // tampil sama di iframe pratinjau, PDF vektor, dan klien email.
 // Cakupan grup membatasi baris data ke scene di grup itu (lihat ledger Task 14).
 // ==========================================
+
 const ATLAS_RP_WIDGET_LABEL = { obs_stats: 'Observation statistics', obs_list: 'Observation list', tag_summary: 'Tag summary', text_note: 'Note' };
 const ATLAS_RP_EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
 
@@ -31,18 +32,18 @@ function atlasReportOrderSnippets(snips) {
 // data = {templates, snippets, groups, scenes, tags, observations}; opts = {templateId, groupId, title, by, now}
 function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
   const esc = escapeHtml;
-  const MUTED = '#5d5f60';
-  const LINE = '#d9dbde';
-  const th = `text-align:left;font-weight:600;color:#3f4245;background:#eef1f4;padding:6px 8px;border:1px solid ${LINE};font-size:12px`;
+  const MUTED = ATLAS_RP_INK.meta;
+  const LINE = ATLAS_RP_INK.line;
+  const th = `text-align:left;font-weight:600;color:${ATLAS_RP_INK.text};background:${ATLAS_RP_INK.head};padding:6px 8px;border:1px solid ${LINE};font-size:12px`;
   const td = `padding:6px 8px;border:1px solid ${LINE};vertical-align:top;font-size:12px`;
-  const zebra = (i) => (i % 2 ? ';background:#fafbfc' : '');
+  const zebra = (i) => (i % 2 ? ';background:${ATLAS_RP_INK.zebra}' : '');
   const tpl = data.templates.find((t) => t.id === templateId) || null;
   const { grp, inScope, scenes } = atlasReportScope(data, groupId);
   const obs = data.observations.filter((o) => inScope(o.scene_id));
   const status = (s) => (window.atlasStatusLabel || {})[s] || s;
   const overdue = (o) => o.status !== 'Closed' && !!atlasFmt.relativeDue(o.due_date)?.overdue;
-  const TONE = { Open: ['#2563eb', '#e8f0fd'], 'In Progress': ['#d97706', '#fbf0dc'], Closed: ['#16a34a', '#e4f3ec'] };
-  const badge = (s) => { const [c, bg] = TONE[s] || [MUTED, '#f2f3f4']; return `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${bg};color:${c};font-size:11px;line-height:16px;font-weight:600;white-space:nowrap">${esc(status(s))}</span>`; };
+  const TONE = { Open: [ATLAS_RP_INK.brand, ATLAS_RP_INK.brandBg], 'In Progress': [ATLAS_RP_INK.amber, ATLAS_RP_INK.amberBg], Closed: [ATLAS_RP_INK.ok, ATLAS_RP_INK.okBg] };
+  const badge = (s) => { const [c, bg] = TONE[s] || [MUTED, ATLAS_RP_INK.head]; return `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${bg};color:${c};font-size:11px;line-height:16px;font-weight:600;white-space:nowrap">${esc(status(s))}</span>`; };
   const table = (cols, rows) => `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:2px 0 0"><colgroup>${cols.map((c) => `<col style="width:${c.w || (100 / cols.length).toFixed(2) + '%'}">`).join('')}</colgroup><thead><tr>${cols.map((c) => `<th style="${th}${c.num ? ';text-align:right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
   const empty = (t) => `<p style="color:${MUTED};margin:0">${esc(t)}</p>`;
 
@@ -50,10 +51,10 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
     switch (snip.widgetType) {
       case 'obs_stats': {
         const rows = obs.filter((o) => !snip.filterScene || String(o.scene_id) === String(snip.filterScene));
-        const figs = [[rows.length, 'total', '#64748b', '#eef1f4'], [rows.filter((o) => o.status === 'Open').length, 'open', '#2563eb', '#e8f0fd'], [rows.filter((o) => o.status === 'In Progress').length, 'in progress', '#d97706', '#fbf0dc'], [rows.filter((o) => o.status === 'Closed').length, 'closed', '#16a34a', '#e4f3ec'], [rows.filter(overdue).length, 'overdue', '#dc2626', '#fbe9e9']];
+        const figs = [[rows.length, 'total', ATLAS_RP_INK.meta, ATLAS_RP_INK.head], [rows.filter((o) => o.status === 'Open').length, 'open', ATLAS_RP_INK.brand, ATLAS_RP_INK.brandBg], [rows.filter((o) => o.status === 'In Progress').length, 'in progress', ATLAS_RP_INK.amber, ATLAS_RP_INK.amberBg], [rows.filter((o) => o.status === 'Closed').length, 'closed', ATLAS_RP_INK.ok, ATLAS_RP_INK.okBg], [rows.filter(overdue).length, 'overdue', ATLAS_RP_INK.bad, ATLAS_RP_INK.badBg]];
         const fig = ([n, label, color, tint], i) => {
           const pad = i === 0 ? '0 4px 0 0' : i === figs.length - 1 ? '0 0 0 4px' : '0 4px';
-          return `<td style="width:20%;vertical-align:top;padding:${pad}"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:#3f4245;margin-top:4px">${esc(label)}</div></div></td>`;
+          return `<td style="width:20%;vertical-align:top;padding:${pad}"><div style="background:${tint};border-top:4px solid ${color};padding:12px 12px"><div style="font-size:26px;line-height:30px;font-weight:600;color:${color}">${n}</div><div style="font-size:12px;line-height:16px;color:${ATLAS_RP_INK.text};margin-top:4px">${esc(label)}</div></div></td>`;
         };
         return '<table style="width:100%;border-collapse:collapse"><tbody><tr>' + figs.map(fig).join('') + '</tr></tbody></table>';
       }
@@ -64,7 +65,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
         return table([{ label: 'Scene', w: '17%' }, { label: 'Observation', w: '26%' }, { label: 'Type', w: '15%' }, { label: 'Status', w: '14%' }, { label: 'Due', w: '15%' }, { label: 'PIC', w: '13%' }], rows.map((o, i) => {
           const due = atlasFmt.relativeDue(o.due_date), cell = td + zebra(i);
           return `<tr><td style="${cell};white-space:nowrap">${esc(o.scene_code || '')}</td><td style="${cell}">${esc(o.title)}</td><td style="${cell}">${esc(ATLAS_OBS_TYPE_LABEL[o.type] || o.type || '-')}</td>
-            <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:#dc2626;white-space:normal">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
+            <td style="${cell}">${badge(o.status)}</td><td style="${cell};white-space:nowrap">${o.due_date ? esc(atlasFmt.date(o.due_date)) + (overdue(o) ? `<br><span style="color:${ATLAS_RP_INK.bad};white-space:normal">${esc(due.text)}</span>` : '') : '-'}</td><td style="${cell}">${esc(o.pic || '-')}</td></tr>`;
         })) + `<p style="color:${MUTED};margin:8px 0 0">${atlasPlural(rows.length, 'observation', 'observations')}</p>`;
       }
       case 'tag_summary': {
@@ -85,12 +86,12 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
 
   const snips = tpl ? atlasReportOrderSnippets((tpl.snippetIds || []).map((id) => data.snippets.find((s) => s.id === id)).filter(Boolean)) : [];
   const head = `<h1 style="font-size:20px;line-height:26px;font-weight:600;margin:0">${esc(title)}</h1>
-    <p style="color:${MUTED};margin:4px 0 0">Scope: ${esc(grp ? grp.name : 'All scenes')} (${atlasPlural(scenes.length, 'scene', 'scenes')}) · Created by ${esc(by)} · ${esc(atlasFmt.dateTime(now))}</p>
+    <p style="color:${MUTED};margin:4px 0 0">Scope: ${esc(grp ? grp.name : 'All scenes')} (${atlasPlural(scenes.length, 'scene', 'scenes')}). Created by ${esc(by)} on ${esc(atlasFmt.dateTime(now))}.</p>
     ${tpl && tpl.description ? `<p style="margin:10px 0 0">${esc(tpl.description)}</p>` : ''}`;
   const parts = snips.length
     ? snips.map((s) => `<section style="page-break-inside:avoid"><h2 style="font-size:16px;line-height:22px;font-weight:600;margin:24px 0 8px">${esc(s.title)}</h2>${widget(s)}</section>`).join('')
     : `<p style="color:${MUTED};margin:24px 0 0">This template has no sections yet.</p>`;
-  return `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:13px;line-height:19px">${head}${parts}</div>`;
+  return `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;color:${ATLAS_RP_INK.text};font-size:13px;line-height:19px">${head}${parts}</div>`;
 }
 
 // Dokumen lengkap untuk iframe pratinjau dan dialog cetak.
@@ -99,16 +100,16 @@ function atlasBuildReportHtml(data, opts) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(opts.title)}</title><style>
     @font-face{font-family:"IBM Plex Sans";src:url("${font('IBMPlexSans-var.woff2')}") format("woff2");font-weight:400 600}
     @page{size:A4;margin:0}
-    html,body{margin:0;background:#fff}
-    .doc{width:794px;margin:0 auto;font-family:'IBM Plex Sans',Arial,sans-serif;color:#131416;font-size:12px;line-height:17px}
+    html,body{margin:0;background:${ATLAS_RP_INK.sheet}}
+    .doc{width:794px;margin:0 auto;font-family:'IBM Plex Sans',Arial,sans-serif;color:${ATLAS_RP_INK.text};font-size:12px;line-height:17px}
     .doc > div:not(.report-page){width:666px;margin:0 auto}
     .report-page{position:relative;width:794px;height:1122.94px;box-sizing:border-box;padding:68px 64px 50px;break-after:page}
     .report-page:last-child{break-after:auto}
     .report-content{display:flow-root}
-    .report-head{position:absolute;left:64px;right:64px;top:25px;height:26px;border-bottom:1px solid #d9dbde;display:flex;gap:20px;justify-content:space-between;font-size:11px}
+    .report-head{position:absolute;left:64px;right:64px;top:25px;height:26px;border-bottom:1px solid ${ATLAS_RP_INK.line};display:flex;gap:20px;justify-content:space-between;font-size:11px}
     .report-head strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     .report-head span{white-space:nowrap}
-    .report-foot{position:absolute;left:64px;right:64px;bottom:25px;text-align:center;font-size:10px;color:#5d5f60}
+    .report-foot{position:absolute;left:64px;right:64px;bottom:25px;text-align:center;font-size:10px;color:${ATLAS_RP_INK.meta}}
     table{table-layout:fixed;overflow-wrap:anywhere}
     @media print{.doc{zoom:1!important}}
   </style></head><body><div class="doc">${atlasBuildReportBody(data, opts)}</div></body></html>`;
@@ -117,11 +118,11 @@ function atlasBuildReportHtml(data, opts) {
 // Badan email: isi dokumen yang sama dengan bingkai pengirim di atas dan catatan lampiran.
 function atlasBuildReportEmail(data, opts, pdfName, shareUrl) {
   const attachNote = pdfName
-    ? `<div style="padding:10px 20px;background:#f6f7f8;font-size:12px;color:#131416">Report PDF attached: ${escapeHtml(pdfName)}${shareUrl ? `<br><a href="${escapeHtml(shareUrl)}" style="color:#0b5cad">Download report PDF</a> · link valid for 30 days` : ''}</div>`
+    ? `<div style="padding:10px 20px;background:${ATLAS_RP_INK.zebra};font-size:12px;color:${ATLAS_RP_INK.text}">Report PDF attached: ${escapeHtml(pdfName)}${shareUrl ? `<br><a href="${escapeHtml(shareUrl)}" style="color:${ATLAS_RP_INK.brand}">Download report PDF</a>, valid for 30 days` : ''}</div>`
     : '';
-  return `<div style="background:#f2f3f4;padding:16px;font-family:'IBM Plex Sans',Arial,sans-serif">
-    <div style="max-width:760px;margin:0 auto;background:#fff;border:1px solid #e3e5e7;border-radius:6px;overflow:hidden">
-      <div style="padding:12px 20px;border-bottom:1px solid #e3e5e7;font-size:12px;color:#5d5f60">ATLAS 3SIXTY · Report</div>
+  return `<div style="background:${ATLAS_RP_INK.head};padding:16px;font-family:'IBM Plex Sans',Arial,sans-serif">
+    <div style="max-width:760px;margin:0 auto;background:${ATLAS_RP_INK.sheet};border:1px solid ${ATLAS_RP_INK.line};border-radius:6px;overflow:hidden">
+      <div style="padding:12px 20px;border-bottom:1px solid ${ATLAS_RP_INK.line};font-size:12px;color:${ATLAS_RP_INK.meta}">ATLAS 3SIXTY Report</div>
       ${attachNote}
       <div style="padding:20px">${atlasBuildReportBody(data, opts)}</div>
     </div></div>`;
@@ -199,7 +200,7 @@ function atlasPaginateReport(doc, opts) {
     }
   }
   source.remove();
-  pages.forEach((page, i) => { page.querySelector('.report-foot').textContent = `Page ${i + 1} of ${pages.length} · Created ${atlasFmt.dateTime(opts.now)}`; });
+  pages.forEach((page, i) => { page.querySelector('.report-foot').textContent = `Page ${i + 1} of ${pages.length}, created ${atlasFmt.dateTime(opts.now)}`; });
   return pages;
 }
 
@@ -799,7 +800,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function snipListHtml() {
     return `${data.snippets.length
       ? `${searchHtml('rpSnipQ', 'Search report sections', 'Search sections')}
-        <ul class="rp-rows rp-scroll" id="rpSnipRows">${data.snippets.map((sn) => rowHtml(esc(sn.title), `${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)} · used in ${atlasPlural(data.templates.filter((t) => (t.snippetIds || []).includes(sn.id)).length, 'template', 'templates')}`, 'data-snip-edit', 'data-snip-del', sn.id)).join('')}</ul>
+        <ul class="rp-rows rp-scroll" id="rpSnipRows">${data.snippets.map((sn) => rowHtml(esc(sn.title), `${esc(ATLAS_RP_WIDGET_LABEL[sn.widgetType] || sn.widgetType)}, used in ${atlasPlural(data.templates.filter((t) => (t.snippetIds || []).includes(sn.id)).length, 'template', 'templates')}`, 'data-snip-edit', 'data-snip-del', sn.id)).join('')}</ul>
         <p class="muted small" id="rpSnipNores" hidden>No matching sections.</p>`
       : '<p class="muted small">No report sections yet.</p>'}
       <button type="button" class="btn sm" id="rpSnipNew">New section</button>`;
@@ -808,7 +809,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function grpListHtml() {
     return `${data.groups.length
       ? `${searchHtml('rpGrpQ', 'Search scope groups', 'Search groups')}
-        <ul class="rp-rows rp-scroll" id="rpGrpRows">${data.groups.map((g) => rowHtml(esc(g.name), `${sceneCount(g)} · ${atlasPlural((g.emails || []).length, 'recipient', 'recipients')}`, 'data-grp-edit', 'data-grp-del', g.id)).join('')}</ul>
+        <ul class="rp-rows rp-scroll" id="rpGrpRows">${data.groups.map((g) => rowHtml(esc(g.name), `${sceneCount(g)} for ${atlasPlural((g.emails || []).length, 'recipient', 'recipients')}`, 'data-grp-edit', 'data-grp-del', g.id)).join('')}</ul>
         <p class="muted small" id="rpGrpNores" hidden>No matching groups.</p>`
       : '<p class="muted small">No scope groups yet.</p>'}
       <button type="button" class="btn sm" id="rpGrpNew">New group</button>`;
@@ -1004,7 +1005,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         if (!name.value.trim()) { err.textContent = 'Template name is required.'; err.hidden = false; name.focus(); return; }
         const old = st.edit.item;
         if (old && !atlasIsDirty(tf, base)) { atlasToast.info('No changes to save'); return; }
-        const payload = { id: st.edit.id, name: name.value.trim(), description: tf.querySelector('#tf-desc').value.trim(), color: old?.color || '#131416',
+        const payload = { id: st.edit.id, name: name.value.trim(), description: tf.querySelector('#tf-desc').value.trim(), color: old?.color || '${ATLAS_RP_INK.text}',
           snippetIds: [...tf.querySelectorAll('input[name="snip"]:checked')].map((i) => i.value) };
         await saveEditor(tf, 'upsert_template', payload, () => { st.tpl = payload.id; st.title = null; });
       });
@@ -1028,7 +1029,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         const v = (id) => sf.querySelector(id).value, w = type.value;
         const payload = { id: st.edit.id, title: title.value.trim(), widgetType: w,
           filterScene: w === 'text_note' ? '' : v('#sn-scene'), filterStatus: w === 'obs_list' ? v('#sn-status') : '', filterType: w === 'obs_list' ? v('#sn-typefilter') : '',
-          textBody: w === 'text_note' ? v('#sn-text').trim() : '', color: old?.color || '#131416' };
+          textBody: w === 'text_note' ? v('#sn-text').trim() : '', color: old?.color || '${ATLAS_RP_INK.text}' };
         await saveEditor(sf, 'upsert_snippet', payload, () => {});
       });
     }
@@ -1055,7 +1056,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         const old = st.edit.item;
         if (old && !atlasIsDirty(gf, base)) { atlasToast.info('No changes to save'); return; }
         const confirmAll = all.checked && (!old || !atlasReportAllScenes(old));
-        const payload = { id: st.edit.id, name: name.value.trim(), description: old?.description || '', color: old?.color || '#131416',
+        const payload = { id: st.edit.id, name: name.value.trim(), description: old?.description || '', color: old?.color || '${ATLAS_RP_INK.text}',
           scope: all.checked ? 'all' : 'selected', confirmScopeAll: confirmAll,
           sceneIds: all.checked ? [] : [...gf.querySelectorAll('input[name="scene"]:checked')].map((i) => i.value), emails: splitEmails(gf.querySelector('#gf-emails').value) };
         await saveEditor(gf, 'upsert_group', payload, () => { st.grp = payload.id; st.to = null; }, confirmAll);

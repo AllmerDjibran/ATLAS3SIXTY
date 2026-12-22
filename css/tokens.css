@@ -1,0 +1,351 @@
+/* ==========================================================================
+   ATLAS 3SIXTY — tokens.css (Hallmark · tema Console)
+   Satu-satunya sumber warna, huruf, jarak, radius, dan gerak.
+   Jangan menulis nilai warna mentah di berkas CSS/JS lain.
+
+   Dua arti warna, dipegang di seluruh aplikasi:
+     amber (--amber)  = manusia   — PIC, temuan, langkah berjalan, aksi utama
+     cool  (--brand)  = instrumen — nilai PI, scene, tag, versi, bacaan alat
+   Jangan ditukar.
+
+   Nama token lama (--bg, --surface, --ink, --brand, ...) sengaja dipertahankan
+   supaya seluruh CSS dan JS yang sudah ada tetap jalan; hanya nilainya diganti.
+   ========================================================================== */
+
+:root {
+    color-scheme: light dark;
+
+    /* ---------- Skala Hallmark (dipakai aturan baru) ---------- */
+    --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px;
+    --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+    --space-3xl: 96px; --space-4xl: 144px;
+
+    --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem;
+    --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+    --text-display-s: 1.44rem; --text-display: 1.728rem;
+    --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+
+    --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200;
+    --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+    /* ---------- Huruf ----------
+       Host Grotesk  : yang dibaca manusia (teks, judul, label, tombol)
+       Atkinson Mono : yang ditulis alat (nilai PI, id scene, koordinat, waktu)
+       Keduanya disalin lokal di lib/fonts/ — bukan CDN. */
+    --font: "Host Grotesk", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --font-display: var(--font);
+    --font-body: var(--font);
+    --font-measured: "Atkinson Hyperlegible Mono", ui-monospace, "Cascadia Mono",
+                     Consolas, "SF Mono", Menlo, monospace;
+    --font-outlier: var(--font-measured);
+    --tracking-display: -0.03em;
+    --display-weight: 500;
+
+    /* ---------- Bentuk ---------- */
+    --radius-sm: 4px;
+    --radius:    6px;
+    --radius-lg: 10px;
+    --radius-card: 10px;
+    --radius-pill: 6px;
+    --rule-hair: 1px;
+
+    /* ---------- Tinggi & ukuran tetap ---------- */
+    --nav-h: 62px;
+    --tap: 44px;
+    --ctl-h: 36px;
+    --container: 1440px;
+    --gutter: 24px;
+
+    /* ==================================================================
+       TEMA TERANG — colourway "paper", dasarnya diputar ke biru dingin
+       (hue 250, bukan 85 yang hangat) supaya biru industri ATLAS tetap
+       jadi pemilik warna. --brand #1d6fb8 = oklch(52.4% 0.129 251),
+       praktis persis warna "cool" milik Console pada colourway paper.
+       ================================================================== */
+
+    /* Permukaan — tiga undakan, tanpa lampu */
+    --bg:            oklch(97.2% 0.005 250);
+    --surface:       oklch(99.4% 0.002 250);
+    --surface-alt:   oklch(94.6% 0.007 250);
+    --border:        oklch(89.5% 0.009 250);
+    --border-strong: oklch(79%   0.013 250);
+
+    /* Teks */
+    --ink:       oklch(24%   0.021 255);
+    --ink-soft:  oklch(44.5% 0.021 255);
+    --ink-faint: oklch(55%   0.018 255);
+
+    /* Brand = sinyal "instrumen" */
+    --brand:       #1d6fb8;
+    --brand-hover: oklch(45%   0.125 251);
+    --brand-deep:  oklch(28%   0.065 252);
+    --brand-tint:  oklch(93.5% 0.030 250);
+    --heading:     var(--ink);
+
+    /* Status — amber milik manusia, sisanya hanya untuk keadaan */
+    --amber:         oklch(52%   0.125 70);
+    --amber-hover:   oklch(45%   0.130 70);
+    --amber-tint:    oklch(94.5% 0.040 75);
+    --danger:        oklch(51%   0.170 25);
+    --danger-hover:  oklch(44%   0.165 25);
+    --danger-tint:   oklch(94%   0.035 25);
+    --success:       oklch(47%   0.110 150);
+    --success-hover: oklch(41%   0.105 150);
+    --success-tint:  oklch(94%   0.035 150);
+    --info:          var(--brand);
+    --info-tint:     var(--brand-tint);
+
+    /* Teks di atas warna padat */
+    --on-solid:      oklch(99%   0.002 250);
+    --on-amber:      oklch(99%   0.002 250);
+
+    /* Cincin fokus — amber, satu-satunya kilatan di aplikasi ini */
+    --focus-ring:  oklch(52% 0.125 70 / .28);
+    --color-focus: var(--amber);
+
+    /* Penanda posisi: crosshair pemilih & sektor FOV di minimap.
+       Amber, karena penanda posisi adalah tempat manusia berdiri.
+       Namanya --marker, bukan --accent: atlas-pages.css memakai --accent
+       untuk warna interaksi (biru brand), dan satu nama tidak boleh
+       berarti dua hal. */
+    --marker:       var(--amber);
+    --marker-hover: var(--amber-hover);
+
+    /* ---------- Kartu KPI Dashboard ----------
+       Dulu delapan warna tak berhubungan (pelangi dashboard).
+       Sekarang dua arti saja: yang dihitung alat = cool,
+       yang dikerjakan manusia = amber. Nama token dipertahankan
+       karena dashboard-page.js membacanya. */
+    --dash-scene:    var(--brand);   /* scene panorama — dicatat alat */
+    --dash-tag:      var(--brand);   /* tag peralatan — dicatat alat  */
+    --dash-obs:      var(--amber);   /* temuan — dikerjakan manusia   */
+    --dash-users:    var(--amber);   /* pengguna — manusia            */
+    --dash-docs:     var(--brand);   /* dokumen tersimpan — sistem    */
+    --dash-scenario: var(--amber);   /* skenario — dijalankan manusia */
+    --dash-score:    var(--amber);   /* nilai simulasi — hasil manusia*/
+    --dash-report:   var(--brand);   /* butir laporan — sistem        */
+
+    /* ---------- Warna ikon jenis temuan ----------
+       Ini pengkodean kategori (legenda), bukan sinyal halaman: sebelas jenis
+       memang harus bisa dibedakan. Dicampur ulang di OKLCH pada satu
+       kecerahan (48%) dan satu kroma (0.12) supaya terbaca satu keluarga,
+       bukan sebelas swatch acak. */
+    /* Satu resep, dua angka: ganti --obs-icon-l / --obs-icon-c saja dan seluruh
+       legenda ikut pindah. Dipakai ulang di .hot.obs, yang lambangnya putih
+       di kedua tema sehingga selalu butuh versi gelap. */
+    --obs-icon-l: 48%;
+    --obs-icon-c: 0.12;
+    --obs-icon-asset:        oklch(var(--obs-icon-l) var(--obs-icon-c) 255);
+    --obs-icon-scaffold:     oklch(var(--obs-icon-l) var(--obs-icon-c) 55);
+    --obs-icon-access:       oklch(var(--obs-icon-l) var(--obs-icon-c) 300);
+    --obs-icon-safety:       oklch(var(--obs-icon-l) var(--obs-icon-c) 85);
+    --obs-icon-environment:  oklch(var(--obs-icon-l) var(--obs-icon-c) 145);
+    --obs-icon-corrosion:    oklch(var(--obs-icon-l) var(--obs-icon-c) 190);
+    --obs-icon-spill:        oklch(var(--obs-icon-l) var(--obs-icon-c) 220);
+    --obs-icon-damage:       oklch(var(--obs-icon-l) var(--obs-icon-c) 25);
+    --obs-icon-housekeeping: oklch(var(--obs-icon-l) var(--obs-icon-c) 120);
+    --obs-icon-permit:       oklch(var(--obs-icon-l) var(--obs-icon-c) 345);
+    --obs-icon-other:        oklch(var(--obs-icon-l) 0.02 255);
+
+    /* ---------- Bayangan ----------
+       Console: ketinggian lewat kecerahan, bukan bayangan. Kartu memakai
+       garis rambut. Hanya lapisan melayang sungguhan (modal, menu, toast)
+       yang masih butuh pemisah dari halaman. */
+    --shadow-sm: none;
+    --shadow:    none;
+    --shadow-lg: 0 16px 40px oklch(24% 0.021 255 / .18);
+    --shadow-card: none;
+
+    /* ---------- Bilah navigasi ----------
+       Dulu gradien tiga warna; Console melarang gradien di atas permukaan.
+       Sekarang satu undakan paling dalam, rata. */
+    --nav-bg:  oklch(94.6% 0.007 250);
+    --nav-ink: var(--ink-soft);
+
+    /* ---------- Di atas media ----------
+       Chrome viewer, minimap, dan hotspot duduk di atas foto panorama, bukan
+       di atas permukaan tema. Warnanya tidak ikut terang/gelap: foto selalu
+       jadi latarnya. Satu tangga putih dan satu tangga gelap, bertoken. */
+    --media-ink:     oklch(99% 0 0);
+    --media-ink-dim: oklch(99% 0 0 / .72);
+    --media-wash-1:  oklch(100% 0 0 / .08);
+    --media-wash-2:  oklch(100% 0 0 / .14);
+    --media-wash-3:  oklch(100% 0 0 / .22);
+    --media-wash-4:  oklch(100% 0 0 / .32);
+    --media-edge:    oklch(100% 0 0 / .20);
+    --scrim-1:       oklch(12% 0.01 250 / .24);
+    --scrim-2:       oklch(12% 0.01 250 / .45);
+    --scrim-3:       oklch(12% 0.01 250 / .62);
+    --scrim-4:       oklch(12% 0.01 250 / .78);
+    --scrim-modal:   oklch(10% 0.01 250 / .60);
+    /* Pratinjau laporan: selembar kertas cetak. Selalu terang di kedua tema,
+       karena yang digambar memang kertas, bukan permukaan aplikasi. */
+    --paper-sheet: oklch(99.4% 0.002 250);
+    --paper-ink:   oklch(22%   0.008 250);
+    --paper-meta:  oklch(48%   0.008 250);
+    --paper-rule:  oklch(91%   0.004 250);
+
+    /* Latar belakang di belakang panorama sebelum foto termuat. */
+    --media-ground: oklch(24% 0.004 250);
+
+    /* Hanya untuk mask-image: butuh stop yang benar-benar pekat. */
+    --mask-opaque:   oklch(0% 0 0);
+
+    /* ---------- Nama asli Console (untuk aturan baru) ---------- */
+    --color-paper:   var(--bg);
+    --color-paper-2: var(--surface);
+    --color-paper-3: var(--surface-alt);
+    --color-ink:     var(--ink);
+    --color-ink-2:   var(--ink-soft);
+    --color-muted:   var(--ink-faint);
+    --color-rule:    var(--border);
+    --color-rule-2:  var(--border-strong);
+    --color-accent:      var(--amber);
+    --color-accent-ink:  var(--on-amber);
+    --color-accent-soft: var(--amber-tint);
+    --color-cool:        var(--brand);
+    --color-cool-soft:   var(--brand-tint);
+    --color-ok:      var(--success);
+    --color-ok-soft: var(--success-tint);
+    --color-bad:     var(--danger);
+    --color-bad-soft:var(--danger-tint);
+    --color-error:   var(--danger);
+    --color-success: var(--success);
+
+    --ease: var(--ease-out);
+}
+
+/* ==================================================================
+   TEMA GELAP — colourway "graphite" milik Console, apa adanya.
+   Ini tema utama ruang kendali.
+   ================================================================== */
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --bg:            oklch(17%   0.008 250);
+    --surface:       oklch(21%   0.009 250);
+    --surface-alt:   oklch(13.5% 0.007 250);
+    --border:        oklch(31%   0.010 250);
+    --border-strong: oklch(42%   0.012 250);
+
+    --ink:       oklch(95% 0.005 250);
+    --ink-soft:  oklch(83% 0.008 250);
+    --ink-faint: oklch(71% 0.010 250);
+
+    --brand:       oklch(77%   0.120 245);
+    --brand-hover: oklch(85%   0.095 245);
+    --brand-deep:  oklch(13.5% 0.007 250);
+    --brand-tint:  oklch(29%   0.050 245);
+    --heading:     var(--ink);
+
+    --amber:         oklch(82% 0.150 80);
+    --amber-tint:    oklch(29% 0.050 80);
+    --danger:        oklch(70% 0.170 25);
+    --danger-hover:  oklch(78% 0.140 25);
+    --danger-tint:   oklch(24.5% 0.035 25);
+    --success:       oklch(76% 0.150 150);
+    --success-hover: oklch(83% 0.120 150);
+    --success-tint:  oklch(24.5% 0.030 150);
+    --info:          var(--brand);
+    --info-tint:     var(--brand-tint);
+
+    --on-solid: oklch(18% 0.040 250);
+    --on-amber: oklch(18% 0.040 75);
+
+    --focus-ring:  oklch(82% 0.15 80 / .32);
+
+    --amber-hover:  oklch(88% 0.13 80);
+    --marker:       var(--amber);
+    --marker-hover: var(--amber-hover);
+
+    --dash-scene:    var(--brand);
+    --dash-tag:      var(--brand);
+    --dash-obs:      var(--amber);
+    --dash-users:    var(--amber);
+    --dash-docs:     var(--brand);
+    --dash-scenario: var(--amber);
+    --dash-score:    var(--amber);
+    --dash-report:   var(--brand);
+
+    /* Legenda jenis temuan, versi gelap: satu kecerahan 76%, satu kroma 0.11 */
+    --obs-icon-l: 76%;
+    --obs-icon-c: 0.11;
+
+    --shadow-sm: none;
+    --shadow:    none;
+    --shadow-lg: 0 16px 40px oklch(8% 0.01 250 / .55);
+
+    --nav-bg:  oklch(13.5% 0.007 250);
+    --nav-ink: var(--ink-soft);
+}
+
+/* Pengguna yang belum pernah memilih tema dan menjalankan tanpa JavaScript
+   tidak mendapat atribut data-theme dari partials/head.php. Blok ini membuat
+   preferensi sistem tetap dihormati dalam keadaan itu. Nilainya identik
+   dengan blok di atas. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+      color-scheme: dark;
+  
+      --bg:            oklch(17%   0.008 250);
+      --surface:       oklch(21%   0.009 250);
+      --surface-alt:   oklch(13.5% 0.007 250);
+      --border:        oklch(31%   0.010 250);
+      --border-strong: oklch(42%   0.012 250);
+  
+      --ink:       oklch(95% 0.005 250);
+      --ink-soft:  oklch(83% 0.008 250);
+      --ink-faint: oklch(71% 0.010 250);
+  
+      --brand:       oklch(77%   0.120 245);
+      --brand-hover: oklch(85%   0.095 245);
+      --brand-deep:  oklch(13.5% 0.007 250);
+      --brand-tint:  oklch(29%   0.050 245);
+      --heading:     var(--ink);
+  
+      --amber:         oklch(82% 0.150 80);
+      --amber-tint:    oklch(29% 0.050 80);
+      --danger:        oklch(70% 0.170 25);
+      --danger-hover:  oklch(78% 0.140 25);
+      --danger-tint:   oklch(24.5% 0.035 25);
+      --success:       oklch(76% 0.150 150);
+      --success-hover: oklch(83% 0.120 150);
+      --success-tint:  oklch(24.5% 0.030 150);
+      --info:          var(--brand);
+      --info-tint:     var(--brand-tint);
+  
+      --on-solid: oklch(18% 0.040 250);
+      --on-amber: oklch(18% 0.040 75);
+  
+      --focus-ring:  oklch(82% 0.15 80 / .32);
+  
+      --amber-hover:  oklch(88% 0.13 80);
+      --marker:       var(--amber);
+      --marker-hover: var(--amber-hover);
+  
+      --dash-scene:    var(--brand);
+      --dash-tag:      var(--brand);
+      --dash-obs:      var(--amber);
+      --dash-users:    var(--amber);
+      --dash-docs:     var(--brand);
+      --dash-scenario: var(--amber);
+      --dash-score:    var(--amber);
+      --dash-report:   var(--brand);
+  
+      /* Legenda jenis temuan, versi gelap: satu kecerahan 76%, satu kroma 0.11 */
+      --obs-icon-l: 76%;
+      --obs-icon-c: 0.11;
+  
+      --shadow-sm: none;
+      --shadow:    none;
+      --shadow-lg: 0 16px 40px oklch(8% 0.01 250 / .55);
+  
+      --nav-bg:  oklch(13.5% 0.007 250);
+      --nav-ink: var(--ink-soft);
+  }
+}

@@ -84,7 +84,7 @@ if (!$isLoggedIn):
                     <span class="err" id="loginError" role="alert"<?php echo $pvLoginError === '' ? ' hidden' : ''; ?>><?= htmlspecialchars($pvLoginError, ENT_QUOTES) ?></span>
                 </div>
 
-                <button class="btn primary" type="submit">Sign in <?php echo pv_icon('arrow-right', 16); ?></button>
+                <button class="btn primary" type="submit">Sign in</button>
             </form>
             <p class="small auth-alt"><a href="index.php?mode=reset">Forgot password?</a></p>
             <p class="small muted" style="margin-top:16px">Five wrong passwords lock the account for 15 minutes.</p>

@@ -36,11 +36,11 @@ document.addEventListener('DOMContentLoaded', () => {
         gate.id = 'pvOfflineGate';
         gate.setAttribute('role', 'alertdialog');
         gate.setAttribute('aria-modal', 'true');
-        gate.style.cssText = 'position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(12,13,14,.74);padding:24px';
-        gate.innerHTML = `<div style="max-width:420px;background:#fff;color:#131416;border-radius:12px;padding:28px 28px 24px;box-shadow:0 24px 64px rgba(0,0,0,.35)">
+        gate.style.cssText = 'position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:var(--scrim-4);padding:24px';
+        gate.innerHTML = `<div style="max-width:420px;background:var(--surface);color:var(--ink);border:1px solid var(--border-strong);border-radius:var(--radius-lg);padding:28px 28px 24px">
             <p style="margin:0;font-size:18px;line-height:24px;font-weight:600">Connection lost</p>
             <p style="margin:10px 0 0;font-size:13px;line-height:19px">Your session ended because the connection was lost. Reconnect this device to the network, then sign in again.</p>
-            <p id="pvOfflineHint" style="margin:12px 0 0;font-size:12px;line-height:17px;color:#5d5f60">Waiting for connection…</p>
+            <p id="pvOfflineHint" style="margin:12px 0 0;font-size:12px;line-height:17px;color:var(--ink-soft)">Waiting for connection…</p>
         </div>`;
         document.body.appendChild(gate);
         document.body.style.overflow = 'hidden';

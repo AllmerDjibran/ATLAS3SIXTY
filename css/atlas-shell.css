@@ -37,8 +37,8 @@ body:not(.app-shell-body) {
 /* ---------- tablet: rel ikon ---------- */
 @media (max-width: 860px) {
     :root { --sidebar-w: 64px; }
-    .side { padding: 12px 8px; }
-    .brand { justify-content: center; padding: 6px 0 2px; }
+    .side { padding: var(--space-sm) var(--space-xs); }
+    .brand { justify-content: center; padding: 6px 0 var(--space-3xs); }
     .brand b { display: none; }
     .brand::after {
         content: "A3";
@@ -49,9 +49,9 @@ body:not(.app-shell-body) {
     .nav-group,
     .shell-nav a span,
     .me .who { display: none; }
-    .nav { gap: 4px; }
+    .nav { gap: var(--space-2xs); }
     .shell-nav a { justify-content: center; padding: 0; }
-    .me { flex-direction: column; gap: 6px; padding: 8px 0; }
+    .me { flex-direction: column; gap: 6px; padding: var(--space-xs) 0; }
     .me-more { margin-left: 0; }
     /* Rel ikon terlalu sempit untuk menu di atas tombol; buka ke samping kanan. */
     .me-menu { left: calc(100% + 8px); right: auto; bottom: 0; }
@@ -63,8 +63,8 @@ body:not(.app-shell-body) {
     .app { grid-template-columns: 1fr; }
     .top {
         grid-column: 1;
-        gap: 8px;
-        padding: 0 calc(var(--sheet-inset) + 8px) 0 8px;
+        gap: var(--space-xs);
+        padding: 0 calc(var(--sheet-inset) + var(--space-xs)) 0 var(--space-xs);
     }
     .sheet { grid-column: 1; margin-left: var(--sheet-inset); }
 
@@ -80,7 +80,7 @@ body:not(.app-shell-body) {
     .top-brand:hover { text-decoration: none; }
     .top .search { flex: 1 1 auto; width: auto; margin: 0; }
     .top .search kbd { display: none; }
-    .top .search input { padding-right: 12px; font-size: 16px; }
+    .top .search input { padding-right: var(--space-sm); font-size: 16px; }
 
     .side {
         grid-row: auto;
@@ -89,27 +89,26 @@ body:not(.app-shell-body) {
         z-index: 60;
         width: 264px;
         /* Drawer fixed tidak terkena padding body; sisakan area aman sendiri. */
-        padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right))
-                 calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+        padding: calc(var(--space-sm) + var(--safe-top)) calc(var(--space-sm) + var(--safe-right))
+                 calc(var(--space-sm) + var(--safe-bottom)) calc(var(--space-sm) + var(--safe-left));
         background: var(--ground);
-        border-right: 1px solid var(--border);
-        box-shadow: 12px 0 32px rgba(0, 0, 0, .18);
+        border-right: 1px solid var(--border-strong);
         transform: translateX(-100%);
         transition: transform .18s var(--ease);
     }
     .app.nav-open .side { transform: none; }
 
-    .side .brand { justify-content: flex-start; padding: 6px 8px 2px; }
+    .side .brand { justify-content: flex-start; padding: 6px var(--space-xs) var(--space-3xs); }
     .side .brand b { display: inline; }
     .side .brand::after { content: none; }
     .scope,
     .nav-group,
     .shell-nav a span,
     .me .who { display: block; }
-    .scope { padding: 0 8px 14px; }
-    .nav-group { margin-top: 18px; padding: 0 8px 6px; }
-    .shell-nav a { justify-content: flex-start; padding: 0 8px; }
-    .me { flex-direction: row; gap: 10px; padding: 8px; }
+    .scope { padding: 0 var(--space-xs) 14px; }
+    .nav-group { margin-top: 18px; padding: 0 var(--space-xs) 6px; }
+    .shell-nav a { justify-content: flex-start; padding: 0 var(--space-xs); }
+    .me { flex-direction: row; gap: 10px; padding: var(--space-xs); }
     .me-more { margin-left: auto; }
     .me-menu { left: auto; right: 0; bottom: calc(100% + 6px); }
 
@@ -118,7 +117,7 @@ body:not(.app-shell-body) {
     .dashboard-view > .title-row { flex-wrap: wrap; }
     .dashboard-view .title-row .actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
     .dashboard-view .panel-head { flex-wrap: wrap; }
-    .dashboard-view .queue-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+    .dashboard-view .queue-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--space-sm); }
     .dashboard-view .queue-row .what { grid-column: 1 / -1; grid-row: 1; }
     .dashboard-view .queue-row > span:first-child { grid-column: 1; grid-row: 2; }
     .dashboard-view .queue-row .status { grid-column: 1; grid-row: 3; justify-self: start; }
@@ -127,7 +126,7 @@ body:not(.app-shell-body) {
     body.app-shell-body #atlasToastContainer {
         top: calc(var(--topbar-h) + 10px + var(--safe-top));
         right: calc(20px + var(--safe-right));
-        width: min(360px, calc(100vw - 40px - var(--safe-left) - var(--safe-right)));
+        width: min(360px, calc(100% - var(--space-xl) - var(--safe-left) - var(--safe-right)));
     }
     .atlas-toasts {
         top: calc(56px + var(--safe-top));
@@ -145,12 +144,12 @@ body:not(.app-shell-body) {
 @media (max-width: 860px) {
     .auth { grid-template-columns: 1fr; }
     .auth-photo { display: none; }
-    .auth-form { padding: 32px 24px; }
+    .auth-form { padding: 32px var(--space-lg); }
     .auth-form form { margin-top: 20px; }
 }
 
 @media (max-width: 480px) {
-    .auth-form { padding: 24px 18px; }
+    .auth-form { padding: var(--space-lg) 18px; }
     .auth-title { margin-bottom: 20px; }
 }
 
@@ -197,7 +196,7 @@ body:not(.app-shell-body) {
     .scene-config .form-grid.split-50 .pair { flex-wrap: wrap; }
     .scene-config .se-sec { overflow-x: auto; }
 
-    .settings-row { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 16px; }
+    .settings-row { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: var(--space-md); }
     .rp-out { grid-template-columns: minmax(0, 1fr); }
 
     /* Ringkasan: kartu 12 kolom jadi satu kolom agar antrean tidak terhimpit. */
@@ -206,17 +205,17 @@ body:not(.app-shell-body) {
     .grid-12 > .span-6,
     .grid-12 > .span-8,
     .grid-12 > .span-12 { grid-column: auto; }
-    .queue-row { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) auto auto; gap: 12px; }
+    .queue-row { grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) auto auto; gap: var(--space-sm); }
 
     /* Panorama + panel detail ditumpuk: berdampingan menyisakan pano terlalu sempit. */
     .viewer { display: block; height: auto; }
     .view.bleed { height: auto; min-height: 100%; }
     .viewer .pano { height: clamp(320px, 58vh, 600px); border-radius: 0; }
     .viewer .inspector { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
-    .viewer .inspector section { padding: 16px; }
-    .pano-head { left: 12px; right: 12px; top: 10px; gap: 8px; }
+    .viewer .inspector section { padding: var(--space-md); }
+    .pano-head { left: 12px; right: 12px; top: 10px; gap: var(--space-xs); }
     .pano-head h1 { font-size: 16px; line-height: 22px; }
-    .pano-foot { padding: 10px 12px 12px; }
+    .pano-foot { padding: 10px var(--space-sm) var(--space-sm); }
     .pano-foot .hint-click { display: none; }
     .pano-tools { left: 12px; }
     .viewer-edit { left: 12px; right: 12px; top: 70px; }
@@ -264,11 +263,11 @@ body:not(.app-shell-body) {
     .form-grid.split-50 > * { padding-right: 0; }
     .form-grid.split-50 > * + * { border-left: 0; padding-left: 0; }
     .exif-cols { grid-template-columns: minmax(0, 1fr); }
-    .exif-backdrop { align-items: flex-start; overflow: auto; padding: 16px; }
+    .exif-backdrop { align-items: flex-start; overflow: auto; padding: var(--space-md); }
     .exif-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
     .atlas-toasts {
-        left: calc(12px + env(safe-area-inset-left, 0px));
-        right: calc(12px + env(safe-area-inset-right, 0px));
+        left: calc(var(--space-sm) + env(safe-area-inset-left, 0px));
+        right: calc(var(--space-sm) + env(safe-area-inset-right, 0px));
         align-items: stretch;
     }
     .atlas-toast { max-width: none; }
@@ -285,15 +284,15 @@ body:not(.app-shell-body) {
 
 @media (max-width: 640px) {
     :root { --gap: 16px; --pad: 16px; }
-    .view { padding: 16px; }
+    .view { padding: var(--space-md); }
     .page-head,
-    .page-table { padding: 12px; }
+    .page-table { padding: var(--space-sm); }
     .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .kpi { padding: 12px; }
+    .kpi { padding: var(--space-sm); }
     .title-row h1 { font-size: 20px; line-height: 26px; }
-    .paper-wrap { padding: 8px; }
+    .paper-wrap { padding: var(--space-xs); }
     .page-table table.data th,
-    .page-table table.data td { padding-left: 8px; padding-right: 8px; }
+    .page-table table.data td { padding-left: var(--space-xs); padding-right: var(--space-xs); }
     #tagTable td:nth-child(2) { min-width: 180px; }
     #tagTable td:nth-child(4) { min-width: 140px; }
     .steps-head { display: none; }
@@ -317,7 +316,7 @@ body:not(.app-shell-body) {
 }
 
 /* Latar gelap saat drawer ponsel terbuka (sebelumnya hanya elemen kosong). */
-.shell-nav-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(10, 11, 12, .45); }
+.shell-nav-backdrop { position: fixed; inset: 0; z-index: 55; background: var(--scrim-2); }
 @media (min-width: 641px) {
     .shell-nav-backdrop { display: none !important; }
 }
@@ -360,12 +359,12 @@ html {
 @media (max-width: 760px) {
     .exif-backdrop,
     .atlas-dialog-backdrop {
-        padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
-                 calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+        padding: calc(var(--space-md) + env(safe-area-inset-top, 0px)) calc(var(--space-md) + env(safe-area-inset-right, 0px))
+                 calc(var(--space-md) + env(safe-area-inset-bottom, 0px)) calc(var(--space-md) + env(safe-area-inset-left, 0px));
     }
     .atlas-lightbox {
-        padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
-                 calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+        padding: calc(var(--space-md) + env(safe-area-inset-top, 0px)) calc(var(--space-md) + env(safe-area-inset-right, 0px))
+                 calc(var(--space-md) + env(safe-area-inset-bottom, 0px)) calc(var(--space-md) + env(safe-area-inset-left, 0px));
     }
 }
 

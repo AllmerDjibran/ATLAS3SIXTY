@@ -35,7 +35,7 @@ const AtlasProcedureRun = (() => {
   // Langkah bisa berada di scene berbeda; hotspot hanya tampil di scene langkahnya.
   const sceneIdOf = (st) => String(st?.sceneId ?? active?.scenario?.steps?.[0]?.sceneId ?? '');
   const inScene = (st) => !!active && sceneIdOf(st) === String(V.state.scene?.id ?? '');
-  const sceneLabel = (st) => { const sc = V.state.scenes.find((x) => String(x.id) === sceneIdOf(st)); return sc ? `${sc.scene_id} · ${sc.title}` : (sceneIdOf(st) || 'Scene'); };
+  const sceneLabel = (st) => { const sc = V.state.scenes.find((x) => String(x.id) === sceneIdOf(st)); return sc ? `${sc.title}` : (sceneIdOf(st) || 'Scene'); };
   const multiScene = () => new Set(active.scenario.steps.map(sceneIdOf)).size > 1;
   // Setelah langkah di scene ini selesai, buka scene langkah wajib berikutnya yang belum dikerjakan.
   function maybeAdvanceScene() {
@@ -186,7 +186,7 @@ const AtlasProcedureRun = (() => {
         <p role="status">${active.saved ? 'Result saved.' : active.busy ? 'Saving result...' : 'Result not saved yet; provisional score.'}</p>
         ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
         <p>${r.timedOut ? 'Time is up. ' : ''}${doneReq} of ${atlasPlural(req, 'required step', 'required steps')} completed.${wrong ? ` ${atlasPlural(wrong, 'wrong action choice', 'wrong action choices')}.` : ''}${r.outOfOrder ? ` ${atlasPlural(r.outOfOrder, 'step', 'steps')} out of order.` : ''}</p>
-        <ol class="run-steps">${sc.steps.map((st, i) => `<li class="${res[i].completed ? 'done' : ''}"><span>${escapeHtml(st.instructions)}</span><span class="small muted">${res[i].completed ? (res[i].inOrder === false ? 'Done, out of order' : 'Done') : 'Not done'}${res[i].wrongAttempts ? ` · ${res[i].wrongAttempts} wrong` : ''}</span></li>`).join('')}</ol>
+        <ol class="run-steps">${sc.steps.map((st, i) => `<li class="${res[i].completed ? 'done' : ''}"><span>${escapeHtml(st.instructions)}</span><span class="small muted">${res[i].completed ? (res[i].inOrder === false ? 'Done, out of order' : 'Done') : 'Not done'}${res[i].wrongAttempts ? `, ${res[i].wrongAttempts} wrong` : ''}</span></li>`).join('')}</ol>
         <div class="sel-actions">${!active.saved ? `<button type="button" class="btn primary" id="runRetry" ${active.busy ? 'disabled' : ''}>Try saving again</button>` : ''}<button type="button" class="btn" id="runAgain" ${active.busy ? 'disabled' : ''}>Repeat</button><button type="button" class="btn" id="runBack">Back to Procedures</button></div>
       </div></section>`;
       el.querySelector('#runRetry')?.addEventListener('click', saveResult);
@@ -207,7 +207,7 @@ const AtlasProcedureRun = (() => {
       <p class="small muted">Click a step number in the panorama, then choose the correct action.${multi ? ' This scenario uses several scenes; click a step to go to its scene.' : ''}</p>
       ${active.checkpointMsg ? `<p class="run-checkpoint" id="runCheckpoint" role="status">${escapeHtml(active.checkpointMsg)}</p>` : ''}
       ${active.wait ? `<div class="run-wait" id="runWait" role="status"><b>Please wait</b>${active.wait.msg ? `<p>${escapeHtml(active.wait.msg)}</p>` : ''}<span class="num" id="runWaitCount">${atlasPlural(Math.max(1, Math.ceil((active.wait.until - serverNow()) / 1000)), 'second', 'seconds')}</span></div>` : ''}
-      <ol class="run-steps">${sc.steps.map((s, k) => { const status = res[k].completed ? 'Done' : s.required === false ? 'Optional' : ''; return `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${multi ? `${escapeHtml(sceneLabel(s))}${status ? ' · ' : ''}` : ''}${status}</span></li>`; }).join('')}</ol>
+      <ol class="run-steps">${sc.steps.map((s, k) => { const status = res[k].completed ? 'Done' : s.required === false ? 'Optional' : ''; return `<li class="${res[k].completed ? 'done' : ''}${k === i ? ' current' : ''}"><button type="button" class="link" data-look="${k}">${stepLabel(s)}</button><span class="small muted">${multi ? `${escapeHtml(sceneLabel(s))}${status ? ', ' : ''}` : ''}${status}</span></li>`; }).join('')}</ol>
       ${st && inScene(st) ? `<div class="run-task"><h3 class="section-title">Step ${i + 1}: choose an action</h3><div id="runTasks" class="run-tasks">${st.tasks.map((t, j) => `<button type="button" class="btn" data-task="${j}" ${active.busy || active.pendingChoice ? 'disabled' : ''}>${escapeHtml(t.label)}</button>`).join('')}</div></div>`
         : st ? `<p class="small muted">Open scene ${escapeHtml(sceneLabel(st))} again to continue step ${i + 1}.</p>` : ''}
       ${active.feedback ? `<p id="runFeedback" class="${active.feedback.ok ? 'pos' : 'neg'}" role="status">${escapeHtml(active.feedback.text)}</p>` : ''}

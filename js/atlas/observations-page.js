@@ -62,7 +62,7 @@ const AtlasObservations = (() => {
         <section class="obs-list">
           ${rows.length ? `<section class="page-table"><table class="data" id="obsTable"><thead><tr><th>Observation</th><th>Scene</th><th>Status</th><th class="num">Due</th></tr></thead><tbody>
             ${rows.map((x) => { const d = atlasFmt.relativeDue(x.due_date); return `<tr class="row-link" tabindex="0" data-sel="${x.id}" aria-selected="${x.id === sel}">
-              <td><span class="cell-truncate">${escapeHtml(x.title)}</span><span class="line2">${atlasObsTypeHtml(x.type)}${x.pic ? ' · ' + escapeHtml(x.pic) : ''}</span></td>
+              <td><span class="cell-truncate">${escapeHtml(x.title)}</span><span class="line2">${atlasObsTypeHtml(x.type)}${x.pic ? '<span class="meta-part">' + escapeHtml(x.pic) + '</span>' : ''}</span></td>
               <td><span class="plate">${escapeHtml(x.scene_code)}</span></td>
               <td><span class="status ${atlasStatusClass(x.status)}">${escapeHtml(atlasStatusLabel[x.status])}</span></td>
               <td class="num">${x.status === 'Closed' ? `Closed ${escapeHtml(atlasFmt.dateShort(atlasUtcLocal(x.status_changed_at)))}` : d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span class="line2">${escapeHtml(atlasFmt.dateShort(x.due_date))}</span>` : '<span class="dash">No due date</span>'}</td></tr>`; }).join('')}
@@ -103,7 +103,7 @@ const AtlasObservations = (() => {
           <dt>Scene</dt><dd><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)}<br><a class="link small" href="#viewer" id="detViewer">View in Viewer</a></dd>
           <dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd>
           <dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
-          <dt>Due</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` · <span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">No due date</span>'}</dd>
+          <dt>Due</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` <span class="meta-part ${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">No due date</span>'}</dd>
           <dt>Recorded</dt><dd>${o.created_by ? `${escapeHtml(o.created_by)}, ` : ''}${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.created_at)))}</dd>
         </dl>
       </div>

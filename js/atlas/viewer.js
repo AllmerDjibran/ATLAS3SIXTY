@@ -251,7 +251,7 @@ const AtlasViewer = (() => {
       <div id="selActions" class="sel-actions"></div>
     </section>
     <section aria-labelledby="h-pi"><h3 class="section-title" id="h-pi">PI Historian value</h3>
-      ${t.pi_tag ? `<div class="live"><span class="v num" id="piValue">-</span><span class="u" id="piUnit">${escapeHtml(t.pi_unit || '')}</span></div><p class="small muted" id="piMeta">Reading value... · <span class="mono">${escapeHtml(t.pi_tag)}</span></p>`
+      ${t.pi_tag ? `<div class="live"><span class="v num" id="piValue">-</span><span class="u" id="piUnit">${escapeHtml(t.pi_unit || '')}</span></div><p class="small muted" id="piMeta">Reading <span class="mono">${escapeHtml(t.pi_tag)}</span>…</p>`
         : '<p class="muted">This tag is not linked to a PI point.</p>'}
     </section>`;
   }
@@ -312,10 +312,10 @@ const AtlasViewer = (() => {
     if (!c) return;
     v.textContent = piText(c);
     const unit = document.getElementById('piUnit'); if (unit) unit.textContent = c.status === 'Not Configured' ? '' : t.pi_unit || c.uom || '';
-    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml + (piError ? ` · <span class="neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : ''); if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi()); return; }
+    if (c.status === 'Not Configured' || c.error || !c.timestamp) { meta.innerHTML = tagHtml + (piError ? ` <span class="meta-part neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : ''); if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi()); return; }
     const stale = piIsStale(c, t);
-    const errNote = piError ? ` · <span class="neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : '';
-    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Not updated since' : 'Updated'} ${escapeHtml(piAgo(c.timestamp))}</span> · ${tagHtml} · read every ${piCfg ? piCfg.pollInterval : 60} seconds${errNote}`;
+    const errNote = piError ? ` <span class="meta-part neg" title="${escapeHtml(piError)}">update failed</span> ${retry}` : '';
+    meta.innerHTML = `<span class="${stale ? 'neg' : ''}">${stale ? 'Not updated since' : 'Updated'} ${escapeHtml(piAgo(c.timestamp))}</span> <span class="meta-part">${tagHtml}, read every ${piCfg ? piCfg.pollInterval : 60} seconds</span>${errNote}`;
     if (piError) document.getElementById('piRetry').addEventListener('click', () => startPi());
   }
   // Membaca semua titik PI di scene aktif dalam satu batch tiap pollInterval detik; penanda basi dihitung ulang tiap detik.
@@ -374,7 +374,7 @@ const AtlasViewer = (() => {
       <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><span class="id">${escapeHtml(o.observation_id)}</span></div>
       <h2 class="sel-title">${escapeHtml(o.title)}</h2>
       <dl class="kv"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
-        <dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` · <span class="${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
+        <dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` <span class="meta-part ${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
       ${o.description ? `<p class="sel-desc">${escapeHtml(o.description)}</p>` : ''}
       ${o.media && o.media.length ? `<div class="media-row">${o.media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Open attachment ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : ''}
       <div id="selActions" class="sel-actions"><a class="btn sm" href="#temuan" data-open-obs="${o.id}">Open in Observations</a></div>
@@ -431,10 +431,10 @@ const AtlasViewer = (() => {
             <p style="font-weight:600;font-size:15px;margin:0 0 8px">3D acceleration (WebGL) is not enabled in this browser</p>
             <p class="muted" style="font-size:13px;max-width:480px;margin:0 0 16px">The 360° Viewer needs WebGL. You can still review the panorama photo and choose markers below.</p>
             <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn sm" style="margin-bottom:16px">Open 2D panorama photo</a>
-            <div style="max-height:160px;overflow-y:auto;width:100%;max-width:540px;border-top:1px solid var(--border,#ddd);padding-top:12px">
+            <div style="max-height:160px;overflow-y:auto;width:100%;max-width:540px;border-top:1px solid var(--border);padding-top:12px">
               <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">
-                ${(state.tags || []).map((t) => `<button type="button" class="btn xs" data-fb-tag="${t.id}">📌 ${escapeHtml(t.label)}</button>`).join('')}
-                ${(state.obs || []).map((o) => `<button type="button" class="btn xs" data-fb-obs="${o.id}">📋 ${escapeHtml(o.title_or_description || o.title)}</button>`).join('')}
+                ${(state.tags || []).map((t) => `<button type="button" class="btn xs" data-fb-tag="${t.id}">${atlasIcon('pin', 14)} ${escapeHtml(t.label)}</button>`).join('')}
+                ${(state.obs || []).map((o) => `<button type="button" class="btn xs" data-fb-obs="${o.id}">${atlasIcon('clipboard', 14)} ${escapeHtml(o.title_or_description || o.title)}</button>`).join('')}
               </div>
             </div>
           </div>`;

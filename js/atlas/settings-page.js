@@ -45,8 +45,8 @@
           <div class="summary well"><p class="small">Sender: <b>${esc(m.smtp_from || m.smtp_user || 'not set')}</b></p>
             <p class="small muted" style="margin-top:4px">${lastMail ? `Last sent ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'No emails sent yet.'}</p></div></div>
         <form class="settings-panel" id="smForm" novalidate>
-          ${smMissingPublicBase ? `<div class="alert warning small" style="margin-bottom:12px;padding:10px 12px;background:rgba(217,119,6,0.1);border-left:3px solid #d97706;border-radius:4px;display:flex;align-items:flex-start;gap:8px" role="alert">
-            <span style="font-size:16px;line-height:1">⚠️</span>
+          ${smMissingPublicBase ? `<div class="alert warning small" role="alert">
+            ${atlasIcon('alert', 16)}
             <div><b>Public report URL not set</b><br>
             Report links in emails will use the sender's local host, which recipients outside the network may not be able to reach. Fill in <i>Public app URL</i> below.</div>
           </div>` : ''}
@@ -96,7 +96,7 @@
       const to = (m.smtp_from || m.smtp_user || '').trim();
       if (!to) { atlasToast.warning('Fill in the sender address first. The test email is sent to that address.'); return; }
       const now = atlasLocalIso(AtlasClock.now());
-      const html = `<div style="font-family:'IBM Plex Sans',Arial,sans-serif;font-size:13px;color:#131416;padding:16px"><p style="margin:0 0 8px">Test email from ATLAS 3SIXTY.</p><p style="margin:0;color:#5d5f60">Sent ${esc(atlasFmt.dateTime(now))} via ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. If this email arrives, the SMTP settings are correct.</p></div>`;
+      const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:${ATLAS_RP_INK.text};padding:16px"><p style="margin:0 0 8px">Test email from ATLAS 3SIXTY.</p><p style="margin:0;color:${ATLAS_RP_INK.meta}">Sent ${esc(atlasFmt.dateTime(now))} via ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. If this email arrives, the SMTP settings are correct.</p></div>`;
       const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'send_email', to: [to], subject: 'ATLAS 3SIXTY test email', html } });
       if (atlasToast.respond(r)) AtlasShell.refresh();
     });

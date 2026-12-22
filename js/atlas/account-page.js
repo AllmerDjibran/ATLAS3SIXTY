@@ -62,7 +62,7 @@
                 <span class="err" id="acctNameErr" role="alert" hidden></span>
                 <div class="sel-actions"><button type="submit" class="btn primary">Save username</button></div>
               </form>
-              <p class="small muted">Role: <b>${esc(ROLE[d.role] || d.role)}</b> · Member since ${esc(atlasFmt.date(atlasUtcLocal(d.created_at)))}</p>
+              <p class="small muted">Role: <b>${esc(ROLE[d.role] || d.role)}</b>. Member since ${esc(atlasFmt.date(atlasUtcLocal(d.created_at)))}.</p>
             </div>
           </div>
         </section>

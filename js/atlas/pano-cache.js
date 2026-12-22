@@ -101,7 +101,7 @@
     const text = el.querySelector('.pano-status-text');
     if (text) text.textContent = mode === 'download' ? 'Downloading panorama…' : 'Loading panorama…';
     const fill = el.querySelector('.pano-status-fill');
-    if (fill) fill.style.width = '0%';
+    if (fill) fill.style.setProperty('--pano-progress', '0');
     const detail = el.querySelector('.pano-status-detail');
     if (detail) detail.textContent = '';
   }
@@ -114,8 +114,8 @@
     if (!total) { el.classList.add('is-indeterminate'); return; }
     el.classList.remove('is-indeterminate');
     const percent = Math.min(100, Math.round((loaded / total) * 100));
-    if (fill) fill.style.width = percent + '%';
-    if (detail) detail.textContent = `${percent}% · ${formatBytes(loaded)} / ${formatBytes(total)}`;
+    if (fill) fill.style.setProperty('--pano-progress', String(percent / 100));
+    if (detail) detail.textContent = `${percent}% of ${formatBytes(total)}`;
   }
   function hide() { statusEl()?.classList.add('hidden'); }
   function formatBytes(bytes) {

@@ -10,3 +10,4 @@ CLAUDE.md
 docs
 __pycache__/
 *.pyc
+graphify-out

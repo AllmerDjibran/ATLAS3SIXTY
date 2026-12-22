@@ -16,6 +16,17 @@ $pvIsPhone = preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|Ope
 <!-- Leaflet map (local – works offline) -->
 <link rel="stylesheet" href="<?= pv_asset('lib/leaflet.css') ?>" />
 
+<!-- Huruf tema Console, disalin lokal di lib/fonts (bukan CDN, tetap jalan offline) -->
+<link rel="preload" as="font" type="font/woff2" href="<?= pv_asset('lib/fonts/host-grotesk.woff2') ?>" crossorigin />
+<link rel="preload" as="font" type="font/woff2" href="<?= pv_asset('lib/fonts/atkinson-hyperlegible-mono.woff2') ?>" crossorigin />
+<link rel="stylesheet" href="<?= pv_asset('lib/fonts/fonts.css') ?>" />
+
+<!-- tokens.css: satu-satunya sumber warna, huruf, jarak, radius, gerak -->
+<link rel="stylesheet" href="<?= pv_asset('css/tokens.css') ?>" />
+
+<!-- base.css: aturan dasar (fokus, clip, gerak, huruf alat) -->
+<link rel="stylesheet" href="<?= pv_asset('css/base.css') ?>" />
+
 <!-- style.css -->
 <link rel="stylesheet" href="<?= pv_asset('css/style.css') ?>" />
 

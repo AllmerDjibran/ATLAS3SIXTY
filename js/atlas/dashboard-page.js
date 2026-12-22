@@ -7,7 +7,7 @@
   const plate = (t) => `<span class="plate">${escapeHtml(t)}</span>`;
 
   // Warna grafik hanya dari token; nama status dan peran ditampilkan dengan label Indonesia.
-  const STATUS_COLOR = { Open: 'var(--status-open)', 'In Progress': 'var(--chart-1)', Closed: 'var(--positive)' };
+  const STATUS_COLOR = { Open: 'var(--status-open)', 'In Progress': 'var(--amber)', Closed: 'var(--positive)' };
   const ROLE_COLOR = { Admin: 'var(--chart-mark)', Contributor: 'var(--chart-1)', Visitor: 'var(--muted)', Pending: 'var(--negative)' };
   const ROLE_LABEL = { Admin: 'Admin', Contributor: 'Contributor', Visitor: 'Visitor', Pending: 'Pending' };
   const PASS_COLOR = { Passed: 'var(--positive)', 'Not passed': 'var(--negative)' };
@@ -31,7 +31,7 @@
       const d = atlasFmt.relativeDue(o.due_date);
       return `<div class="queue-row">
         <span>${plate(o.scene_code)}</span>
-        <span class="what"><a class="qlink" href="#viewer" data-obs="${o.id}" data-scene="${o.scene_id}">${escapeHtml(o.title)}</a><span>${atlasObsTypeHtml(o.type)}${o.pic ? ' · ' + escapeHtml(o.pic) : ''}</span></span>
+        <span class="what"><a class="qlink" href="#viewer" data-obs="${o.id}" data-scene="${o.scene_id}">${escapeHtml(o.title)}</a><span>${atlasObsTypeHtml(o.type)}${o.pic ? '<span class="meta-part">' + escapeHtml(o.pic) + '</span>' : ''}</span></span>
         <span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span>
         <span class="due">${d ? `<span class="${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span><span>${escapeHtml(atlasFmt.dateShort(o.due_date))}</span>` : '<span class="dash">No due date</span>'}</span>
       </div>`;
@@ -43,14 +43,14 @@
     const kpi = (icon, accent, label, value, sub, cls = '') => `<div class="kpi" style="--kpi-accent:${accent}"><div class="kpi-head"><span class="l">${label}</span><span class="kpi-ico">${atlasIcon(icon, 15)}</span></div><div class="v num ${cls}">${value}</div><div class="s">${sub}</div></div>`;
     const dash = '<span class="dash">-</span>';
     const kpis = [
-      kpi('scene', 'var(--dash-scene)', 'Panorama scenes', k.scenes, `${k.scenesWithGps} with GPS · ${atlasPlural(k.areas, 'area', 'areas')}`),
+      kpi('scene', 'var(--dash-scene)', 'Panorama scenes', k.scenes, `${k.scenesWithGps} with GPS in ${atlasPlural(k.areas, 'area', 'areas')}`),
       kpi('tags', 'var(--dash-tag)', 'Equipment tags', k.tags, `in ${atlasPlural(k.tagScenes, 'scene', 'scenes')}`),
       kpi('observations', 'var(--dash-obs)', 'Observations', k.observations, `${k.openObs} open, ${k.overdueObs} overdue`),
       kpi('users', 'var(--dash-users)', 'Active users', k.activeUsers ?? dash, `active in the last ${atlasPlural(k.idleMinutes, 'minute', 'minutes')}`),
       kpi('reports', 'var(--dash-docs)', 'Saved documents', k.savedDocuments ?? dash, 'in the Reports library'),
       kpi('flask', 'var(--dash-scenario)', 'Scenarios', k.scenarios, atlasPlural(k.simRuns || 0, 'run', 'runs')),
-      kpi('gauge', 'var(--dash-score)', 'Average simulation score', hasRuns ? `${k.avgSimScore}%` : dash, hasRuns ? `${k.passedRuns || 0} passed · ${failed} not passed` : 'No runs yet', hasRuns ? (k.avgSimScore >= 80 ? 'pos' : 'neg') : ''),
-      kpi('clipboard', 'var(--dash-report)', 'Report items', k.rpTemplates + (k.rpSnippets || 0), `${atlasPlural(k.rpTemplates, 'template', 'templates')} · ${atlasPlural(k.rpSnippets || 0, 'section', 'sections')}`),
+      kpi('gauge', 'var(--dash-score)', 'Average simulation score', hasRuns ? `${k.avgSimScore}%` : dash, hasRuns ? `${k.passedRuns || 0} of ${(k.passedRuns || 0) + failed} runs passed` : 'No runs yet', hasRuns ? (k.avgSimScore >= 80 ? 'pos' : 'neg') : ''),
+      kpi('clipboard', 'var(--dash-report)', 'Report items', k.rpTemplates + (k.rpSnippets || 0), `${atlasPlural(k.rpTemplates, 'template', 'templates')} and ${atlasPlural(k.rpSnippets || 0, 'section', 'sections')}`),
     ].join('');
 
     const passRate = hasRuns ? Math.round((k.passedRuns || 0) / k.simRuns * 100) : 0;

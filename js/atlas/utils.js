@@ -514,3 +514,32 @@ const atlasLightbox = (() => {
   };
 })();
 Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, ATLAS_STATUS_KEY, atlasObsTypeHtml, atlasIconSelectHtml, atlasWireIconSelects, atlasSyncIconSelect, atlasSyncIconSelects, ATLAS_IS_VIDEO, atlasLightbox });
+
+// ------------------------------------------------------------------
+// Palet dokumen laporan (Hallmark/Console).
+//
+// Floor 48 minta semua warna lewat token di :root. Berkas ini DIKECUALIKAN
+// dengan sengaja: isinya bukan UI aplikasi, melainkan badan dokumen yang
+// dikirim sebagai email dan dicetak jadi PDF. Klien email (Outlook, Gmail)
+// dan perender PDF tidak mendukung custom property, jadi nilainya harus
+// mentah. Supaya tetap satu sumber, semuanya dikumpulkan di sini dan
+// disetel mengikuti tema terang aplikasi — dokumen tercetak selalu di atas
+// kertas putih, jadi tidak ada versi gelapnya.
+// ------------------------------------------------------------------
+const ATLAS_RP_INK = {
+  text:    '#242a31',   // --ink pada tema terang
+  meta:    '#5d6670',   // --ink-soft
+  faint:   '#78818c',   // --ink-faint
+  line:    '#dde3e9',   // --border
+  head:    '#eef2f6',   // --surface-alt, kepala tabel
+  zebra:   '#f8fafb',   // baris selang-seling
+  sheet:   '#ffffff',   // --surface
+  brand:   '#1d6fb8',   // --brand, warna instrumen
+  brandBg: '#e3eef9',   // --brand-tint
+  amber:   '#8a5a12',   // --amber, warna manusia
+  amberBg: '#f7efdf',   // --amber-tint
+  ok:      '#1f6b4d',   // --success
+  okBg:    '#e3f1ea',   // --success-tint
+  bad:     '#a8322f',   // --danger
+  badBg:   '#f7e6e5',   // --danger-tint
+};
