@@ -90,13 +90,21 @@ try {
             }
             $hashed = password_hash($newPass, PASSWORD_DEFAULT);
             // Sesi yang sedang dipakai dipertahankan (token tidak diubah).
-            $pdo->prepare('UPDATE users SET password = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
-                ->execute([$hashed, $userId]);
-            activityLog($pdo, 'account', 'account.password_change', 'Changed own account password.', [], [
-                'severity' => 'warning',
-                'entity' => 'akun',
-                'entity_id' => (string) $row['username'],
-            ]);
+            // Ganti password dan log auditnya disimpan atomik.
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE users SET password = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
+                    ->execute([$hashed, $userId]);
+                activityLog($pdo, 'account', 'account.password_change', 'Changed own account password.', [], [
+                    'severity' => 'warning',
+                    'entity' => 'akun',
+                    'entity_id' => (string) $row['username'],
+                ]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
             acctRespond(['status' => 'success', 'message' => 'Password updated successfully.']);
         }
 
@@ -115,26 +123,31 @@ try {
                 acctFail('Username is already used by another account.', 409);
             }
             $oldName = $sessionName;
-            $pdo->prepare('UPDATE users SET username = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
-                ->execute([$newName, $userId]);
-            if ($oldName !== '' && $oldName !== $newName) {
-                // Kehadiran dikunci per nama akun; pindahkan agar statistik aktif tetap benar.
-                $pdo->prepare('DELETE FROM user_presence WHERE username = ?')->execute([$oldName]);
-                try {
+            // Ganti username, pindah presence, dan log audit disimpan atomik:
+            // gagal di tengah tidak meninggalkan nama baru dengan presence lama.
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE users SET username = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?')
+                    ->execute([$newName, $userId]);
+                if ($oldName !== '' && $oldName !== $newName) {
+                    // Kehadiran dikunci per nama akun; pindahkan agar statistik aktif tetap benar.
+                    $pdo->prepare('DELETE FROM user_presence WHERE username = ?')->execute([$oldName]);
                     $pdo->prepare('INSERT INTO user_presence (username, last_seen) VALUES (?, UTC_TIMESTAMP())
                                    ON DUPLICATE KEY UPDATE last_seen = UTC_TIMESTAMP()')->execute([$newName]);
-                } catch (Exception $e) {
-                    // best-effort, sama seperti heartbeat kehadiran
                 }
+                activityLog($pdo, 'account', 'account.update', "Changed username '$oldName' to '$newName'.", [
+                    'before' => $oldName,
+                    'after' => $newName,
+                ], [
+                    'entity' => 'akun',
+                    'entity_id' => $newName,
+                ]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
             }
             $_SESSION['user'] = $newName;
-            activityLog($pdo, 'account', 'account.update', "Changed username '$oldName' to '$newName'.", [
-                'before' => $oldName,
-                'after' => $newName,
-            ], [
-                'entity' => 'akun',
-                'entity_id' => $newName,
-            ]);
             acctRespond(['status' => 'success', 'message' => 'Username updated successfully.', 'username' => $newName]);
         }
 

@@ -74,15 +74,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
                 $status = 'approved';
 
-                $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
-                $stmtInsert->execute([$username, $hashedPassword, $role, $status]);
+                // Akun dan log auditnya disimpan atomik.
+                $pdo->beginTransaction();
+                try {
+                    $stmtInsert = $pdo->prepare("INSERT INTO users (username, password, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())");
+                    $stmtInsert->execute([$username, $hashedPassword, $role, $status]);
 
-                activityLog($pdo, 'account', 'account.add',
-                    "Added account '$username' with role $role.",
-                    ['role' => $role, 'status' => $status], [
-                        'entity' => 'akun',
-                        'entity_id' => $username,
-                    ]);
+                    activityLog($pdo, 'account', 'account.add',
+                        "Added account '$username' with role $role.",
+                        ['role' => $role, 'status' => $status], [
+                            'entity' => 'akun',
+                            'entity_id' => $username,
+                        ]);
+
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
 
                 // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
                 header('Content-Type: application/json; charset=utf-8');
@@ -132,23 +143,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtBefore->execute([$id]);
                 $before = $stmtBefore->fetch(PDO::FETCH_ASSOC) ?: null;
 
-                $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
-                $stmtUpdate->execute([$username, $status, $role, $id]);
-                if ($stmtUpdate->rowCount() === 0) {
-                    throw new Exception('Account not found.', 404);
-                }
+                // Perubahan akun dan log auditnya disimpan atomik.
+                $pdo->beginTransaction();
+                try {
+                    $stmtUpdate = $pdo->prepare("UPDATE users SET username = ?, status = ?, role = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
+                    $stmtUpdate->execute([$username, $status, $role, $id]);
+                    if ($stmtUpdate->rowCount() === 0) {
+                        throw new Exception('Account not found.', 404);
+                    }
 
-                $changedRole = $before && ($before['role'] !== $role || $before['status'] !== $status);
-                activityLog($pdo, 'account', 'account.update',
-                    "Updated account '$username' (role $role, status $status).",
-                    [
-                        'before' => $before ? ['username' => $before['username'], 'role' => $before['role'], 'status' => $before['status']] : null,
-                        'after' => ['username' => $username, 'role' => $role, 'status' => $status],
-                    ], [
-                        'severity' => $changedRole ? 'warning' : 'info',
-                        'entity' => 'akun',
-                        'entity_id' => $username,
-                    ]);
+                    $changedRole = $before && ($before['role'] !== $role || $before['status'] !== $status);
+                    activityLog($pdo, 'account', 'account.update',
+                        "Updated account '$username' (role $role, status $status).",
+                        [
+                            'before' => $before ? ['username' => $before['username'], 'role' => $before['role'], 'status' => $before['status']] : null,
+                            'after' => ['username' => $username, 'role' => $role, 'status' => $status],
+                        ], [
+                            'severity' => $changedRole ? 'warning' : 'info',
+                            'entity' => 'akun',
+                            'entity_id' => $username,
+                        ]);
+
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
 
                 echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User updated successfully."]));
                 exit;
@@ -178,17 +200,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id === (int) ($_SESSION['user_id'] ?? 0) && !empty($_SESSION['token'])) {
                     $newToken = (string) $_SESSION['token'];
                 }
-                $stmtReset = $pdo->prepare("UPDATE users SET password = ?, session_token = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
-                $stmtReset->execute([$hashedPassword, $newToken, $id]);
+                // Reset password dan log auditnya disimpan atomik.
+                $pdo->beginTransaction();
+                try {
+                    $stmtReset = $pdo->prepare("UPDATE users SET password = ?, session_token = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?");
+                    $stmtReset->execute([$hashedPassword, $newToken, $id]);
 
-                activityLog($pdo, 'account', 'account.password_reset',
-                    "Reset the password of account '$targetUsername'.", [
-                        'target' => (string) $targetUsername,
-                    ], [
-                        'severity' => 'warning',
-                        'entity' => 'akun',
-                        'entity_id' => (string) $targetUsername,
-                    ]);
+                    activityLog($pdo, 'account', 'account.password_reset',
+                        "Reset the password of account '$targetUsername'.", [
+                            'target' => (string) $targetUsername,
+                        ], [
+                            'severity' => 'warning',
+                            'entity' => 'akun',
+                            'entity_id' => (string) $targetUsername,
+                        ]);
+
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
 
                 // BUG-02 FIX: Gunakan atlasWithErrorCode agar response konsisten
                 header('Content-Type: application/json; charset=utf-8');
@@ -216,19 +249,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 umAssertAdminRemains($pdo, $id);
 
-                $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
-                $stmtDelete->execute([$id]);
-                // Baris presence tanpa akun tidak boleh dihitung "aktif" di dashboard.
-                $pdo->prepare("DELETE FROM user_presence WHERE username = ?")->execute([(string) $username]);
+                // Hapus akun, presence, dan log audit dalam satu transaksi agar
+                // tidak ada presence yatim atau akun tanpa log bila gagal di tengah.
+                $pdo->beginTransaction();
+                try {
+                    $stmtDelete = $pdo->prepare("DELETE FROM users WHERE id = ?");
+                    $stmtDelete->execute([$id]);
+                    // Baris presence tanpa akun tidak boleh dihitung "aktif" di dashboard.
+                    $pdo->prepare("DELETE FROM user_presence WHERE username = ?")->execute([(string) $username]);
 
-                activityLog($pdo, 'account', 'account.delete',
-                    "Deleted account '$username'.", [
-                        'target' => (string) $username,
-                    ], [
-                        'severity' => 'warning',
-                        'entity' => 'akun',
-                        'entity_id' => (string) $username,
-                    ]);
+                    activityLog($pdo, 'account', 'account.delete',
+                        "Deleted account '$username'.", [
+                            'target' => (string) $username,
+                        ], [
+                            'severity' => 'warning',
+                            'entity' => 'akun',
+                            'entity_id' => (string) $username,
+                        ]);
+
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
 
                 echo json_encode(atlasWithErrorCode(['status' => 'success', 'message' => "User deleted successfully."]));
                 exit;

@@ -156,13 +156,14 @@ bash tests/run.sh
 `tests/api.sh` menyalin aplikasi ke folder sementara, menyiapkan database MySQL
 uji bernama acak `atlas_test_*`, lalu menjalankan server di port terpisah (default
 `8099`). MySQL harus aktif; akun pengujian memerlukan izin membuat dan menghapus
-database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **29 unit test JS** dan **507
-pemeriksaan integrasi API** (diukur 4 Desember 2026, 0 gagal): autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
+database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **29 unit test JS** dan **528
+pemeriksaan integrasi API** (diukur 22 Desember 2026, 0 gagal): autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
-user management, PI/dashboard, Laporan (CRUD snippet/template/group, dokumen, email
-config, lampiran), Prosedur (skor kanonis, snapshot, identitas run), kuota/keamanan
-unggahan, blokir router, tools audit uploads, serta log aktivitas (hak akses, filter,
-ekspor CSV, dan penyaringan data sensitif).
+user management, PI/dashboard (termasuk throttling global: 10 permintaan/menit per pengguna
+masuk kecuali aksi PI, 60/menit tulis, 60/menit per tamu, 429 + `E-104` + `Retry-After` untuk endpoint non-PI), Laporan
+(CRUD snippet/template/group, dokumen, email config, lampiran), Prosedur (skor kanonis,
+snapshot, identitas run), kuota/keamanan unggahan, blokir router, tools audit uploads,
+serta log aktivitas (hak akses, filter, ekspor CSV, dan penyaringan data sensitif).
 
 Uji browser memakai Chrome/Edge lewat `tests/e2e/` (tanpa dependensi npm) dan
 menjalankan aplikasi pada salinan terisolasi dengan database fixture:
@@ -246,6 +247,9 @@ php -d zend_extension=php_opcache.dll -d opcache.enable=1 -d opcache.enable_cli=
 | `ATLAS_DB_PASSWORD` | Password MySQL; default kosong untuk XAMPP lokal |
 | `ATLAS_PI_PASSWORD` | Password PI Historian diambil dari environment, bukan dari tabel `settings` |
 | `ATLAS_UPLOAD_QUOTA_MB` | Batas total penyimpanan `uploads/` dalam MB (default `2048`) |
+| `ATLAS_RATE_LIMIT_PER_MINUTE` | Batas permintaan non-PI per menit per pengguna masuk (default `10`) |
+| `ATLAS_RATE_LIMIT_ANON_PER_MINUTE` | Batas permintaan per menit per tamu/IP (default `60`) |
+| `ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE` | Batas permintaan tulis (POST/PUT/DELETE) per menit (default `60`) |
 
 Atur environment pada proses PHP/Apache sebelum server dimulai; file `.env` tidak
 dibaca otomatis. Nilai default koneksi dapat diisi langsung pada fungsi `dbConfig()` di
@@ -295,6 +299,24 @@ aditif Prosedur untuk database MySQL lama dapat dijalankan dengan
 `php tools/migrate_procedures.php --db=atlas_3sixty --backup=path/backup-baru.sql`.
 Tool menyelesaikan backup SQL sebelum menjalankan DDL; perubahan skema MySQL tidak
 bisa di-rollback sebagai satu transaksi.
+
+### Transaksi database
+
+Semua tabel memakai InnoDB dan koneksi PDO memakai `ERRMODE_EXCEPTION`, sehingga rollback
+didukung. Penulisan yang menyentuh beberapa baris atau beberapa tabel dalam satu aksi
+dibungkus `beginTransaction()` / `commit()` dan di-`rollBack()` bila query gagal di tengah:
+
+- simpan pengaturan PI (semua kunci `pi_*`, pembersihan cache `pi_webids`, log);
+- tambah, ubah, reset kata sandi, dan hapus akun (termasuk `user_presence` dan log);
+- ganti nama pengguna (termasuk pindah `user_presence` dan log; gagal memindah presence
+  kini membatalkan ganti nama) dan ganti kata sandi sendiri;
+- ubah status observasi beserta riwayat status dan log;
+- simpan massal tag, tambah/ubah/simpan massal observasi, prosedur, hapus scene, tautan
+  scene, form konfigurasi, hapus bagian laporan, reset kata sandi lewat antrean admin.
+
+`activityLog()` tetap best-effort: kegagalan menulis log tidak membatalkan aksi utama.
+File di disk (`uploads/`, `data/reports/`) tidak ikut transaksi database; file yatim
+dibersihkan oleh pembersihan orphan di `uploadMaintenance.php`.
 
 ---
 
@@ -474,8 +496,8 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   menuntut `?csrf=` sehingga tidak bisa dipicu situs lain.
 - **Status HTTP konsisten**: `httpResponse.php` menjadi helper JSON terpusat; error
   memakai 401 (belum login), 403 (peran/status/CSRF), 404 (data hilang), 409
-  (konflik), 422 (validasi), 405 (aksi/metode), 413 (kuota upload), 502 (SMTP/PI),
-  dan 500 (database) — bukan lagi 200 berisi `status:error`.
+  (konflik), 422 (validasi), 405 (aksi/metode), 413 (kuota upload), 429 (batas permintaan),
+  502 (SMTP/PI), dan 500 (database) — bukan lagi 200 berisi `status:error`.
 - **Cookie sesi**: `HttpOnly`, `SameSite=Lax`, `Secure` otomatis saat HTTPS.
 - **Sesi tanpa batas idle, berakhir saat koneksi putus**: sesi tidak berakhir karena
   tidak ada aktivitas; yang mengakhirinya adalah logout, penutupan browser (cookie sesi),
@@ -517,6 +539,21 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 - **Akses PI berlapis**: uji koneksi dan detail koneksi (URL, akun, status password)
   hanya untuk admin, sedangkan permintaan batch non-admin dibatasi ke tag PI yang
   terdaftar di aplikasi.
+- **Batas permintaan per pengguna (throttling server)**: `sessionBootstrap.php` membatasi
+  permintaan yang lewat PHP agar satu orang tidak memenuhi kapasitas server.
+  Pengguna masuk dibatasi **10 permintaan per menit per akun/sesi** untuk semua
+  endpoint kecuali `piController.php` (data PI harus selalu segar; permintaan PI
+  tidak dihitung dan tidak ditolak). Batas per akun bersifat pribadi: 2 pengguna
+  aktif mendapat 2 x 10 permintaan per menit. Tamu (tanpa login) dibatasi
+  **60 permintaan per menit per IP**, ditambah batas tulis (POST/PUT/DELETE)
+  **60 permintaan per menit**. Jendela tetap 60 detik; permintaan berikutnya setelah
+  batas dibalas **429** dengan header `Retry-After` (sisa detik) dan kode **E-104**
+  (`Too many requests. Please wait a moment.`). Batas diperiksa sebelum CSRF dan
+  pengambilan data, sehingga request berlebih ditolak murah. Hitungan disimpan di
+  sesi: pengguna lain tidak terpengaruh, login ulang memulai hitungan baru, dan tamu
+  tanpa cookie (sesi baru tiap request) belum dibatasi lintas sesi. Nilai dapat
+  ditimpa lewat `ATLAS_RATE_LIMIT_PER_MINUTE`,
+  `ATLAS_RATE_LIMIT_ANON_PER_MINUTE`, dan `ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE`.
 - **Perlindungan akun admin**: admin terakhir yang masih aktif tidak dapat diturunkan
   atau dihapus, dan username dari manajemen pengguna mengikuti aturan yang sama dengan
   pendaftaran (maksimal 50 karakter, tanpa karakter kontrol/HTML).
@@ -1242,5 +1279,10 @@ version 17.1.2
 - **buku panduan diselaraskan dengan UI berbahasa Inggris**: seluruh label di master `docs/MANUAL_BOOK.md` memakai teks yang sama dengan layar — menu (Dashboard, Observations, Equipment tags, Scene links, Reports, Procedures, Users, Activity log, Settings, Account settings), tombol (Sign in, Save, Save changes, Reload, Try again, Approve, Reset password, Start/Finish simulation, Manage, Compose report, Save to library, Attach PDF, Send and save), kolom (Title, Type, Description, PIC and Due, Tag number, Specification, Install date, PI variable, PI stale limit (minutes), Passing score (%), Recipients), status (Open, In Progress, Closed, Overdue, Not closed, Active, Rejected, Pending approval), serta pesan (Incorrect username or password!, Too many failed sign-in attempts…, Report sent, The report could not be sent, Upload storage is full. (Code E-609), Downloading panorama…, Not updated since, This tag is not linked to a PI point.). Tabel peran, daftar halaman, tabel jenis bagian laporan, opsi urutan langkah (**Must be in order** / **Any time**), dan contoh pesan bantuan ikut diperbaiki; versi aplikasi pada sampul **17.1.2** dan versi manual **5.1**
 - **klaim integrasi PI disamakan dengan kenyataan**: catatan di tutorial nilai proses (3.5), tag (3.6), dan pengaturan (3.15) tidak lagi menyebut "siap produksi"/"terhubung penuh", melainkan **tahap pengujian** yang belum diverifikasi pada server PI produksi milik client
 - **README**: angka suite menjadi **29 unit test JS + 507 pemeriksaan API** (diukur 4 Desember 2026, 0 gagal) dan e2e **109 uji** pada sepuluh berkas (termasuk `account` dan `visual-skin` yang sebelumnya tidak terdaftar); bagian baru **Status integrasi PI** menjelaskan batas pengujian, kompatibilitas `pi-config.json` aplikasi lama, dan kode E-509/E-510/E-511/E-908/E-909
+
+version 17.1.3
+- **batas permintaan global per pengguna**: `sessionBootstrap.php` membatasi permintaan yang lewat PHP agar satu orang tidak memenuhi kapasitas server: **10 permintaan per menit per pengguna masuk** untuk semua endpoint kecuali `piController.php`, **60 permintaan per menit per tamu (IP)**, dan **60 permintaan tulis (POST/PUT/DELETE) per menit**, dalam jendela tetap 60 detik. Batas per akun bersifat pribadi: 2 pengguna aktif berarti 2 x 10 permintaan per menit. Permintaan ke PI (uji koneksi dan batch) tidak dihitung dan tidak ditolak karena data lapangan harus selalu segar. Permintaan non-PI berikutnya setelah batas dibalas **429** dengan header `Retry-After` (sisa detik) dan kode **E-104** (`Too many requests. Please wait a moment.`). Batas diperiksa sebelum CSRF dan pengambilan data. Hitungan disimpan di sesi: pengguna lain tidak terpengaruh, login berhasil mengosongkan hitungan sehingga login ulang benar-benar mulai dari nol, dan tamu tanpa cookie belum dibatasi lintas sesi. Nilai dapat ditimpa lewat `ATLAS_RATE_LIMIT_PER_MINUTE`, `ATLAS_RATE_LIMIT_ANON_PER_MINUTE`, dan `ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE`
+- **transaksi database untuk penulisan multi-langkah**: simpan pengaturan PI (6 kunci `pi_*` + hapus cache `pi_webids` + log), tambah/ubah/reset kata sandi/hapus akun beserta `user_presence` dan log, ganti nama pengguna (termasuk pindah `user_presence`; gagal memindah presence kini membatalkan ganti nama), ganti kata sandi sendiri, serta ubah status observasi beserta riwayat status dan log kini dibungkus `beginTransaction()` / `commit()` dan `rollBack()` saat gagal di tengah. `activityLog()` tetap best-effort; file di disk tidak ikut transaksi database
+- **uji**: `tests/api.sh` menguji throttling dengan setelan default pada server sementara kedua di port berikutnya (server utama memakai nilai environment tinggi agar pemeriksaan fungsional tidak tersandung) dan akun sementara (dihapus di akhir): 5 permintaan PI → 200 dan tidak memakai kuota, 10 permintaan non-PI pertama pengguna masuk → 200, ke-11 → 429 + `E-104` + `Retry-After` 1–60, PI tetap 200 saat kuota habis, pengguna lain tetap 200, tamu 60 permintaan pertama → 200 dan ke-61 → 429. `php -l` bersih untuk `sessionBootstrap.php`, `piController.php`, `userManagement.php`, `accountController.php`, dan `observationController.php`; inventaris kode galat identik dengan baseline (348 pesan); **528/528 pemeriksaan API lulus** (0 gagal, 22 Desember 2026). Rollback diuji terisolasi dengan trigger MySQL yang memaksa query gagal di tengah: **5/5 lulus** (status observasi, pengaturan PI + cache WebId, hapus akun + presence, ganti nama pengguna + presence, ganti kata sandi semuanya kembali ke keadaan semula). Aplikasi live, database, dan unggahan asli tidak disentuh; tanpa commit/push
 - **alat bangun manual**: `REF_ALIASES` untuk `masuk` dan `viewer` disesuaikan agar rujukan prasyarat tetap terpetakan setelah judul subbab berubah; `__pycache__/` dan `*.pyc` masuk `.gitignore` dan pyc yang terlanjur terlacak dikembalikan ke HEAD
 - verifikasi: `bash tests/run.sh` lulus **29/29 unit JS + 507/507 API**; inventaris kode galat **348 pesan** identik dengan baseline setelah dua entri diperbarui; tiga DOCX dibangun ulang dengan tautan internal **39/34/31** tanpa tujuan hilang, versi 17.1.2 pada sampul dan footer, tanpa sisa penanda `{{ref:}}`/`<!-- role -->`, tanpa label bold berbahasa Indonesia dan tanpa nomor subbab ganda. Aplikasi live port 8000, database, dan unggahan asli tidak disentuh; tanpa commit/push

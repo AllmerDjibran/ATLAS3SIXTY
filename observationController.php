@@ -646,17 +646,25 @@ function obsActionSetStatus(PDO $pdo) {
 
     if ($old['status'] !== $status) {
         $now = obsNowUtc();
-        $stmt = $pdo->prepare('UPDATE observations SET status = ?, status_change_date = ?, updated_at = ? WHERE id = ?');
-        $stmt->execute([$status, $now, $now, $id]);
-        obsLogStatus($pdo, $old['observation_id'], $status, $now);
+        // Status, riwayat status, dan log audit disimpan atomik.
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('UPDATE observations SET status = ?, status_change_date = ?, updated_at = ? WHERE id = ?');
+            $stmt->execute([$status, $now, $now, $id]);
+            obsLogStatus($pdo, $old['observation_id'], $status, $now);
 
-        activityLog($pdo, 'observation', 'observation.status',
-            "Changed status of observation '{$old['observation_id']}' to $status.",
-            ['from' => $old['status'], 'to' => $status], [
-                'severity' => 'warning',
-                'entity' => 'temuan',
-                'entity_id' => (string) $old['observation_id'],
-            ]);
+            activityLog($pdo, 'observation', 'observation.status',
+                "Changed status of observation '{$old['observation_id']}' to $status.",
+                ['from' => $old['status'], 'to' => $status], [
+                    'severity' => 'warning',
+                    'entity' => 'temuan',
+                    'entity_id' => (string) $old['observation_id'],
+                ]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
     }
 
     obsRespond([

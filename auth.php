@@ -319,8 +319,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([':token' => $token, ':id' => $user['id']]);
 
                 session_regenerate_id(true);
-                // Token CSRF baru untuk sesi yang baru login
+                // Token CSRF baru untuk sesi yang baru login; hitungan throttle
+                // mulai dari nol untuk sesi login yang baru.
                 unset($_SESSION['csrf']);
+                unset($_SESSION['rate']);
                 pv_csrfToken();
                 $_SESSION['user_id'] = (int) $user['id'];
                 $_SESSION['user'] = $user['username'];

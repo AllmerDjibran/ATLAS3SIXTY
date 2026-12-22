@@ -144,6 +144,14 @@ login() { # jar username password
         "$BASE/auth.php")"
 }
 
+# Suite ini mengirim ratusan request dari satu sesi admin dalam < 2 menit. Server
+# utama berjalan dengan batas throttle tinggi (lihat awal server di bawah) agar
+# pemeriksaan fungsional tidak tersandung; batas default 10/menit per pengguna
+# diuji terpisah pada server sementara dengan setelan default.
+refresh_admin() {
+    login "$JAR_ADMIN" "admin" "TestPass#2026"
+}
+
 register() { # jar username password password2
     local jar="$1" user="$2" pass="$3" pass2="$4" token
     token="$(token_for "$jar")"
@@ -164,11 +172,11 @@ api_get() { # path jar
 api_form() { # method path jar key=value...
     local method="$1" path="$2" jar="$3" token
     shift 3
+    LAST_BODY="$TMP/last.body"
     token="$(token_for "$jar")"
     local args=(-sS -o "$LAST_BODY" -w '%{http_code}' -b "$jar" -c "$jar" -X "$method" -H "X-CSRF-Token: $token")
     local kv
     for kv in "$@"; do args+=(--data-urlencode "$kv"); done
-    LAST_BODY="$TMP/last.body"
     LAST_STATUS="$(curl "${args[@]}" "$BASE$path")"
 }
 api_json() { # method path jar json
@@ -182,18 +190,20 @@ api_json() { # method path jar json
 api_upload() { # method path jar file field key=value...
     local method="$1" path="$2" jar="$3" file="$4" field="$5" token
     shift 5
+    LAST_BODY="$TMP/last.body"
     token="$(token_for "$jar")"
     local args=(-sS -o "$LAST_BODY" -w '%{http_code}' -b "$jar" -c "$jar" -X "$method" -H "X-CSRF-Token: $token" -F "$field=@$file")
     local kv
     for kv in "$@"; do args+=(-F "$kv"); done
-    LAST_BODY="$TMP/last.body"
     LAST_STATUS="$(curl "${args[@]}" "$BASE$path")"
 }
 
 # ---------- Jalankan server uji ----------
 # Refuse an occupied port before making HTTP requests (it may belong to a live app).
 php -r '$s = @stream_socket_server("tcp://127.0.0.1:" . $argv[1], $errno, $error); if (!$s) { fwrite(STDERR, "Port uji tidak tersedia: $error\n"); exit(1); } fclose($s);' "$PORT" || exit 1
-ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
+ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 \
+    ATLAS_RATE_LIMIT_PER_MINUTE=100000 ATLAS_RATE_LIMIT_ANON_PER_MINUTE=100000 ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE=100000 \
+    php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 READY=0
@@ -226,6 +236,7 @@ JAR_ACCT2="$COOKIES/acct2.jar"
 JAR_RESET_TARGET="$COOKIES/reset-target.jar"
 
 # ==========================================================
+refresh_admin
 section "Autentikasi & CSRF"
 # ==========================================================
 api_get "/getScenes.php" "$JAR_GUEST"
@@ -352,6 +363,7 @@ expect_status 200 "Session check tanpa aktivitas"
 expect_json "valid" "true" "Sesi tetap valid saat idle"
 
 # ==========================================================
+refresh_admin
 section "Pengaturan akun & lupa kata sandi"
 # ==========================================================
 # Akun uji khusus agar perubahan nama/sandi tidak mengganggu akun seed.
@@ -551,6 +563,7 @@ api_get "/passwordResetController.php" "$JAR_ADMIN"
 expect_not_contains "reset.target" "Antrean reset bersih setelah ditangani"
 
 # ==========================================================
+refresh_admin
 section "Scene & panorama (P0)"
 # ==========================================================
 api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
@@ -630,6 +643,7 @@ expect_status 200 "Edit scene tanpa panorama baru"
 [ "$(db_scalar "SELECT panorama FROM scenes WHERE id = $SCENE_A_ID")" = "$SCENE_A_PANO_NEW" ] && ok || bad "Edit tanpa file mengubah panorama"
 
 # ==========================================================
+refresh_admin
 section "Tag"
 # ==========================================================
 api_form POST "/tagController.php" "$JAR_ADMIN" \
@@ -730,6 +744,7 @@ LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_ADMIN" -c "$J
 expect_status 404 "Hapus tag yang sudah hilang"
 
 # ==========================================================
+refresh_admin
 section "Nav link"
 # ==========================================================
 api_form POST "/navLinkController.php" "$JAR_ADMIN" \
@@ -783,6 +798,7 @@ LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_ADMIN" -c "$J
 expect_status 200 "Hapus nav link"
 
 # ==========================================================
+refresh_admin
 section "Observation & media"
 # ==========================================================
 api_form POST "/observationController.php" "$JAR_ADMIN" \
@@ -909,6 +925,7 @@ api_form POST "/observationController.php" "$JAR_ADMIN" "action=delete" "id=$OBS
 expect_status 404 "Hapus observation yang sudah hilang"
 
 # ==========================================================
+refresh_admin
 section "User management"
 # ==========================================================
 api_form POST "/userManagement.php" "$JAR_CONTRIB" "action=add_user" "username=x" "password=StrongPass#2026"
@@ -987,6 +1004,7 @@ api_get "/getAccounts.php?ajax=1" "$JAR_CONTRIB"
 expect_status 403 "Contributor tidak boleh membaca daftar akun"
 
 # ==========================================================
+refresh_admin
 section "PI, dashboard, reports, procedures"
 # ==========================================================
 api_get "/piController.php?action=settings" "$JAR_VISITOR"
@@ -1028,6 +1046,106 @@ expect_status 422 "Field paths batch PI bukan array"
 MANY_PATHS="$(php -r 'echo json_encode(["paths" => array_map(fn($i) => "tag$i", range(1, 101))]);')"
 api_json POST "/piController.php?action=batch" "$JAR_ADMIN" "$MANY_PATHS"
 expect_status 422 "Batch PI lebih dari 100 tag ditolak"
+
+# ---------- Throttling global: batas 10 permintaan/menit per pengguna ----------
+# Server utama memakai batas tinggi; batas default (10/menit per pengguna, PI
+# dikecualikan, 60/menit per tamu) diuji pada server sementara di port berikutnya.
+api_form POST "/userManagement.php" "$JAR_ADMIN" \
+    "action=add_user" "username=throttle.test" "password=ThrottlePass#2026" "role=visitor"
+expect_status 200 "Admin menambah user uji throttle"
+THROTTLE_USER_ID="$(db_scalar "SELECT id FROM users WHERE username = 'throttle.test'")"
+api_form POST "/userManagement.php" "$JAR_ADMIN" \
+    "action=add_user" "username=throttle.two" "password=ThrottlePass#2026" "role=visitor"
+expect_status 200 "Admin menambah user uji throttle kedua"
+THROTTLE_TWO_ID="$(db_scalar "SELECT id FROM users WHERE username = 'throttle.two'")"
+
+THROTTLE_PORT="$((PORT + 1))"
+THROTTLE_BASE="http://127.0.0.1:$THROTTLE_PORT"
+THROTTLE_LOG="$TMP/throttle-server.log"
+php -r '$s = @stream_socket_server("tcp://127.0.0.1:" . $argv[1], $errno, $error); if (!$s) { fwrite(STDERR, "Port uji throttle tidak tersedia: $error\n"); exit(1); } fclose($s);' "$THROTTLE_PORT" || exit 1
+ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$THROTTLE_PORT" -t "$APP" "$APP/router.php" > "$THROTTLE_LOG" 2>&1 &
+THROTTLE_PID=$!
+THROTTLE_READY=0
+for _ in $(seq 1 50); do
+    kill -0 "$THROTTLE_PID" 2>/dev/null || break
+    if curl --fail -sS -o /dev/null --max-time 2 "$THROTTLE_BASE/index.php" 2>/dev/null; then THROTTLE_READY=1; break; fi
+    sleep 0.2
+done
+if [ "$THROTTLE_READY" = "1" ]; then ok; else bad "Server uji throttle gagal dijalankan"; cat "$THROTTLE_LOG"; fi
+
+BASE_MAIN="$BASE"
+BASE="$THROTTLE_BASE"
+JAR_THROTTLE="$COOKIES/throttle.jar"
+login "$JAR_THROTTLE" "throttle.test" "ThrottlePass#2026"
+expect_status 302 "Login user uji throttle"
+
+# Permintaan PI tidak dihitung dan tidak dibatasi.
+PI_EXEMPT_OK=1
+for _ in $(seq 1 5); do
+    api_get "/piController.php?action=settings" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then PI_EXEMPT_OK=0; break; fi
+done
+[ "$PI_EXEMPT_OK" = "1" ] && ok || bad "Permintaan PI sebelum kuota habis harus 200 (dapat $LAST_STATUS)"
+
+# Pengguna masuk: 10 permintaan non-PI pertama lolos, ke-11 ditolak.
+THROTTLE_OK=1
+THROTTLE_LAST=0
+for i in $(seq 1 10); do
+    api_get "/getScenes.php" "$JAR_THROTTLE"
+    THROTTLE_LAST=$i
+    if [ "$LAST_STATUS" != "200" ]; then THROTTLE_OK=0; break; fi
+done
+[ "$THROTTLE_OK" = "1" ] && ok || bad "Pengguna: permintaan ke-$THROTTLE_LAST dalam kuota harus 200, dapat $LAST_STATUS"
+
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -D "$TMP/headers" -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_THROTTLE" -c "$JAR_THROTTLE" \
+    "$BASE/getScenes.php")"
+expect_status 429 "Permintaan non-PI ke-11 ditolak"
+expect_json "status" "error" "Status galat throttle"
+expect_json "code" "E-104" "Kode galat throttle"
+expect_contains "Too many requests. Please wait a moment." "Pesan throttle"
+expect_header "Retry-After" "[0-9]" "Header Retry-After throttle"
+THROTTLE_RETRY_AFTER="$(tr -d '\r' < "$TMP/headers" | awk 'tolower($1)=="retry-after:" {print $2}')"
+if [ -n "$THROTTLE_RETRY_AFTER" ] && [ "$THROTTLE_RETRY_AFTER" -ge 1 ] 2>/dev/null && [ "$THROTTLE_RETRY_AFTER" -le 60 ]; then ok; else bad "Retry-After di luar 1..60: [$THROTTLE_RETRY_AFTER]"; fi
+
+# PI tetap boleh walau kuota pengguna sudah habis.
+api_get "/piController.php?action=settings" "$JAR_THROTTLE"
+expect_status 200 "Permintaan PI tetap boleh saat kuota pengguna habis"
+
+# Pengguna lain punya kuota sendiri (10/menit per akun).
+JAR_THROTTLE_OTHER="$COOKIES/throttle-other.jar"
+login "$JAR_THROTTLE_OTHER" "throttle.two" "ThrottlePass#2026"
+expect_status 302 "Login pengguna lain di server uji throttle"
+api_get "/getScenes.php" "$JAR_THROTTLE_OTHER"
+expect_status 200 "Pengguna lain tetap bisa request saat kuota user lain habis"
+
+# Tamu (tanpa login) dibatasi per IP: 60 request pertama lolos, ke-61 ditolak.
+JAR_THROTTLE_ANON="$COOKIES/throttle-anon.jar"
+ANON_OK=1
+ANON_LAST=0
+for i in $(seq 1 60); do
+    LAST_BODY="$TMP/last.body"
+    LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_THROTTLE_ANON" -c "$JAR_THROTTLE_ANON" "$BASE/index.php")"
+    ANON_LAST=$i
+    if [ "$LAST_STATUS" != "200" ]; then ANON_OK=0; break; fi
+done
+[ "$ANON_OK" = "1" ] && ok || bad "Tamu: permintaan ke-$ANON_LAST dalam kuota harus 200, dapat $LAST_STATUS"
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -D "$TMP/headers" -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_THROTTLE_ANON" -c "$JAR_THROTTLE_ANON" "$BASE/index.php")"
+expect_status 429 "Tamu ke-61 ditolak"
+expect_json "code" "E-104" "Kode galat throttle tamu"
+expect_header "Retry-After" "[0-9]" "Header Retry-After throttle tamu"
+
+BASE="$BASE_MAIN"
+if [ -n "${THROTTLE_PID:-}" ] && kill -0 "$THROTTLE_PID" 2>/dev/null; then
+    kill "$THROTTLE_PID" 2>/dev/null || true
+    wait "$THROTTLE_PID" 2>/dev/null || true
+fi
+
+api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$THROTTLE_USER_ID"
+expect_status 200 "Hapus user uji throttle"
+api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$THROTTLE_TWO_ID"
+expect_status 200 "Hapus user uji throttle kedua"
 
 api_get "/dashboardController.php" "$JAR_ADMIN"
 expect_status 200 "Dashboard admin"
@@ -1208,6 +1326,7 @@ api_json POST "/proceduresController.php" "$JAR_ADMIN" \
 expect_status 200 "Admin menghapus skenario opsional"
 
 # ==========================================================
+refresh_admin
 section "Reports lanjutan"
 # ==========================================================
 api_json POST "/reportController.php" "$JAR_VISITOR" \
@@ -1347,6 +1466,7 @@ expect_status 200 "Admin menghapus dokumen library"
 expect_no_dir "data/reports/$DOC_FOLDER" "Folder laporan kosong ikut dihapus"
 
 # ==========================================================
+refresh_admin
 section "Hapus scene & cascade"
 # ==========================================================
 api_upload POST "/configFormController.php" "$JAR_ADMIN" "$TMP/valid.png" "panoramaUpload" \
@@ -1409,6 +1529,7 @@ expect_no_file "$CAS_DS" "Datasheet tag cascade dihapus"
 [ "$(db_scalar "SELECT COUNT(*) FROM nav_links WHERE target_scene_id = $CAS_ID")" = "0" ] && ok || bad "Nav link menuju scene cascade masih ada"
 
 # ==========================================================
+refresh_admin
 section "Keamanan upload (P3-1)"
 # ==========================================================
 pano_before_quota="$(count_files "$APP/uploads/panos")"
@@ -1444,6 +1565,7 @@ DELETE_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'd
 [ "$(db_scalar "SELECT COUNT(DISTINCT category) FROM upload_events WHERE category IN ('panorama','observation_media')")" = "2" ] && ok || bad "Kategori audit upload tidak lengkap"
 
 # ==========================================================
+refresh_admin
 section "Audit uploads (tools/audit_uploads.php)"
 # ==========================================================
 printf 'orphan-baru' > "$APP/uploads/panos/orphan_test.jpg"
@@ -1465,6 +1587,7 @@ AUDIT_OUT="$(ATLAS_DB_NAME="$DB_NAME" php "$APP/tools/audit_uploads.php" --delet
 [ -f "$APP/$PANO_REF" ] && ok || bad "Audit full-delete menghapus panorama yang dipakai"
 
 # ==========================================================
+refresh_admin
 section "Log aktivitas (audit admin)"
 # ==========================================================
 api_get "/activityLogController.php" "$JAR_GUEST"
@@ -1539,6 +1662,7 @@ printf '%s' "$LOG_DETAIL" | grep -q 'tok-abc' && bad "Token tersimpan di detail 
 printf '%s' "$LOG_DETAIL" | grep -q 'visible' && ok || bad "Detail log yang aman tidak tersimpan"
 
 # ==========================================================
+refresh_admin
 section "Sesi berakhir saat server dinyalakan ulang"
 # ==========================================================
 api_get "/dashboardController.php" "$JAR_ADMIN"
@@ -1546,7 +1670,9 @@ expect_status 200 "Admin masih masuk sebelum server dimulai ulang"
 
 kill "$SERVER_PID" 2>/dev/null || true
 wait "$SERVER_PID" 2>/dev/null || true
-ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
+ATLAS_DB_NAME="$DB_NAME" ATLAS_UPLOAD_QUOTA_MB=1 \
+    ATLAS_RATE_LIMIT_PER_MINUTE=100000 ATLAS_RATE_LIMIT_ANON_PER_MINUTE=100000 ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE=100000 \
+    php -S "127.0.0.1:$PORT" -t "$APP" "$APP/router.php" > "$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 READY=0
 for _ in $(seq 1 50); do

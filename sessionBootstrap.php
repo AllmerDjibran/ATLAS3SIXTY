@@ -111,43 +111,90 @@ if ($pvServerInstance !== null) {
     }
 }
 
-// ---------- Rate Limiting Sederhana Berbasis IP ----------
-function pv_rateLimitCheck(string $action = 'api', int $maxRequests = 120, int $windowSeconds = 60): bool {
-    if (PHP_SAPI === 'cli') return true;
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-    $key = 'rate_' . md5($ip . '_' . $action);
+// ---------- Rate Limiting: batas permintaan per pengguna ----------
+// Melindungi server agar satu pengguna tidak memenuhi kapasitas request.
+// Semua request yang lewat PHP dihitung kecuali piController.php (data PI
+// harus selalu segar): pengguna masuk dibatasi per akun/sesi (default
+// 10/menit), tamu/tanpa login per IP (default 60/menit), dan request tulis
+// POST/PUT/DELETE punya batas tambahan 60/menit. Jendela tetap 60 detik.
+// Batas per akun bersifat pribadi: 2 pengguna aktif berarti 2 x 10/menit.
+// Nilai dapat ditimpa lewat environment (mis. untuk pengujian).
+const PV_RATE_LIMIT_USER_DEFAULT = 10;
+const PV_RATE_LIMIT_ANON_DEFAULT = 60;
+const PV_RATE_LIMIT_MUTATE_DEFAULT = 60;
+const PV_RATE_LIMIT_WINDOW_SECONDS = 60;
+
+function pv_rateLimitMax(string $env, int $default): int {
+    $value = getenv($env);
+    if ($value === false || $value === '' || !ctype_digit((string) $value)) return $default;
+    return max(1, (int) $value);
+}
+
+// 0 = boleh lanjut; > 0 = sisa detik sampai jendela berikutnya.
+function pv_rateLimitRetryAfter(string $bucketKey, int $maxRequests, int $windowSeconds = PV_RATE_LIMIT_WINDOW_SECONDS): int {
+    if (PHP_SAPI === 'cli') return 0;
     $now = time();
+    $bucket = $_SESSION['rate'][$bucketKey] ?? null;
 
-    if (!isset($_SESSION[$key]) || !is_array($_SESSION[$key])) {
-        $_SESSION[$key] = ['count' => 1, 'start' => $now];
-        return true;
+    if (!is_array($bucket) || $now - (int) ($bucket['start'] ?? 0) >= $windowSeconds) {
+        $_SESSION['rate'][$bucketKey] = ['count' => 1, 'start' => $now];
+        return 0;
     }
 
-    if ($now - $_SESSION[$key]['start'] > $windowSeconds) {
-        $_SESSION[$key] = ['count' => 1, 'start' => $now];
-        return true;
+    if ((int) ($bucket['count'] ?? 0) >= $maxRequests) {
+        return max(1, $windowSeconds - ($now - (int) $bucket['start']));
     }
 
-    $_SESSION[$key]['count']++;
-    if ($_SESSION[$key]['count'] > $maxRequests) {
-        return false;
-    }
-    return true;
+    $_SESSION['rate'][$bucketKey]['count'] = (int) $bucket['count'] + 1;
+    return 0;
+}
+
+function pv_rateLimitCheck(string $action = 'api', int $maxRequests = 120, int $windowSeconds = 60): bool {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+    return pv_rateLimitRetryAfter(md5($ip . '_' . $action), $maxRequests, $windowSeconds) === 0;
+}
+
+function pv_rateLimitRespond(int $retryAfter): void {
+    http_response_code(429);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Retry-After: ' . $retryAfter);
+    echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Too many requests. Please wait a moment.']));
+    exit;
 }
 
 function pv_rateLimitEnforce(string $action = 'api', int $maxRequests = 120, int $windowSeconds = 60): void {
-    if (!pv_rateLimitCheck($action, $maxRequests, $windowSeconds)) {
-        http_response_code(429);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Retry-After: ' . $windowSeconds);
-        echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Too many requests. Please wait a moment.']));
-        exit;
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+    $retryAfter = pv_rateLimitRetryAfter(md5($ip . '_' . $action), $maxRequests, $windowSeconds);
+    if ($retryAfter > 0) {
+        pv_rateLimitRespond($retryAfter);
     }
 }
 
-// Perlindungan throttling default untuk request mutasi (POST/PUT/DELETE)
-if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
-    pv_rateLimitEnforce('mutate', 180, 60);
+// Batas global: berlaku untuk semua endpoint dan metode kecuali piController.php,
+// sebelum CSRF dan pengambilan data, sehingga request berlebih ditolak murah.
+// Permintaan PI tidak dihitung dan tidak ditolak karena data lapangan harus segar.
+$pvRatePath = strtolower(basename((string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '')));
+if ($pvRatePath !== 'picontroller.php') {
+    $pvRateUser = trim((string) ($_SESSION['user'] ?? ''));
+    if ($pvRateUser !== '') {
+        $pvRateRetryAfter = pv_rateLimitRetryAfter(
+            'user_' . md5(strtolower($pvRateUser)),
+            pv_rateLimitMax('ATLAS_RATE_LIMIT_PER_MINUTE', PV_RATE_LIMIT_USER_DEFAULT)
+        );
+    } else {
+        $pvRateRetryAfter = pv_rateLimitRetryAfter(
+            'ip_' . md5((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')),
+            pv_rateLimitMax('ATLAS_RATE_LIMIT_ANON_PER_MINUTE', PV_RATE_LIMIT_ANON_DEFAULT)
+        );
+    }
+    if ($pvRateRetryAfter > 0) {
+        pv_rateLimitRespond($pvRateRetryAfter);
+    }
+
+    // Perlindungan tambahan untuk request mutasi (POST/PUT/DELETE)
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
+        pv_rateLimitEnforce('mutate', pv_rateLimitMax('ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE', PV_RATE_LIMIT_MUTATE_DEFAULT), PV_RATE_LIMIT_WINDOW_SECONDS);
+    }
 }
 
 // ---------- CSRF ----------
