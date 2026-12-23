@@ -38,11 +38,12 @@ body:not(.app-shell-body) {
 @media (max-width: 860px) {
     :root { --sidebar-w: 64px; }
     .side { padding: var(--space-sm) var(--space-xs); }
-    .brand { justify-content: center; padding: 6px 0 var(--space-3xs); }
-    .brand b { display: none; }
-    .brand::after {
+    /* Hanya merek di rel sidebar; judul layar Sign in juga memakai .brand dan tidak boleh ikut berganti "A3". */
+    .side .brand { justify-content: center; padding: 6px 0 var(--space-3xs); }
+    .side .brand b { display: none; }
+    .side .brand::after {
         content: "A3";
-        font: 600 15px/20px var(--font);
+        font: 500 15px/20px var(--font);
         letter-spacing: .02em;
     }
     .scope,
@@ -60,7 +61,7 @@ body:not(.app-shell-body) {
 /* ---------- ponsel: drawer ---------- */
 @media (max-width: 640px) {
     :root { --sidebar-w: 0px; --topbar-h: 48px; }
-    .app { grid-template-columns: 1fr; }
+    .app { grid-template-columns: minmax(0, 1fr); }
     .top {
         grid-column: 1;
         gap: var(--space-xs);
@@ -73,7 +74,7 @@ body:not(.app-shell-body) {
     .top-brand {
         align-items: center;
         color: var(--text);
-        font: 600 13px/16px var(--font);
+        font: 500 13px/16px var(--font);
         text-decoration: none;
         white-space: nowrap;
     }
@@ -142,7 +143,7 @@ body:not(.app-shell-body) {
 
 /* ---------- layar masuk & menunggu di layar sempit ---------- */
 @media (max-width: 860px) {
-    .auth { grid-template-columns: 1fr; }
+    .auth { grid-template-columns: minmax(0, 1fr); }
     .auth-photo { display: none; }
     .auth-form { padding: 32px var(--space-lg); }
     .auth-form form { margin-top: 20px; }
@@ -169,9 +170,10 @@ body:not(.app-shell-body) {
 /* Panel samping yang terlalu sempit untuk tiga kolom ditumpuk lebih awal. */
 @media (max-width: 1279px) {
     .report-layout { grid-template-columns: minmax(0, 1fr); }
+    /* Pratinjau sebelum panel Send and save: isi laporan terbaca sebelum tombol kirim (CA-15). */
     .report-layout > .rp-left { order: 1; }
-    .report-layout > .rp-side { order: 2; }
-    .report-layout > .paper-wrap { order: 3; }
+    .report-layout > .paper-wrap { order: 2; }
+    .report-layout > .rp-side { order: 3; }
     /* Panel yang ditumpuk di atas dokumen tidak perlu menempel. */
     .report-layout > .rp-left,
     .report-layout > .rp-side { position: static; }
@@ -184,6 +186,13 @@ body:not(.app-shell-body) {
     .pane-split { flex: none; }
     .pane-split .detail,
     .pane-split > #obsDetailWrap { max-height: none; }
+    /* Tata letak bertumpuk: panel detail ikut mengalir, tidak menempel di atas baris daftar
+       atau bertumpuk dengan kepala tabel yang sticky (AU-01). */
+    .pane-split > #obsDetailWrap,
+    .pane-split > .detail { position: static; }
+    /* Log aktivitas: tabel muat di panelnya (kolom membungkus, termasuk waktu), tanpa meluap ke kanan. */
+    .log-table { min-width: 0; }
+    .log-table td.log-when { white-space: normal; }
     .page-view { height: auto; }
     #appSheet:has(> .view.page-view) { overflow: auto; }
 
@@ -245,15 +254,24 @@ body:not(.app-shell-body) {
     .toolbar > .select { flex: 1 1 140px; min-width: 0; width: auto; }
     .toolbar .count { margin-left: auto; }
 
-    .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
-    .tabs::-webkit-scrollbar { display: none; }
-    .tabs button { flex: none; white-space: nowrap; }
+    /* Tab bersegmen membungkus ke baris berikutnya bila tidak muat (AU-07), bukan gulir tersembunyi yang
+       memotong tab terakhir tanpa tanda. Tiap tombol membawa garis dasarnya sendiri dan melebar mengisi baris,
+       jadi setiap baris tab punya garis utuh dan garis tangerine tab aktif selalu duduk di atasnya. */
+    .view .tabs { flex-wrap: wrap; overflow: visible; border-bottom: 0; }
+    .view .tabs button { flex: 1 1 auto; white-space: nowrap; margin-bottom: 0; }
+    .view .tabs button:not([aria-selected="true"]) { box-shadow: inset 0 -1px 0 var(--divider); }
 
     .panel-head { flex-wrap: wrap; }
     .panel-head .right { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
     .stagebar { flex-wrap: wrap; }
     .pager { flex-wrap: wrap; justify-content: flex-start; }
     .det-actions .grow { flex: 1 1 100%; }
+
+    /* Log aktivitas di tablet: kolom sekunder (Target, IP) dan avatar disembunyikan seperti di ponsel,
+       supaya Activity dan tombol Details tetap di dalam panel. */
+    .log-table th:nth-child(5), .log-table td:nth-child(5),
+    .log-table th:nth-child(6), .log-table td:nth-child(6) { display: none; }
+    .log-table .who .avatar { display: none; }
 }
 
 /* Ponsel: formulir dua kolom, dialog, dan tabel dipadatkan. */
@@ -291,6 +309,7 @@ body:not(.app-shell-body) {
     .kpi { padding: var(--space-sm); }
     .title-row h1 { font-size: 20px; line-height: 26px; }
     .paper-wrap { padding: var(--space-xs); }
+    .rp-paper-head { margin-top: 0; }   /* padding kertas tinggal 8 px: tombol jangan menembus tepi atas */
     .page-table table.data th,
     .page-table table.data td { padding-left: var(--space-xs); padding-right: var(--space-xs); }
     #tagTable td:nth-child(2) { min-width: 180px; }
@@ -368,7 +387,115 @@ html {
     }
 }
 
-/* Tab segmented selebar layar di HP; bila tab tidak muat, wadah bergulir mendatar (di atasnya selebar isi). */
+/* Tab segmented selebar layar di HP; bila tab tidak muat, tab membungkus ke baris berikutnya. */
 @media (max-width: 640px) {
     .tabs { display: flex; width: 100%; }
 }
+
+/* Furrow satu-gulir di layar sempit: bilah alat dan tab membungkus, daftar scene mengalir. */
+@media (max-width: 640px) {
+  .viewer-edit { flex-wrap: wrap; overflow: visible; }
+  .scene-editor > nav { position: static; max-height: none; }
+  .scene-editor .scene-list { overflow: visible; }
+  .kpi-row.figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figures .kpi:nth-child(2n + 1) { padding-left: 0; border-left: 0; }
+  .figures .kpi:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .dash-work { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .viewer .pano { height: auto; }
+  .viewer .pano-view { height: clamp(320px, 58vh, 600px); }
+  .viewer-edit .edit-group + .edit-group { padding-left: 0; border-left: 0; }
+}
+
+/* Users dan riwayat run Procedures di lebar menengah: tombol aksi boleh turun baris dan
+   kolom sekunder disembunyikan, supaya tabel tidak lebih lebar dari regionnya (tombol
+   Delete/PDF dulu terpotong di 641-1279 px). Isinya tetap ada di PDF run / baris lain. */
+@media (max-width: 1099px) {
+  #activeTable .row-acts, #pendTable .row-acts { white-space: normal; }
+  #pendTable .select, #activeTable .select { min-width: 0; width: 100%; }
+  #activeTable td:nth-child(3), #pendTable td.num { white-space: normal; }
+  #activeTable th:nth-child(4), #activeTable td:nth-child(4) { display: none; }
+}
+@media (max-width: 640px) {
+  #activeTable .who .avatar, #pendTable .who .avatar { display: none; }
+}
+@media (max-width: 1439px) {
+  #psRuns .row-acts, #psRuns td:nth-child(2) { white-space: normal; }
+  #psRuns th:nth-child(3), #psRuns td:nth-child(3) { display: none; }
+}
+@media (max-width: 1279px) {
+  #psRuns th:nth-child(2), #psRuns td:nth-child(2),
+  #psRuns th:nth-child(5), #psRuns td:nth-child(5) { display: none; }
+}
+
+/* Layar sempit: tabel muat di lebar layar (tanpa gulir ke samping). Kolom sekunder
+   disembunyikan; isinya tetap ada di baris yang dibuka atau di kartu detail. */
+@media (max-width: 640px) {
+  .sheet { min-width: 0; overflow-x: clip; }
+  .scene-editor > *, .scene-config, #sceneForm { min-width: 0; width: 100%; }
+  .scene-config > #sceneForm { padding: var(--space-md); }
+  .jump-index { margin-inline: calc(var(--space-md) * -1); padding-inline: var(--space-md); gap: var(--space-sm); }
+  .page-table { padding-inline: var(--space-sm); }
+  table.data td, table.data th { white-space: normal; }
+  #linkTable td:first-child > span:not(.plate) { display: block; margin-left: 0 !important; margin-top: var(--space-3xs); }
+  #obsTable th:nth-child(2), #obsTable td:nth-child(2) { display: none; }
+  #tagTable th:nth-child(3), #tagTable td:nth-child(3),
+  #tagTable th:nth-child(4), #tagTable td:nth-child(4),
+  #tagTable th:nth-child(5), #tagTable td:nth-child(5),
+  #tagTable th:nth-child(7), #tagTable td:nth-child(7) { display: none; }
+  #tagTable th { width: auto !important; }
+}
+@media (max-width: 640px) {
+  .sheet, #appSheet:has(> .view.page-view) { overflow-x: hidden; }
+  .links-table table.data, .log-table, #psRuns { min-width: 0; }
+  #tagTable td:nth-child(2), #tagTable td:nth-child(4) { min-width: 0; }
+  #pendTable .select, #activeTable .select { min-width: 0; width: 100%; }
+  #pendTable th:nth-child(2), #pendTable td:nth-child(2),
+  #activeTable th:nth-child(3), #activeTable td:nth-child(3),
+  #activeTable th:nth-child(4), #activeTable td:nth-child(4),
+  #psRuns th:nth-child(2), #psRuns td:nth-child(2),
+  #psRuns th:nth-child(3), #psRuns td:nth-child(3),
+  #psRuns th:nth-child(5), #psRuns td:nth-child(5),
+  .log-table th:nth-child(3), .log-table td:nth-child(3),
+  .log-table th:nth-child(5), .log-table td:nth-child(5),
+  .log-table th:nth-child(6), .log-table td:nth-child(6),
+  #seTags th:nth-child(2), #seTags td:nth-child(2),
+  .se-sec th.num:not(:last-child), .se-sec td.num:not(.se-acts) { display: none; }
+  .detail-col .panel-body, .scene-config .se-sec { overflow-x: visible; }
+  .file-row { flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  #obsTable td, #obsTable td *, .log-table td, .log-table td * { white-space: normal; }
+  /* Log aktivitas (AU-08): waktu sudah boleh membungkus dan avatar sudah disembunyikan di blok <=1099/<=900 px
+     (aturan nowrap .log-when lebih spesifik dari td di atas, jadi perlu aturan sendiri). */
+  #obsTable td:first-child { width: 100%; }
+  .se-sec td.se-acts .btn { padding-inline: 6px; }
+  .role-table th.c, .role-table td.c { padding-inline: var(--space-2xs); font-size: var(--fs-small); }
+  .role-table th:first-child, .role-table td:first-child { white-space: normal; }
+}
+@media (max-width: 640px) {
+  .se-sec td:not(.se-acts), .se-sec td:not(.se-acts) * { white-space: normal; }
+  .se-sec td:first-child { width: 100%; }
+}
+
+/* N2: laci menu yang tertutup tidak bisa dicapai dengan Tab (visibility ikut animasi). */
+@media (max-width: 640px) {
+  .side { visibility: hidden; transition: transform .18s var(--ease), visibility 0s linear .18s; }
+  .app.nav-open .side { visibility: visible; transition: transform .18s var(--ease); }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .side, .app.nav-open .side { transition: none; }
+}
+
+/* Tautan lompat ke konten (AU-04): di luar layar sampai difokus, lalu mengambang di
+   pojok kiri atas di atas sidebar dan drawer. Lembar kerja yang menerima fokus tidak
+   diberi cincin (yang difokus adalah wadah satu layar penuh, bukan kontrol). */
+.skip-link {
+  position: fixed; top: calc(var(--space-xs) + env(safe-area-inset-top, 0px)); left: calc(var(--space-xs) + env(safe-area-inset-left, 0px));
+  z-index: var(--z-tooltip); display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-sm); border-radius: var(--radius-control);
+  background: var(--surface-float); box-shadow: var(--shadow-float); color: var(--ink); font-weight: 500; text-decoration: none;
+  transform: translateY(calc(-100% - var(--space-lg)));
+}
+.skip-link:focus { transform: none; text-decoration: none; }
+#appSheet:focus { outline: none; }

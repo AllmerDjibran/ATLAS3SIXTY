@@ -26,6 +26,7 @@ const scrollState = () => page.eval(() => {
   return {
     list: state('.scene-list'), config: state('.scene-config'), sheet: state('#appSheet'),
     searchTop: document.querySelector('#sceneQ').getBoundingClientRect().top,
+    sheetBox: (({ top, bottom }) => ({ top, bottom }))(document.querySelector('#appSheet').getBoundingClientRect()),
   };
 });
 
@@ -38,47 +39,48 @@ async function wheel(selector, deltaY) {
   await page.eval(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+// Furrow v2 "satu gulir": #appSheet satu-satunya penggulir halaman. Form konfigurasi tidak bergulir sendiri.
+// Pengecualian yang disengaja: daftar scene ada di kolom samping yang menempel (sticky), dan daftar itu bergulir
+// di dalam kolomnya; di ujung daftar gulir diteruskan ke halaman (overscroll-behavior-y: auto).
 for (const [width, height] of [[1440, 700], [1024, 600]]) {
-  test(`daftar dan konfigurasi bergulir terpisah pada ${width}x${height}`, async () => {
+  test(`satu gulir: form ikut lembar, daftar scene bergulir di kolom samping yang menempel pada ${width}x${height}`, async () => {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const initial = await scrollState();
-    assert.ok(initial.list.content > initial.list.height, 'daftar harus memiliki area scroll');
-    assert.ok(initial.config.content > initial.config.height, 'form harus memiliki area scroll');
-    assert.equal(initial.sheet.content, initial.sheet.height, 'lembar luar tidak boleh bergulir');
+    assert.ok(initial.list.content > initial.list.height, 'daftar scene harus memiliki area scroll di kolom samping');
+    assert.equal(initial.config.content, initial.config.height, 'form tidak boleh bergulir sendiri');
+    assert.ok(initial.sheet.content > initial.sheet.height, 'lembar luar (#appSheet) yang bergulir');
     assert.equal(initial.sheet.contentWidth, initial.sheet.width, 'lembar luar tidak boleh melebar');
     if (width === 1440) assert.equal(initial.config.contentWidth, initial.config.width, 'form desktop tidak perlu scroll horizontal');
 
     await wheel('.scene-list', 220);
     await page.waitFor(() => document.querySelector('.scene-list').scrollTop > 0);
     const listScrolled = await scrollState();
-    assert.equal(listScrolled.config.top, 0);
-    assert.equal(listScrolled.sheet.top, 0);
+    assert.equal(listScrolled.sheet.top, 0, 'menggulir daftar tidak menggulir halaman sebelum ujung daftar');
     assert.equal(listScrolled.searchTop, initial.searchTop, 'pencarian tetap terlihat');
 
     await wheel('.scene-config', 300);
-    await page.waitFor(() => document.querySelector('.scene-config').scrollTop > 0);
+    await page.waitFor(() => document.querySelector('#appSheet').scrollTop > 0);
     const configScrolled = await scrollState();
-    assert.equal(configScrolled.list.top, listScrolled.list.top);
-    assert.equal(configScrolled.sheet.top, 0);
-    assert.equal(configScrolled.searchTop, initial.searchTop);
+    assert.equal(configScrolled.config.top, 0);
+    assert.equal(configScrolled.list.top, listScrolled.list.top, 'menggulir halaman tidak menggeser daftar');
+    assert.ok(configScrolled.searchTop >= configScrolled.sheetBox.top && configScrolled.searchTop + 30 <= configScrolled.sheetBox.bottom, 'pencarian di kolom yang menempel tetap terlihat');
 
     await page.eval(() => document.querySelector('#sceneForm button[type="submit"]').scrollIntoView({ block: 'center' }));
     assert.equal(await page.eval(() => {
-      const pane = document.querySelector('.scene-config').getBoundingClientRect();
+      const pane = document.querySelector('#appSheet').getBoundingClientRect();
       const button = document.querySelector('#sceneForm button[type="submit"]').getBoundingClientRect();
       return button.top >= pane.top && button.bottom <= pane.bottom;
     }), true, 'tombol simpan harus terjangkau');
 
     await page.eval(() => {
-      for (const s of ['.scene-list', '.scene-config']) {
-        const el = document.querySelector(s); el.scrollTop = el.scrollHeight;
-      }
+      const list = document.querySelector('.scene-list'); list.scrollTop = list.scrollHeight;
+      document.querySelector('#appSheet').scrollTop = 0;
     });
-    const atEnd = await scrollState();
-    await wheel('.scene-list', 500);
-    await wheel('.scene-config', 500);
-    assert.deepEqual(await scrollState(), atEnd, 'scroll di ujung panel tidak merambat ke panel lain');
-    assert.equal(atEnd.sheet.top, 0);
+    await wheel('.scene-list', 300);
+    await page.waitFor(() => document.querySelector('#appSheet').scrollTop > 0);
+    const chained = await scrollState();
+    assert.equal(chained.list.top, chained.list.content - chained.list.height, 'daftar tetap di ujungnya');
+    assert.equal(chained.config.top, 0);
     assert.deepEqual(appErrors(), []);
   });
 }
@@ -112,8 +114,8 @@ test('pemilihan scene, scene baru, dan scroll halaman lain tetap bekerja', async
   await page.waitFor(() => !!document.querySelector('#seNote'));
   assert.equal(await page.eval(() => document.querySelector('#sf-sceneId').value), '');
   await wheel('.scene-config', 240);
-  await page.waitFor(() => document.querySelector('.scene-config').scrollTop > 0);
-  assert.equal((await scrollState()).list.top, 0);
+  await page.waitFor(() => document.querySelector('#appSheet').scrollTop > 0);
+  assert.deepEqual([(await scrollState()).list.top, (await scrollState()).config.top], [0, 0], 'yang bergulir lembar, bukan daftar atau form');
 
   await page.click('.shell-nav [data-route="ringkasan"]');
   await page.waitFor(() => document.querySelector('#appSheet').dataset.route === 'ringkasan');
@@ -128,11 +130,11 @@ test('pilih scene, baru, dan batal mempertahankan daftar tanpa mengambil ulang d
     window.partialScene = { sheet: document.querySelector('#appSheet'), nav: document.querySelector('.scene-editor nav'), list: document.querySelector('.scene-list'), search: document.querySelector('#sceneQ'), config: document.querySelector('.scene-config'), calls: [] };
     const original = window.atlasApi;
     window.atlasApi = (...args) => { partialScene.calls.push(args[0]); return original(...args); };
-    partialScene.list.scrollTop = 120;
-    partialScene.config.scrollTop = 100;
+    partialScene.list.scrollTop = 60;
+    partialScene.sheet.scrollTop = 100;
     document.querySelector('[data-pick][aria-current="false"]').click();
   });
-  assert.deepEqual(await page.eval(() => ({ sheet: partialScene.sheet === document.querySelector('#appSheet'), nav: partialScene.nav === document.querySelector('.scene-editor nav'), list: partialScene.list === document.querySelector('.scene-list'), search: partialScene.search === document.querySelector('#sceneQ'), config: partialScene.config === document.querySelector('.scene-config'), top: partialScene.list.scrollTop, configTop: partialScene.config.scrollTop, calls: partialScene.calls })), { sheet: true, nav: true, list: true, search: true, config: true, top: 120, configTop: 100, calls: [] });
+  assert.deepEqual(await page.eval(() => ({ sheet: partialScene.sheet === document.querySelector('#appSheet'), nav: partialScene.nav === document.querySelector('.scene-editor nav'), list: partialScene.list === document.querySelector('.scene-list'), search: partialScene.search === document.querySelector('#sceneQ'), config: partialScene.config === document.querySelector('.scene-config'), top: partialScene.list.scrollTop, sheetTop: partialScene.sheet.scrollTop, calls: partialScene.calls })), { sheet: true, nav: true, list: true, search: true, config: true, top: 60, sheetTop: 100, calls: [] });
   await page.click('#sceneNew');
   await page.waitFor(() => !!document.querySelector('#seNote'));
   await page.eval(() => document.querySelector('#sceneCancel').click());
@@ -214,18 +216,20 @@ test('scene baru dan hapus memperbarui daftar setempat tanpa mengganti bingkai',
   assert.deepEqual(appErrors(), []);
 });
 
-test('scene ponsel tidak melebar dan tabel entitas tetap dapat digeser setelah pilihan berubah', async () => {
+// Furrow v2 di ponsel (<=640px): kolom sekunder tabel disembunyikan sehingga tabel muat tanpa gulir samping.
+test('scene ponsel tidak melebar dan tabel entitas muat tanpa gulir samping setelah pilihan berubah', async () => {
   for (const width of [390, 360]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
     const state = await page.eval(() => {
       const sheet = document.querySelector('#appSheet');
       document.querySelector('[data-pick][aria-current="false"]').click();
       const sections = [...document.querySelectorAll('.scene-config .se-sec')];
-      return { same: sheet === document.querySelector('#appSheet'), width: sheet.clientWidth, content: sheet.scrollWidth, tables: sections.filter((el) => el.scrollWidth > el.clientWidth).map((el) => { el.scrollLeft = 80; return el.scrollLeft > 0; }) };
+      return { same: sheet === document.querySelector('#appSheet'), width: sheet.clientWidth, content: sheet.scrollWidth, sections: sections.map((el) => ({ id: el.id, fits: el.scrollWidth <= el.clientWidth, rows: el.querySelectorAll('tbody tr').length })) };
     });
     assert.equal(state.same, true);
     assert.ok(state.content <= state.width, `${width}: ${JSON.stringify(state)}`);
-    assert.ok(state.tables.length > 0 && state.tables.every(Boolean), 'tabel lebar tetap dapat digeser di dalam panel');
+    assert.ok(state.sections.length > 0 && state.sections.every((x) => x.fits), `tabel entitas muat tanpa gulir samping: ${JSON.stringify(state.sections)}`);
+    assert.ok(state.sections.some((x) => x.rows > 0), 'baris tabel tetap tampil');
   }
   assert.deepEqual(appErrors(), []);
 });

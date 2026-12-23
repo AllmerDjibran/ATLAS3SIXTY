@@ -80,6 +80,10 @@ if ($isLoggedIn):
                 <button type="button" class="me-more-btn" id="meMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="meMenu" aria-label="Account menu" title="Account menu"><?php echo pv_icon('more', 18); ?></button>
                 <div class="me-menu" id="meMenu" role="menu" hidden>
                     <a role="menuitem" href="#akun"><?php echo pv_icon('user', 15); ?> Account settings</a>
+                    <?php if ($shellApproved): ?>
+                    <?php // Buku panduan sesuai peran (DOCX) lewat helpManual.php; docs/ sendiri diblokir router. ?>
+                    <a role="menuitem" href="helpManual.php" download aria-label="Help: download the user manual for your role (DOCX)" title="Download the user manual for your role (DOCX)"><?php echo pv_icon('book', 15); ?> Help <span class="me-menu-note">DOCX</span></a>
+                    <?php endif; ?>
                     <a role="menuitem" class="danger" href="auth.php?logout=true&amp;csrf=<?php echo urlencode(pv_csrfToken()); ?>"><?php echo pv_icon('logout', 15); ?> Sign out</a>
                 </div>
             </div>
@@ -104,7 +108,7 @@ if ($isLoggedIn):
         <div class="search search-muted">Your account is being reviewed by an admin.</div>
     <?php endif; ?>
 
-    <button type="button" id="btnThemeToggle" class="theme-switch" role="switch" aria-checked="false" aria-label="Dark mode" title="Light theme on — switch to dark theme">
+    <button type="button" id="btnThemeToggle" class="theme-switch" role="switch" aria-checked="false" aria-label="Dark mode" title="Light theme on. Switch to dark theme">
         <span class="theme-switch-ico theme-switch-ico--sun"><?php echo pv_icon('sun', 14); ?></span>
         <span class="theme-switch-ico theme-switch-ico--moon"><?php echo pv_icon('moon', 14); ?></span>
         <span class="theme-switch-knob" aria-hidden="true"></span>

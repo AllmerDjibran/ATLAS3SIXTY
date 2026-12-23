@@ -24,12 +24,20 @@ html { scrollbar-color: var(--border-strong) var(--bg); }
 
 button, input, select, textarea { font: inherit; }
 
+/* Setiap bobot yang dipakai punya berkas hurufnya sendiri (lib/fonts/):
+   jangan biarkan peramban memalsukan tebal atau miring. */
+html { font-synthesis: none; }
+
+/* Judul memakai huruf tampilan Furrow, satu bobot, satu warna. */
+h1, h2, h3 { font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--tracking-display); }
+b, strong { font-weight: 500; }
+
 img, video { max-width: 100%; }
 svg { display: block; }
 [hidden] { display: none !important; }
 
 /* ---------- Yang ditulis alat ----------
-   Nilai PI, id scene, koordinat, cap waktu, kode galat: huruf Atkinson Mono,
+   Nilai PI, id scene, koordinat, cap waktu, kode galat: huruf Red Hat Mono,
    angka tabular, nol bergaris. Bukan untuk label, judul, atau tombol. */
 .measured,
 .reading,

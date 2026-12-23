@@ -45,7 +45,7 @@
           <div class="summary well"><p class="small">Sender: <b>${esc(m.smtp_from || m.smtp_user || 'not set')}</b></p>
             <p class="small muted" style="margin-top:4px">${lastMail ? `Last sent ${esc(atlasFmt.dateTime(atlasLocalIso(lastMail.timestamp)))}.` : 'No emails sent yet.'}</p></div></div>
         <form class="settings-panel" id="smForm" novalidate>
-          ${smMissingPublicBase ? `<div class="alert warning small" role="alert">
+          ${smMissingPublicBase ? `<div class="alert warning small" role="status">
             ${atlasIcon('alert', 16)}
             <div><b>Public report URL not set</b><br>
             Report links in emails will use the sender's local host, which recipients outside the network may not be able to reach. Fill in <i>Public app URL</i> below.</div>

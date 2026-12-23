@@ -143,7 +143,7 @@ Setiap akun memiliki status. Status menentukan apakah Anda dapat masuk dan apa y
 | Status | Arti | Yang Anda lihat |
 | --- | --- | --- |
 | **Pending approval** | Pendaftaran belum disetujui Admin. | Halaman pemberitahuan, tanpa menu aplikasi. |
-| **Active** | Akun sudah disetujui. | Seluruh menu sesuai peran. |
+| **Approved** | Akun sudah disetujui. | Seluruh menu sesuai peran. |
 | **Rejected** | Permintaan akses ditolak. | Halaman pemberitahuan; tidak dapat masuk. |
 
 Akun yang dibuat Admin lewat layar **Users** langsung aktif.
@@ -156,8 +156,9 @@ server dinyalakan ulang, atau koneksi ke server terputus.
 **Perlu diingat:** satu akun hanya aktif di satu perangkat. Bila akun dipakai di perangkat lain,
 perangkat sebelumnya otomatis keluar. Jangan memakai satu akun bersama-sama.
 
-**Mengatur akun sendiri.** Menu titik tiga (**⋮**) di samping nama Anda membuka dua pilihan:
-**Account settings** dan **Sign out**. Di **Account settings** Anda dapat mengganti nama pengguna,
+**Mengatur akun sendiri.** Menu titik tiga (**⋮**) di samping nama Anda membuka tiga pilihan:
+**Account settings**, **Help**, dan **Sign out**. **Help** mengunduh buku panduan untuk peran Anda
+dalam format Word (DOCX); buku ini hanya bisa diunduh setelah masuk. Di **Account settings** Anda dapat mengganti nama pengguna,
 mengunggah foto profil (JPG, PNG, atau WEBP maksimal 2 MB), menghapus foto profil, dan mengganti
 kata sandi. Untuk mengganti kata sandi, masukkan dulu kata sandi sekarang; setelah cocok barulah
 dua kolom kata sandi baru muncul. Nama baru langsung berlaku untuk masuk dan tampil di sidebar;
@@ -165,7 +166,7 @@ mengubah kata sandi tidak mengeluarkan sesi yang sedang Anda pakai.
 
 **Forgot password.** Di layar masuk pilih **Forgot password?**, isi nama pengguna, lalu pilih
 **Request password reset**. Permintaan muncul di halaman **Users** milik Admin. Setelah mengirim,
-layar menampilkan pesan **Request sent. Please contact an admin to speed up the process.**
+layar menampilkan pesan **Request sent. An admin will set a new password and share it with you.**
 Admin akan mereset kata sandi dan menyampaikannya lewat saluran yang aman.
 
 ### 2.3 Siapa boleh melakukan apa
@@ -198,7 +199,7 @@ Setelah masuk, Anda berada di halaman **Dashboard**. Susunan layar selalu sama:
 - **Menu kiri** untuk berpindah halaman, dikelompokkan menjadi **Field data**, **Reporting**, dan
   **Admin**. Angka di samping **Observations** menunjukkan temuan yang belum selesai.
 - **Nama dan peran** di kiri bawah, dengan **Account menu** (**⋮**) untuk membuka
-  **Account settings** dan **Sign out**. Di tablet tombol itu berada di deretan ikon; di ponsel
+  **Account settings**, **Help** (buku panduan DOCX), dan **Sign out**. Di tablet tombol itu berada di deretan ikon; di ponsel
   berada di dalam menu yang dibuka lewat **☰**.
 - **Kotak pencarian** di atas untuk mencari tag, scene, atau temuan. Tekan **Ctrl + K** untuk
   langsung menuju kotak itu.
@@ -317,6 +318,8 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
 3. Bila akun aktif, aplikasi membuka halaman **Dashboard**.
 4. Perhatikan kotak angka di bagian atas: **Panorama scenes**, **Equipment tags**, **Observations**,
    **Active users**, **Saved documents**, **Scenarios**, **Average simulation score**, dan **Report items**.
+   **Active users** menghitung akun yang disetujui dan memakai aplikasi dalam 15 menit terakhir.
+   Admin juga melihat pembandingnya, yaitu jumlah akun yang disetujui (sama dengan **Approved accounts** di **Users**).
 5. Baca bagian **Needs action** untuk melihat temuan terdekat tenggat. Klik judul temuan pada
    salah satu baris untuk membuka temuan itu di Viewer, atau pilih **See all observations**.
 6. Pilih **Reload** bila data berubah dari perangkat lain.
@@ -331,12 +334,14 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
    dan tidak sama dengan nama pengguna.
 
 **Perlu diingat:** bila akun masih menunggu persetujuan, yang tampil adalah halaman pemberitahuan.
-Hubungi Admin agar permintaan Anda disetujui.
+Hubungi Admin agar permintaan Anda disetujui. Pilih **Check again** untuk melihat keputusan Admin;
+bila sudah disetujui, aplikasi langsung terbuka.
 
 **Bila lupa kata sandi:** pada layar masuk pilih **Forgot password?**. Kolom yang tampil hanya
 **Username**. Isi nama pengguna, lalu pilih **Request password reset**. Setelah itu layar
-menampilkan **Request sent. Please contact an admin to speed up the process.** Permintaan
-masuk ke halaman **Users** milik Admin (buku Admin bagian 3.16); hubungi Admin bila perlu dipercepat.
+menampilkan **Request sent. An admin will set a new password and share it with you.** Permintaan
+masuk ke halaman **Users** milik Admin (buku Admin bagian 3.16); Admin menyetel kata sandi baru lalu
+menyampaikannya kepada Anda. Hubungi Admin bila perlu dipercepat.
 Anda dapat kembali ke layar masuk lewat **Back to sign in**.
 
 **Bila belum punya akun:** buka halaman masuk, pilih tab **Request access**, isi **Username**,
@@ -466,7 +471,8 @@ dapat diubah atau dihapus siapa pun.
    laporan.
 3. Pilih **Scope group** bila laporan hanya boleh memuat scene tertentu.
 4. Ubah **Document title** bila perlu. Judul ini tampil di bagian atas laporan.
-5. Periksa pratinjau A4 di panel kanan.
+5. Periksa pratinjau A4. Pilih **Preview full size** untuk membacanya pada ukuran sebenarnya di
+   jendela lebar; tutup dengan **Close** atau tombol Esc.
 6. Pilih **Download PDF** untuk menyimpan file ke perangkat, atau **Print** untuk membuka jendela
    cetak browser dengan ukuran A4.
 
@@ -474,7 +480,8 @@ Pratinjau, hasil cetak, PDF, isi pustaka, dan lampiran email memakai isi yang sa
 dari teks asli sehingga dapat dipilih, dicari, dan tetap tajam saat diperbesar.
 
 Bila dokumen lebih panjang dari layar, panel **Template** di kiri dan **Send and save** di kanan
-ikut bergulir sehingga tetap terlihat selama Anda memeriksa pratinjau.
+ikut bergulir sehingga tetap terlihat selama Anda memeriksa pratinjau. Di layar yang lebih sempit
+dari 1280 px, panel bertumpuk: **Template**, lalu pratinjau, lalu **Send and save**.
 
 **Perlu diingat:** bila template belum punya bagian, pratinjau kosong. Hubungi Admin untuk
 melengkapi template.
@@ -493,7 +500,7 @@ melengkapi template.
 5. Pilih **Finish simulation** untuk mengakhiri lebih awal, atau biarkan waktu berjalan.
    **Cancel** menghentikan simulasi tanpa menyimpan hasil.
 6. Setelah selesai, nilai dan status kelulusan muncul di panel kanan. Pilih **Back to Procedures**
-   agar hasilnya tampil di **Recent runs**.
+   agar hasilnya tampil di **All runs**.
 7. Pilih **Repeat** untuk mencoba lagi, atau **Back to Procedures**.
 8. Buka **PDF** pada daftar hasil bila ringkasan satu percobaan perlu diunduh.
 
@@ -524,7 +531,7 @@ bila nama Anda belum ada di daftar peserta.
 | --- | --- | --- |
 | “Incorrect username or password!” | Salah ketik atau akun belum ada. | Periksa huruf besar/kecil, lalu coba lagi. |
 | “Too many failed sign-in attempts…” | Terlalu sering salah kata sandi. | Tunggu 15 menit, lalu coba lagi. |
-| Halaman “Access request under review” | Akun belum disetujui. | Hubungi Admin. |
+| Halaman “Access request under review” | Akun belum disetujui. | Hubungi Admin, lalu pilih **Check again**. |
 | Halaman “Access request rejected” | Permintaan ditolak. | Hubungi Admin untuk peninjauan ulang. |
 | Tiba-tiba keluar | Akun dipakai di perangkat lain, direset Admin, atau koneksi terputus. | Masuk kembali dengan satu perangkat. |
 | Halaman kosong, roda pemuat tidak berhenti, atau terus memuat | Koneksi terputus atau server lambat. | Muat ulang; periksa jaringan. |
@@ -590,6 +597,7 @@ di browser memakai kode E-0xx. Sebutkan kode ini saat menghubungi bantuan.
 | E-509 | Balasan nilai PI tidak valid. Periksa nama titik PI bersama tim TI. |
 | E-510 | Kualitas data PI buruk. Hubungi tim TI. |
 | E-511 | Permintaan nilai PI ditolak atau gagal di server PI. Periksa nama titik dan koneksi bersama tim TI. |
+| E-512 | Terlalu banyak permintaan nilai PI dalam satu menit. Tunggu sesuai jumlah detik di pesan, lalu coba lagi. |
 | E-908 | Pengaturan PI tidak valid atau belum diatur. Periksa alamat (http/https tanpa kredensial), akun, dan batas expired. |
 | E-909 | Permintaan PI melewati batas waktu. Periksa jaringan/server PI, lalu tekan **Try again**. |
 

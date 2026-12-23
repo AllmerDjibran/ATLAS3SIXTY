@@ -170,7 +170,7 @@
       </tr>${isOpen ? `<tr class="log-detail"><td colspan="7">
         <div class="log-detail-body">
           <p class="small"><b>Action:</b> <span class="mono">${esc(r.action)}</span> <span class="meta-part"><b>Time (UTC):</b> <span class="mono">${esc(r.created_at)}</span></span>${r.user_id ? ` <span class="meta-part"><b>User ID:</b> ${r.user_id}</span>` : ''}</p>
-          <p class="small"><b>Device:</b> ${esc(r.user_agent || '-')}</p>
+          <p class="small"><b>Device:</b> ${esc(r.user_agent || '-')} <span class="meta-part"><b>IP:</b> <span class="mono">${esc(r.ip || '-')}</span></span></p>
           ${detail ? `<pre>${esc(detail)}</pre>` : '<p class="small muted">No additional details.</p>'}
         </div></td></tr>` : ''}`;
     }).join('');

@@ -473,7 +473,8 @@ test('REP-09: pratinjau mengisi panel, margin file 64 px, dan warna lencana meng
     const overflow = [...page.querySelectorAll('table:has(thead) th, table:has(thead) td')].filter((c) => c.scrollWidth > c.clientWidth).length;
     return { cards, badges, overflow };
   });
-  const want = { terbuka: 'rgb(37, 99, 235)', dikerjakan: 'rgb(217, 119, 6)', selesai: 'rgb(22, 163, 74)' };
+  // ATLAS_RP_INK Furrow: brand #245877, amber #b53900, ok #1d6835.
+  const want = { terbuka: 'rgb(36, 88, 119)', dikerjakan: 'rgb(181, 57, 0)', selesai: 'rgb(29, 104, 53)' };
   assert.equal(tone.cards.open, want.terbuka);
   assert.equal(tone.cards['in progress'], want.dikerjakan);
   assert.equal(tone.cards.closed, want.selesai);
@@ -523,4 +524,46 @@ test('BUG-21/25: error Reports tidak menjadi daftar kosong dan pengiriman tidak 
   });
   await page.waitFor(() => !!document.querySelector('[data-retry]'));
   assert.match(await page.eval(() => document.querySelector('#appSheet').textContent), /Laporan uji gagal dimuat/);
+});
+
+test('CA-15/CA-16: pratinjau ukuran penuh di dialog, urutan pratinjau sebelum Send and save di layar sempit, label Templates and groups', async () => {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
+  const labels = await page.eval(() => ({
+    tab: document.querySelector('[data-rtab="kelola"]')?.textContent.trim(),
+    edits: [...document.querySelectorAll('#rpBody [data-rtab-go="kelola"]')].map((b) => b.textContent.trim()),
+  }));
+  assert.equal(labels.tab, 'Templates and groups');
+  assert.deepEqual(labels.edits, ['Edit templates', 'Edit groups']);
+
+  await page.click('#rpPreviewFull');
+  await page.waitFor(() => document.querySelector('#rpFullFrame')?.dataset.ready === '1', { timeout: 20000 });
+  const full = await page.eval(() => {
+    const frame = document.querySelector('#rpFullFrame'), doc = frame.contentDocument.querySelector('.doc');
+    return {
+      modal: document.querySelector('#rpFullPreview')?.getAttribute('aria-modal'),
+      focus: document.activeElement?.matches('[data-full-close]'),
+      zoom: doc.style.zoom, docWidth: Math.round(doc.getBoundingClientRect().width),
+      frameWidth: frame.clientWidth, pages: frame.contentDocument.querySelectorAll('.report-page').length,
+      title: document.querySelector('#rpFullTitle').textContent, docTitle: document.querySelector('#rpTitle').value,
+    };
+  });
+  assert.equal(full.modal, 'true');
+  assert.equal(full.focus, true, 'fokus pindah ke tombol Close');
+  assert.equal(full.zoom, '', 'dokumen ukuran penuh tidak diperkecil');
+  assert.equal(full.docWidth, 794);
+  assert.ok(full.frameWidth >= 794, `bingkai ${full.frameWidth}px memuat lebar A4`);
+  assert.ok(full.pages >= 1);
+  assert.equal(full.title, full.docTitle);
+  await page.key('Escape', 'Escape', 27);
+  assert.equal(await page.eval(() => !document.querySelector('#rpFullPreview') && document.activeElement?.id === 'rpPreviewFull'), true, 'Esc menutup dialog dan fokus kembali ke tombol');
+
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.waitFor(() => document.querySelector('.report-layout') && getComputedStyle(document.querySelector('.report-layout')).gridTemplateColumns.split(' ').length === 1);
+    const order = await page.eval(() => ['.rp-left', '.paper-wrap', '.rp-side'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+    assert.ok(order[0] < order[1] && order[1] < order[2], `urutan Template, pratinjau, Send and save: ${order.join(', ')}`);
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  assert.deepEqual(errors(), []);
 });

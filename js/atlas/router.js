@@ -46,7 +46,7 @@ const AtlasShell = (() => {
     const [sc, obs] = await Promise.all([atlasApi('getScenes.php'), atlasApi('observationController.php?summary=1')]);
     if (scope && sc && sc.status === 'success' && Array.isArray(sc.data)) {
       const areas = new Set(sc.data.map((s) => s.area).filter(Boolean));
-      scope.textContent = `${sc.data.length} scene di ${areas.size} area`;
+      scope.textContent = `${atlasPlural(sc.data.length, "scene", "scenes")} in ${atlasPlural(areas.size, "area", "areas")}`;
     }
     const count = document.getElementById('navObsCount');
     const open = obs && obs.status === 'success' && obs.data ? Number(obs.data.open) || 0 : 0;
@@ -136,8 +136,11 @@ const AtlasShell = (() => {
     markNav(r);
     const nextSheet = sheet.cloneNode(false);
     delete nextSheet.dataset.route;
+    // Fokus yang ada di lembar kerja (tautan lompat, tautan drawer) pindah ke lembar baru.
+    const sheetFocused = document.activeElement === sheet;
     sheet.replaceWith(nextSheet);
     sheet = nextSheet;
+    if (sheetFocused) sheet.focus({ preventScroll: true });
     const context = { isCurrent: () => token === rendering && sheet.isConnected };
     document.title = `${TITLES[r]} · ATLAS 3SIXTY`;
     // Tampilkan loading wheel selama modul halaman dan data dari server dimuat.
@@ -182,10 +185,13 @@ const AtlasShell = (() => {
   // ---------- perilaku bingkai ----------
   function syncThemeSwitch() {
     const dark = document.documentElement.dataset.theme === 'dark';
+    // Bilah browser ponsel ikut tema (nilai hex token kertas ada di meta, head.php).
+    const meta = document.getElementById('metaThemeColor');
+    if (meta) meta.content = meta.getAttribute(dark ? 'data-dark' : 'data-light') || meta.content;
     const btn = document.getElementById('btnThemeToggle');
     if (!btn) return;
     btn.setAttribute('aria-checked', dark ? 'true' : 'false');
-    btn.title = dark ? 'Dark theme on — switch to light theme' : 'Light theme on — switch to dark theme';
+    btn.title = dark ? 'Dark theme on. Switch to light theme' : 'Light theme on. Switch to dark theme';
   }
 
   function toggleTheme() {
@@ -198,20 +204,58 @@ const AtlasShell = (() => {
   function wireDrawer(app) {
     const toggle = document.getElementById('shellNavToggle');
     const backdrop = document.getElementById('shellNavBackdrop');
+    const side = app.querySelector('.side');
+    // #appSheet diganti elemen baru setiap pindah rute, jadi dicari saat dipakai.
+    const sheet = () => document.getElementById('appSheet');
     const mobile = window.matchMedia('(max-width: 640px)');
-    const setDrawer = (open) => {
+    // Selama drawer terbuka, semua yang tertutup lapisan gelap (bar atas, lembar kerja,
+    // tautan lompat) dibuat inert supaya Tab dan pembaca layar tetap di dalam menu.
+    // Latar tidak ikut inert agar ketukan di luar menu tetap menutup drawer.
+    const covered = () => [...app.children, ...document.querySelectorAll('body > .skip-link')]
+      .filter((el) => el !== side && el !== backdrop);
+    // focusTo: 'toggle' (Esc, latar, tombol menu), 'sheet' (tautan menu dipilih), atau null.
+    const setDrawer = (open, focusTo = 'toggle') => {
       if (!mobile.matches) open = false;
+      const was = app.classList.contains('nav-open');
       app.classList.toggle('nav-open', open);
       if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (backdrop) backdrop.hidden = !open;
+      covered().forEach((el) => { el.inert = open; });
+      if (open && !was && side) {
+        const target = side.querySelector('.nav a[aria-current="page"]') || side.querySelector('a[href]');
+        if (target) target.focus();
+      } else if (!open && was) {
+        const el = focusTo === 'sheet' ? sheet() : focusTo === 'toggle' ? toggle : null;
+        if (el) {
+          el.focus({ preventScroll: true });
+          // inert yang baru dilepas kadang belum dihitung ulang; coba lagi di bingkai berikutnya.
+          if (document.activeElement !== el) requestAnimationFrame(() => el.focus({ preventScroll: true }));
+        }
+      }
     };
     if (toggle) toggle.addEventListener('click', () => setDrawer(!app.classList.contains('nav-open')));
     if (backdrop) backdrop.addEventListener('click', () => setDrawer(false));
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && app.classList.contains('nav-open')) setDrawer(false);
     });
-    app.querySelectorAll('.side a').forEach((link) => link.addEventListener('click', () => setDrawer(false)));
-    mobile.addEventListener('change', () => setDrawer(false));
+    app.querySelectorAll('.side a').forEach((link) => link.addEventListener('click', () => {
+      // Tautan rute (#...) membawa fokus ke lembar kerja yang baru; Sign out meninggalkan halaman.
+      setDrawer(false, (link.getAttribute('href') || '').startsWith('#') ? 'sheet' : null);
+    }));
+    mobile.addEventListener('change', () => setDrawer(false, null));
+  }
+
+  // Tautan lompat (index.php): href="#appSheet" hanya cadangan; rute memakai hash,
+  // jadi klik dicegat dan fokus dipindah langsung ke lembar kerja.
+  function wireSkipLink() {
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest && event.target.closest('a.skip-link');
+      if (!link) return;
+      event.preventDefault();
+      // #appSheet diganti elemen baru setiap pindah rute, jadi dicari saat diklik.
+      const sheet = document.getElementById('appSheet');
+      if (sheet) sheet.focus({ preventScroll: true });
+    });
   }
 
   // Menu titik tiga di kaki sidebar: Pengaturan akun dan Keluar.
@@ -279,6 +323,7 @@ const AtlasShell = (() => {
     if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
     syncThemeSwitch();
     wireDrawer(app);
+    wireSkipLink();
     wireAccountMenu();
     wireSearch();
     renderNavCounts();

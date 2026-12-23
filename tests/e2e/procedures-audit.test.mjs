@@ -96,7 +96,7 @@ test('BUG-05/06/07/08: simulasi memakai run server, langkah opsional tidak mengh
   assert.match(await runPanel(), /not saved yet/i);
   assert.equal(await page.eval(() => !!document.querySelector('#runRetry')), true);
   await page.click('#runRetry');
-  await page.waitFor(() => /Hasil tersimpan/.test(document.querySelector('#runResult')?.textContent || ''), { timeout: 15000 });
+  await page.waitFor(() => /Result saved/.test(document.querySelector('#runResult')?.textContent || ''), { timeout: 15000 });
 
   const runs = await page.eval(async () => (await atlasApi('proceduresController.php?what=runs')).data);
   const mine = runs.filter((r) => r.scenarioId === 'sc-e2e');
@@ -116,7 +116,7 @@ test('BUG-05/06/07/08: simulasi memakai run server, langkah opsional tidak mengh
   const updated = await page.eval(async (sc) => atlasApi('proceduresController.php', { method: 'POST', json: { action: 'save_scenario', scenario: sc } }), scenario);
   assert.equal(updated.status, 'success', updated.message);
   await page.eval(() => { AtlasShell.dataChanged(); AtlasShell.refresh(); });
-  await page.waitFor(() => /versi lama/.test(document.querySelector('#psRuns')?.textContent || ''), { timeout: 15000 });
+  await page.waitFor(() => /old version/.test(document.querySelector('#psRuns')?.textContent || ''), { timeout: 15000 });
   const history = await page.eval(() => document.querySelector('#psRuns').textContent);
   assert.match(history, /Wajib satu/);
   assert.doesNotMatch(history, /Wajib satu baru/);
@@ -148,7 +148,7 @@ test('BUG-07: penjaga navigasi aktif selama simulasi dan pembatalan tidak menyim
   await page.waitFor(() => document.querySelector('#appSheet')?.dataset.route === 'viewer' && !!document.querySelector('#runPanel'), { timeout: 15000 });
 
   await page.click('#runCancel');
-  await page.waitFor(() => /Batalkan simulasi\?/.test(document.querySelector('.atlas-dialog-backdrop:not([hidden])')?.textContent || ''), { timeout: 5000 });
+  await page.waitFor(() => /Cancel simulation\?/.test(document.querySelector('.atlas-dialog-backdrop:not([hidden])')?.textContent || ''), { timeout: 5000 });
   await page.click('.atlas-dialog-backdrop:not([hidden]) [data-dialog-ok]');
   await page.waitFor(() => document.querySelector('#appSheet')?.dataset.route === 'prosedur', { timeout: 15000 });
   const runs = await page.eval(async () => (await atlasApi('proceduresController.php?what=runs')).data);
@@ -167,7 +167,7 @@ test('prosedur lokal: pilihan, pencarian/caret, dan peserta tidak mengganti shee
   await page.key(' ', 'Space', 32);
   await page.waitFor(() => document.querySelector('#psStart')?.dataset.id === 'SIM-02');
   await page.click('#psTable [data-sel="SIM-01"]');
-  assert.equal(await page.eval(() => document.querySelectorAll('#psTable [aria-selected="true"]').length), 1);
+  assert.equal(await page.eval(() => document.querySelectorAll('#psTable [aria-current="true"]').length), 1);
 
   await page.eval(() => {
     window.__psHorizon = document.querySelector('#psHorizons');

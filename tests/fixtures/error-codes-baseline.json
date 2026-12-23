@@ -42,7 +42,7 @@
     {
         "file": "accountController.php",
         "n": 8,
-        "code": "E-919",
+        "code": "E-901",
         "success": true
     },
     {
@@ -58,7 +58,7 @@
     {
         "file": "accountController.php",
         "n": 11,
-        "code": "E-919",
+        "code": "E-901",
         "success": true
     },
     {
@@ -425,6 +425,26 @@
         "file": "health.php",
         "n": 2,
         "code": "E-299"
+    },
+    {
+        "file": "helpManual.php",
+        "n": 0,
+        "code": "E-201"
+    },
+    {
+        "file": "helpManual.php",
+        "n": 1,
+        "code": "E-101"
+    },
+    {
+        "file": "helpManual.php",
+        "n": 2,
+        "code": "E-103"
+    },
+    {
+        "file": "helpManual.php",
+        "n": 3,
+        "code": "E-205"
     },
     {
         "file": "httpResponse.php",
@@ -894,12 +914,12 @@
     {
         "file": "piController.php",
         "n": 2,
-        "code": "E-102"
+        "code": "E-512"
     },
     {
         "file": "piController.php",
         "n": 3,
-        "code": "E-908"
+        "code": "E-102"
     },
     {
         "file": "piController.php",
@@ -919,34 +939,34 @@
     {
         "file": "piController.php",
         "n": 7,
-        "code": "E-998",
-        "success": true
+        "code": "E-908"
     },
     {
         "file": "piController.php",
         "n": 8,
-        "code": "E-102"
-    },
-    {
-        "file": "piController.php",
-        "n": 9,
-        "code": "E-998"
-    },
-    {
-        "file": "piController.php",
-        "n": 10,
         "code": "E-998",
         "success": true
     },
     {
         "file": "piController.php",
+        "n": 9,
+        "code": "E-102"
+    },
+    {
+        "file": "piController.php",
+        "n": 10,
+        "code": "E-998"
+    },
+    {
+        "file": "piController.php",
         "n": 11,
-        "code": "E-202"
+        "code": "E-998",
+        "success": true
     },
     {
         "file": "piController.php",
         "n": 12,
-        "code": "E-910"
+        "code": "E-202"
     },
     {
         "file": "piController.php",
@@ -956,11 +976,16 @@
     {
         "file": "piController.php",
         "n": 14,
-        "code": "E-911"
+        "code": "E-910"
     },
     {
         "file": "piController.php",
         "n": 15,
+        "code": "E-911"
+    },
+    {
+        "file": "piController.php",
+        "n": 16,
         "code": "E-203"
     },
     {
@@ -1741,7 +1766,7 @@
     {
         "file": "userManagement.php",
         "n": 16,
-        "code": "E-901",
+        "code": "E-999",
         "success": true
     },
     {

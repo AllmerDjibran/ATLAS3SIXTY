@@ -72,10 +72,40 @@
           }
         }
       } else if (box) box.remove();
+      paintPiNotice(sheet, tags);
       if (token !== piToken || !sheet.isConnected) return;
       piTimer = setTimeout(loop, Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
     };
     piTimer = setTimeout(loop, immediate ? 0 : Math.max(5, Number(piCfg && piCfg.pollInterval) || 60) * 1000);
+  }
+
+  // Satu pemberitahuan ringkas di atas tabel bila dua tag atau lebih gagal dibaca dari PI;
+  // sel tetap menampilkan "PI error" + kode. Tidak dipakai saat seluruh permintaan gagal
+  // (#tagPiError sudah menjelaskannya) atau saat PI belum diatur (sel menulis "PI not configured").
+  function paintPiNotice(sheet, tags) {
+    const failed = piError ? [] : tags.filter((t) => {
+      const d = piCache[t.pi_tag];
+      return d && d.status !== 'Not Configured' && (d.error || d.status === 'Error');
+    });
+    let box = sheet.querySelector('#tagPiNotice');
+    if (failed.length < 2) { if (box) box.remove(); return; }
+    const codes = [...new Set(failed.map((t) => piCache[t.pi_tag].code).filter(Boolean))].sort();
+    const codeText = codes.length ? ` (${codes.length > 1 ? 'Codes' : 'Code'} ${codes.join(', ')})` : '';
+    const admin = AtlasShell.isAdmin();
+    const text = `PI Historian could not be read for ${atlasPlural(failed.length, 'tag', 'tags')}${codeText}. `
+      + (admin ? 'Check the PI point names and the PI connection in Settings.' : 'Check the PI point names, or ask an admin to check the PI connection.');
+    if (box && box.dataset.msg === text) return;   // pesan sama: jangan umumkan ulang tiap siklus
+    if (!box) {
+      const res = sheet.querySelector('#tagResults');
+      if (!res) return;
+      box = document.createElement('div');
+      box.className = 'notice pi-notice';
+      box.id = 'tagPiNotice';
+      box.setAttribute('role', 'status');
+      res.parentNode.insertBefore(box, res);
+    }
+    box.dataset.msg = text;
+    box.innerHTML = `${atlasIcon('alert', 16)}<span class="grow">${escapeHtml(text)}</span>${admin ? '<a class="btn sm" href="#pengaturan">Open Settings</a>' : ''}`;
   }
 
   const piStaleMinutes = (t) => {
@@ -99,7 +129,8 @@
     const d = piCache[t.pi_tag];
     if (!d) return '<span class="dash">-</span>';
     if (d.status === 'Not Configured') return '<span class="muted small">PI not configured</span>';
-    if (d.error || d.status === 'Error') return `<span class="neg">${escapeHtml(atlasItemErr(d, 'PI error'))}</span>`;
+    // Galat PI ringkas di tabel: satu kata + kode; pesan lengkap tetap di title.
+    if (d.error || d.status === 'Error') return `<span class="neg nowrap" title="${escapeHtml(atlasItemErr(d, 'PI error'))}">PI error</span>${d.code ? `<span class="line2 id">${escapeHtml(d.code)}</span>` : ''}`;
     if (d.value === null || d.value === undefined) return '<span class="dash">-</span>';
     const dec = String(d.value).includes('.') ? String(d.value).split('.')[1].length : 0;
     const stale = piIsStale(d, t);
@@ -127,7 +158,7 @@
     target.innerHTML = `<div class="view page-view">
       <section class="page-head">
         <div class="title-row">
-          <div><h1>Equipment tags</h1><p class="sub">${atlasPlural(tags.length, 'tag', 'tags')} in ${atlasPlural(new Set(tags.map((t) => t.scene_id)).size, 'scene', 'scenes')}.${noDs ? ` <strong>${atlasPlural(noDs, 'tag has', 'tags have')} no datasheet yet.</strong>` : ''} Live values are read from PI Historian.</p></div>
+          <div><h1>Equipment tags</h1><p class="sub">${atlasPlural(tags.length, 'tag', 'tags')} in ${atlasPlural(new Set(tags.map((t) => t.scene_id)).size, 'scene', 'scenes')}.${noDs ? ` ${atlasPlural(noDs, 'tag has', 'tags have')} no datasheet yet.` : ''} Live values are read from PI Historian.</p></div>
           <div class="actions"><button type="button" class="btn" id="tagCsv" ${tags.length ? '' : 'disabled'}>${atlasIcon('unduh')}Download CSV</button><button type="button" class="btn primary" id="tagNew" data-requires="write">Add tag</button></div>
         </div>
         <div class="toolbar">
@@ -145,10 +176,10 @@
         <tbody>${rows.map((t) => `<tr>
           <td><button type="button" class="tag-more-btn" data-more="${t.id}" aria-expanded="false" aria-controls="more-${t.id}" title="Show all data for ${escapeHtml(t.label)}" aria-label="Show all data for ${escapeHtml(t.label)}">${atlasIcon('chevron-right', 14)}</button><a class="plate plate-link" href="#viewer" data-open-tag="${t.id}" data-scene="${t.scene_id}" title="Open in Viewer">${escapeHtml(t.label)}</a></td>
           <td><label class="sr" for="d-${t.id}">Description ${escapeHtml(t.label)}</label><input class="cell-edit${chg(t, 'description')}" id="d-${t.id}" data-edit="${t.id}" data-k="description" value="${escapeHtml(val(t, 'description'))}" data-requires="write"></td>
-          <td><span class="id">${escapeHtml(t.scene_code)}</span></td>
+          <td><code class="id">${escapeHtml(t.scene_code)}</code></td>
           <td><label class="sr" for="mf-${t.id}">Manufacturer ${escapeHtml(t.label)}</label><input class="cell-edit${chg(t, 'manufacturer')}" id="mf-${t.id}" data-edit="${t.id}" data-k="manufacturer" value="${escapeHtml(val(t, 'manufacturer'))}" placeholder="Manufacturer" data-requires="write">
             <label class="sr" for="md-${t.id}">Model ${escapeHtml(t.label)}</label><input class="cell-edit sub${chg(t, 'model')}" id="md-${t.id}" data-edit="${t.id}" data-k="model" value="${escapeHtml(val(t, 'model'))}" placeholder="Model" data-requires="write"></td>
-          <td class="pi-cell">${t.pi_tag ? `<span class="id" title="${escapeHtml(t.pi_tag)}">${escapeHtml(t.pi_tag)}</span>` : '<span class="dash">Not linked</span>'}</td>
+          <td class="pi-cell">${t.pi_tag ? `<code class="id" title="${escapeHtml(t.pi_tag)}">${escapeHtml(t.pi_tag)}</code>` : '<span class="dash">Not linked</span>'}</td>
           <td class="num" data-pi="${t.id}">${t.pi_tag ? fmtPi(t) : '<span class="dash">-</span>'}</td>
           <td class="ds-cell">${t.datasheet_url ? `<a class="link" data-ds="${t.id}" data-file="${escapeHtml(t.datasheet_url)}" target="_blank" rel="noopener">${escapeHtml(dsName(t.datasheet_url))}</a>` : ''}
             <label class="btn sm ds-up" for="ds-${t.id}" data-requires="write">${t.datasheet_url ? 'Replace' : 'Upload'}</label><input type="file" class="sr" id="ds-${t.id}" data-ds-up="${t.id}" accept="application/pdf,.pdf" aria-label="Upload datasheet ${escapeHtml(t.label)}"></td>
@@ -156,7 +187,7 @@
         <tr class="tag-more" id="more-${t.id}" hidden><td colspan="7">
           <div class="tag-more-grid">
             <div class="field"><label for="ml-${t.id}">Tag number</label><input class="input sm${chg(t, 'label')}" id="ml-${t.id}" data-edit="${t.id}" data-k="label" value="${escapeHtml(val(t, 'label'))}" maxlength="200" autocomplete="off" data-requires="write"></div>
-            <div class="field"><label for="mi-${t.id}">Icon</label><select class="input sm${chg(t, 'icon')}" id="mi-${t.id}" data-edit="${t.id}" data-k="icon" data-requires="write">${AtlasEntityForms.TAG_ICONS.map((i) => `<option value="${i}" ${(val(t, 'icon') || ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+            <div class="field"><label for="mi-${t.id}">Icon</label><select class="input sm${chg(t, 'icon')}" id="mi-${t.id}" data-edit="${t.id}" data-k="icon" data-requires="write">${AtlasEntityForms.TAG_ICONS.map((i) => `<option value="${i}" ${(val(t, 'icon') || ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${atlasTagIcon(i).label}</option>`).join('')}</select></div>
             <div class="field"><label for="me-${t.id}">Equipment ID</label><input class="input sm${chg(t, 'equipment_id')}" id="me-${t.id}" data-edit="${t.id}" data-k="equipment_id" value="${escapeHtml(val(t, 'equipment_id'))}" data-requires="write"></div>
             <div class="field"><label for="mt-${t.id}">Install date</label><input class="input sm${chg(t, 'install_date')}" type="date" id="mt-${t.id}" data-edit="${t.id}" data-k="install_date" value="${escapeHtml(val(t, 'install_date'))}" data-requires="write"></div>
             <div class="field"><label for="ms-${t.id}">Specification</label><input class="input sm${chg(t, 'spec')}" id="ms-${t.id}" data-edit="${t.id}" data-k="spec" value="${escapeHtml(val(t, 'spec'))}" data-requires="write"></div>
@@ -165,12 +196,12 @@
             <div class="field"><label for="mu-${t.id}">PI unit</label><input class="input sm${chg(t, 'pi_unit')}" id="mu-${t.id}" data-edit="${t.id}" data-k="pi_unit" value="${escapeHtml(val(t, 'pi_unit'))}" data-requires="write"></div>
             <div class="field"><label for="mv-${t.id}">PI variable name</label><input class="input sm mono${chg(t, 'pi_var_name')}" id="mv-${t.id}" data-edit="${t.id}" data-k="pi_var_name" value="${escapeHtml(val(t, 'pi_var_name'))}" data-requires="write"></div>
             <div class="field"><label for="mb-${t.id}">PI stale limit (minutes)</label><input class="input sm${chg(t, 'pi_stale_minutes')}" id="mb-${t.id}" data-edit="${t.id}" data-k="pi_stale_minutes" value="${escapeHtml(val(t, 'pi_stale_minutes'))}" inputmode="numeric" min="1" max="10080" placeholder="Default limit" aria-describedby="mbh-${t.id}" data-requires="write"><span class="hint" id="mbh-${t.id}">Leave empty for the default limit from Settings.</span></div>
-            <div class="field"><label for="mk-${t.id}">Link</label><input class="input sm${chg(t, 'link')}" id="mk-${t.id}" data-edit="${t.id}" data-k="link" value="${escapeHtml(val(t, 'link'))}" inputmode="url" placeholder="https://..." data-requires="write"></div>
+            <div class="field"><label for="mk-${t.id}">Link</label><input class="input sm${chg(t, 'link')}" id="mk-${t.id}" data-edit="${t.id}" data-k="link" value="${escapeHtml(val(t, 'link'))}" inputmode="url" placeholder="https://…" data-requires="write"></div>
           </div>
         </td></tr>`).join('')}</tbody></table></section>`
       : `<div class="empty"><span class="grow">${q || area || sceneFilter ? `No tags match${q ? ` "${escapeHtml(q)}"` : ''}.` : 'No tags yet. Tags are placed directly on the panorama from the Viewer.'}</span>${q || area || sceneFilter ? '<button type="button" class="btn sm" id="tagClear">Clear filters</button>' : ''}</div>`}
       </div><div class="stagebar" id="stageBar" ${count() ? '' : 'hidden'}>
-        <span class="dot" aria-hidden="true"></span><span><strong id="stageCount">${atlasPlural(count(), 'unsaved change', 'unsaved changes')}</strong> <span class="muted">Changed cells are marked yellow.</span></span>
+        <span class="dot" aria-hidden="true"></span><span><strong id="stageCount">${atlasPlural(count(), 'unsaved change', 'unsaved changes')}</strong> <span class="muted">Changed cells are highlighted.</span></span>
         <span class="stage-acts"><button type="button" class="btn" id="stageDiscard">Discard changes</button><button type="button" class="btn primary" id="stageSave" data-requires="write">Save all</button></span>
       </div>
     </div>`;

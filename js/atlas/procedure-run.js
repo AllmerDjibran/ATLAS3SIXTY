@@ -183,7 +183,7 @@ const AtlasProcedureRun = (() => {
       el.innerHTML = `<section id="runPanel"><div id="runResult">
         <p class="muted">${escapeHtml(sc.title)}</p>
         <div class="run-score"><span class="num">${r.score}%</span>${r.passed ? '<span class="pill pos">Passed</span>' : `<span class="pill neg">${r.timedOut ? 'Time is up' : 'Not passed'}</span>`}</div>
-        <p role="status">${active.saved ? 'Result saved.' : active.busy ? 'Saving result...' : 'Result not saved yet; provisional score.'}</p>
+        <p role="status">${active.saved ? 'Result saved.' : active.busy ? 'Saving result…' : 'Result not saved yet; provisional score.'}</p>
         ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
         <p>${r.timedOut ? 'Time is up. ' : ''}${doneReq} of ${atlasPlural(req, 'required step', 'required steps')} completed.${wrong ? ` ${atlasPlural(wrong, 'wrong action choice', 'wrong action choices')}.` : ''}${r.outOfOrder ? ` ${atlasPlural(r.outOfOrder, 'step', 'steps')} out of order.` : ''}</p>
         <ol class="run-steps">${sc.steps.map((st, i) => `<li class="${res[i].completed ? 'done' : ''}"><span>${escapeHtml(st.instructions)}</span><span class="small muted">${res[i].completed ? (res[i].inOrder === false ? 'Done, out of order' : 'Done') : 'Not done'}${res[i].wrongAttempts ? `, ${res[i].wrongAttempts} wrong` : ''}</span></li>`).join('')}</ol>
@@ -212,7 +212,7 @@ const AtlasProcedureRun = (() => {
         : st ? `<p class="small muted">Open scene ${escapeHtml(sceneLabel(st))} again to continue step ${i + 1}.</p>` : ''}
       ${active.feedback ? `<p id="runFeedback" class="${active.feedback.ok ? 'pos' : 'neg'}" role="status">${escapeHtml(active.feedback.text)}</p>` : ''}
       ${active.error ? `<p class="err" role="alert">${escapeHtml(active.error)}</p>` : ''}
-      ${active.pendingChoice ? `<button type="button" class="btn" id="runActionRetry" ${active.busy ? 'disabled' : ''}>${active.busy ? 'Recording action...' : 'Try sending the action again'}</button>` : ''}
+      ${active.pendingChoice ? `<button type="button" class="btn" id="runActionRetry" ${active.busy ? 'disabled' : ''}>${active.busy ? 'Recording action…' : 'Try sending the action again'}</button>` : ''}
       <div class="sel-actions"><button type="button" class="btn primary" id="runFinish" ${active.busy || active.pendingChoice ? 'disabled' : ''}>Finish simulation</button><button type="button" class="btn text danger" id="runCancel" ${active.busy ? 'disabled' : ''}>Cancel</button></div>
     </section>`;
     el.querySelector('#runActionRetry')?.addEventListener('click', () => choose(active.pendingChoice.taskIndex));

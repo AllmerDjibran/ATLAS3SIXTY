@@ -51,7 +51,7 @@
           <td class="row-acts">${self ? '<span class="muted small">Your account</span>' : `<button type="button" class="btn sm text" data-reset="${u.id}">Reset password</button> <button type="button" class="btn sm text danger" data-del-user="${u.id}">Delete</button>`}</td></tr>`; }).join('')}
       </tbody></table>
       ${pages > 1 ? `<div class="pager" id="activePager"><button type="button" class="btn sm" id="pgPrev" ${st.page === 1 ? 'disabled' : ''}>Previous</button><span class="muted num">Page ${st.page} of ${pages}</span><button type="button" class="btn sm" id="pgNext" ${st.page === pages ? 'disabled' : ''}>Next</button></div>` : ''}`
-      : '<div class="empty"><span class="grow">No active accounts.</span></div>';
+      : '<div class="empty"><span class="grow">No approved accounts.</span></div>';
 
     const rejLine = rej.length ? `<div class="rej"><p class="small muted">${atlasPlural(rej.length, 'request', 'requests')} rejected. These accounts cannot sign in until they are restored to the queue.</p>
         <ul>${rej.map((u) => `<li>${who(u)} <span class="muted small">requested ${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</span> <button type="button" class="btn sm text" data-restore="${u.id}">Restore</button></li>`).join('')}</ul></div>` : '';
@@ -63,7 +63,7 @@
     const rejectedBlock = rej.length ? rejLine : status === 'rejected' ? '<div class="empty"><span class="grow">No rejected accounts.</span></div>' : '';
     const req = st.req || [];
     const reqBlock = req.length ? `<section aria-label="Password reset requests">
-        <h2 class="section-title">Password reset requests <span class="muted num" style="font-weight:400">${req.length}</span></h2>
+        <h2 class="section-title">Password reset requests <span class="num">${req.length}</span></h2>
         <table class="data" id="resetTable"><thead><tr><th>Account</th><th class="num">Requested</th><th></th></tr></thead><tbody>
           ${req.map((u) => `<tr><td>${who(u)} <span class="muted small">${esc(ROLE[u.role] || u.role || '')}</span></td>
             <td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.requested_at)))}</td>
@@ -73,15 +73,15 @@
 
     const mainList = `
       ${reqBlock ? `<section class="page-table">${reqBlock}</section>` : ''}
-      ${showPending ? `<section class="page-table"><h2 class="section-title">Pending approval <span class="muted num" style="font-weight:400">${pend.length}</span></h2>${pendTable}</section>` : ''}
-      ${showActive ? `<section class="page-table"><h2 class="section-title">Active accounts <span class="muted num" style="font-weight:400">${actAll.length}</span></h2>${actTable}</section>` : ''}
-      ${showRejected && (status === 'rejected' || rej.length) ? `<section class="page-table">${status === 'rejected' ? `<h2 class="section-title">Rejected accounts <span class="muted num" style="font-weight:400">${rej.length}</span></h2>` : ''}${rejectedBlock}</section>` : ''}`;
+      ${showPending ? `<section class="page-table"><h2 class="section-title">Pending approval <span class="num">${pend.length}</span></h2>${pendTable}</section>` : ''}
+      ${showActive ? `<section class="page-table"><h2 class="section-title">Approved accounts <span class="num">${actAll.length}</span></h2>${actTable}</section>` : ''}
+      ${showRejected && (status === 'rejected' || rej.length) ? `<section class="page-table">${status === 'rejected' ? `<h2 class="section-title">Rejected accounts <span class="num">${rej.length}</span></h2>` : ''}${rejectedBlock}</section>` : ''}`;
 
     const right = st.adding ? `<div class="panel-head bar-head"><h2 id="h-uf">Add account</h2></div>
         <form class="panel-body uf" id="userForm" novalidate>
           <div class="field"><label for="uf-name">Username</label><input class="input" id="uf-name" autocomplete="off"></div>
           <div class="field"><label for="uf-pass">Initial password</label><input class="input mono" id="uf-pass" autocomplete="new-password" aria-describedby="uf-pass-h"><span class="hint" id="uf-pass-h">At least 8 characters and at least 4 different characters, not the same as the username. Share it with the account owner.</span></div>
-          <div class="field"><label for="uf-role">Role</label><select class="select" id="uf-role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'visitor' ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="hint">Accounts added by an admin are active right away.</span></div>
+          <div class="field"><label for="uf-role">Role</label><select class="select" id="uf-role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'visitor' ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="hint">Accounts added by an admin are approved right away.</span></div>
           <span class="err" id="ufErr" role="alert" hidden></span>
           <div class="sel-actions"><button type="submit" class="btn primary">Add account</button><button type="button" class="btn" id="ufCancel">Cancel</button></div>
         </form>`
@@ -94,7 +94,7 @@
     target.innerHTML = `<div class="view page-view users-view">
       <section class="page-head users-head">
         <div class="title-row">
-          <div><h1>Users</h1><p class="sub">${req.length ? `${atlasPlural(req.length, 'password reset request', 'password reset requests')} waiting. ` : ''}${pend.length ? `${atlasPlural(pend.length, 'access request', 'access requests')} waiting, the oldest since ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'No access requests waiting.'} ${atlasPlural(actAll.length, 'active account', 'active accounts')}${needle ? ` matching "${esc(st.q.trim())}"` : ''}.</p></div>
+          <div><h1>Users</h1><p class="sub">${req.length ? `${atlasPlural(req.length, 'password reset request', 'password reset requests')} waiting. ` : ''}${pend.length ? `${atlasPlural(pend.length, 'access request', 'access requests')} waiting, the oldest since ${esc(atlasFmt.date(atlasUtcLocal(pend[0].created_at)))}.` : 'No access requests waiting.'} ${atlasPlural(actAll.length, 'approved account', 'approved accounts')}${needle ? ` matching "${esc(st.q.trim())}"` : ''}.</p></div>
           <div class="actions">${st.adding ? '' : '<button type="button" class="btn primary" id="userAdd">Add account</button>'}</div>
         </div>
         <div class="toolbar">
@@ -103,7 +103,7 @@
           <select class="select" id="userStatus">
             <option value="">All statuses</option>
             <option value="pending" ${status === 'pending' ? 'selected' : ''}>Pending approval</option>
-            <option value="approved" ${status === 'approved' ? 'selected' : ''}>Active accounts</option>
+            <option value="approved" ${status === 'approved' ? 'selected' : ''}>Approved accounts</option>
             <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>Rejected accounts</option>
           </select>
         </div>
@@ -135,7 +135,13 @@
       await done(await update(u, { status: 'rejected' }));
     }));
     sheet.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => done(await update(find(b.dataset.restore), { status: 'pending' }))));
-    sheet.querySelectorAll('[data-role-of]').forEach((s) => s.addEventListener('change', async () => done(await update(find(s.dataset.roleOf), { role: s.value }))));
+    // Ubah peran = ubah hak akses: minta konfirmasi; bila batal, pilihan kembali ke peran lama.
+    sheet.querySelectorAll('[data-role-of]').forEach((s) => s.addEventListener('change', async () => {
+      const u = find(s.dataset.roleOf), role = s.value;
+      const ok = await atlasConfirm({ title: 'Change role?', message: `Change "${u.username}" from ${ROLE[u.role] || u.role} to ${ROLE[role] || role}. The new role applies the next time they load a page.`, confirmText: 'Change role' });
+      if (!ok) { s.value = u.role; return; }
+      await done(await update(u, { role }));
+    }));
 
     sheet.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', async () => {
       const u = find(b.dataset.reset);

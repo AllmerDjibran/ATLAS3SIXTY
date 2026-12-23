@@ -73,28 +73,28 @@ test('kartu tidak lagi memakai garis --card-edge', () => {
 });
 
 test('radius sesuai spec', () => {
-    assert.equal(light['--radius-card'], '12px');
+    assert.equal(light['--radius-card'], '10px');
     assert.equal(light['--radius-control'], '6px');
-    assert.equal(light['--radius-chip'], '6px');
+    assert.equal(light['--radius-chip'], '4px');
     assert.equal(light['--radius-sheet'], '0px');
 });
 
 test('warna status, pelat, dan --primary tidak berubah', () => {
-    assert.equal(light['--primary'], '#1b1c1e');
-    assert.equal(light['--status-open'], '#2563eb');
-    assert.equal(light['--pill-negative-bg'], '#ffedea');
-    assert.equal(light['--positive'], '#1e7b4f');
-    assert.equal(light['--plate'], '#f2c230');
+    assert.equal(light['--primary'], 'var(--amber)');
+    assert.equal(light['--status-open'], 'var(--brand)');
+    assert.equal(light['--pill-negative-bg'], 'var(--danger-tint)');
+    assert.equal(light['--positive'], 'var(--success)');
+    assert.equal(light['--plate'], 'var(--amber)');
 });
 
 test('nilai aksen sesuai spec (terang dan gelap)', () => {
     const want = {
-        '--accent': ['#0e6f7a', '#4db6c1'],
-        '--accent-hover': ['#0b5a63', '#6cc6d0'],
-        '--on-accent': ['#ffffff', '#0a1d20'],
-        '--accent-ink': ['#0b5a63', '#7fd0d8'],
-        '--accent-pale': ['#e2f1f2', '#12353a'],
-        '--accent-edge': ['#b5dadd', '#1f555b'],
+        '--accent': ['var(--brand)', 'var(--brand)'],
+        '--accent-hover': ['var(--brand-hover)', 'var(--brand-hover)'],
+        '--on-accent': ['var(--on-solid)', 'var(--on-solid)'],
+        '--accent-ink': ['var(--brand-hover)', 'var(--brand)'],
+        '--accent-pale': ['var(--brand-tint)', 'var(--brand-tint)'],
+        '--accent-edge': ['var(--border-strong)', 'var(--border-strong)'],
     };
     for (const [name, [l, d]] of Object.entries(want)) {
         assert.equal(light[name], l, name + ' terang');

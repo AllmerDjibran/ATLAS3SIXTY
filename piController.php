@@ -534,19 +534,17 @@ if (!piApproved()) {
 }
 
 // Throttling: aksi yang menghubungi server PI dibatasi 10 permintaan per menit
-// per pengguna. Klien menerima 429 + Retry-After dan kode E-104. Aksi test
+// per pengguna. Klien menerima 429 + Retry-After dan kode E-512 (awalan pesan terdaftar
+// di errorCodes.php; dulu E-104 tertulis langsung, bentrok dengan kode sesi ganda). Aksi test
 // milik non-admin tidak dihitung karena akan ditolak 403 tanpa memanggil PI.
 if (($action === 'test' && piIsAdmin()) || ($method === 'POST' && $action === 'batch')) {
     $piRetryAfter = piThrottleRetryAfter();
     if ($piRetryAfter !== null) {
-        http_response_code(429);
         header('Retry-After: ' . $piRetryAfter);
-        echo json_encode([
+        piRespond([
             'status' => 'error',
-            'code' => 'E-104',
             'message' => 'Too many PI requests. Try again in ' . $piRetryAfter . ' seconds.',
-        ]);
-        exit;
+        ], 429);
     }
 }
 

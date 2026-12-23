@@ -8,7 +8,8 @@
   const TAG_FIELDS = ['label', 'description', 'equipment_id', 'manufacturer', 'model', 'spec', 'location', 'install_date', 'datasheet_url', 'pi_tag', 'pi_unit', 'pi_var_name', 'pi_stale_minutes', 'link', 'icon'];
   // Pilihan ikon tag, sama dengan TAG_ICON_OPTIONS di tag-management.js aplikasi (urutan sama). Nilai data
   // yang dipilih pengguna, bukan hiasan UI.
-  const TAG_ICONS = [ATLAS_TAG_ICON_DEFAULT, 'ℹ️', '⭐', '🏛', '🌳', '🚗', '🏠', '⚠️', '📷', '🎵', '💡', '⚙', '🔩', '⚡', '🌡', '💧', '🔥', '🧪', '📡', '🛢', '🔧', '💨', '🏭', '⚗️']; // taste-skill-ignore: data ikon tag
+  // Nilai ikon tag (emoji tersimpan di DB); tampilannya lewat atlasTagIcon(), bukan emoji.
+  const TAG_ICONS = ATLAS_TAG_ICONS.map(([v]) => v);
   const SYMBOLS = [['up', 'Forward'], ['left', 'Left'], ['right', 'Right'], ['down', 'Back'], ['up-left', 'Forward left'], ['up-right', 'Forward right'], ['down-left', 'Back left'], ['down-right', 'Back right']];
   const NOUN = { tag: 'tag', obs: 'observation', link: 'link' };
   const OBS_STATUSES = ['Open', 'In Progress', 'Closed'];
@@ -36,8 +37,8 @@
   // ---------- isi formulir ----------
   function tagFields(t) {
     return `${field('tf-label', 'Tag number <span class="req" aria-hidden="true">*</span>', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
-        <div class="form-grid"><div class="field"><label for="tf-icon">Icon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
-          ${field('tf-link', 'Link', t ? t.link : '', 'inputmode="url" placeholder="https://..."')}</div>
+        <div class="form-grid"><div class="field"><label for="tf-icon">Icon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${atlasTagIcon(i).label}</option>`).join('')}</select></div>
+          ${field('tf-link', 'Link', t ? t.link : '', 'inputmode="url" placeholder="https://…"')}</div>
         <div class="field"><label for="tf-description">Description</label><textarea class="input" id="tf-description" rows="2">${escapeHtml(t ? t.description || '' : '')}</textarea></div>
         <div class="form-grid">${field('tf-equipment_id', 'Equipment ID', t ? t.equipment_id : '')}${field('tf-install_date', 'Install date', t ? t.install_date : '', 'type="date"')}
           ${field('tf-manufacturer', 'Manufacturer', t ? t.manufacturer : '')}${field('tf-model', 'Model', t ? t.model : '')}
@@ -45,7 +46,7 @@
           ${field('tf-pi_tag', 'PI point', t ? t.pi_tag : '', 'placeholder="e.g. CDU.PI1011.PV"')}${field('tf-pi_unit', 'PI unit', t ? t.pi_unit : '')}
           ${field('tf-pi_var_name', 'PI variable name', t ? t.pi_var_name : '')}
           <div class="field"><label for="tf-pi_stale_minutes">PI stale limit (minutes)</label><input class="input" id="tf-pi_stale_minutes" inputmode="numeric" value="${escapeHtml(t && t.pi_stale_minutes !== null && t.pi_stale_minutes !== undefined ? String(t.pi_stale_minutes) : '')}" aria-describedby="tf-stale-h"><span class="hint" id="tf-stale-h">Leave empty to use the default limit from Settings.</span></div></div>
-        ${field('tf-datasheet_url', 'URL datasheet', t && t.datasheet_url && !String(t.datasheet_url).startsWith('idb:') ? t.datasheet_url : '', 'inputmode="url" placeholder="https://..."')}
+        ${field('tf-datasheet_url', 'URL datasheet', t && t.datasheet_url && !String(t.datasheet_url).startsWith('idb:') ? t.datasheet_url : '', 'inputmode="url" placeholder="https://…"')}
         <div class="field"><label for="tf-ds-file">Datasheet (PDF)</label><input type="file" id="tf-ds-file" accept="application/pdf,.pdf" class="input sm" aria-describedby="tf-ds-h">
           <span class="hint" id="tf-ds-h">${t && t.datasheet_url ? 'A datasheet already exists. Choose a file to replace it.' : 'Up to 20 MB.'} If both a URL and a file are given, the file is used.</span></div>`;
   }

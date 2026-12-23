@@ -458,13 +458,15 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     if (!admin && st.tab === 'kelola') { st.tab = 'susun'; st.edit = null; }
     const sub = p.subtitle = subtitle(admin);
     const tabs = [['susun', 'Compose report', null]];
-    if (admin) tabs.push(['kelola', 'Manage', null]);
+    if (admin) tabs.push(['kelola', 'Templates and groups', null]);
     tabs.push(['pustaka', 'Document library', data.docs.length], ['riwayat', 'History', data.log.length]);
     sheet.innerHTML = `<div class="view">
       <section class="page-head rp-head"><div class="title-row"><div><h1>Reports</h1><p class="sub">${sub}</p></div></div></section>
       <div class="tabs" role="tablist">${tabs.map(([id, l, n]) => `<button type="button" role="tab" data-rtab="${id}" aria-selected="${st.tab === id}">${l}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</div>
       <div id="rpBody"></div>
     </div>`;
+    // Tombol pratinjau ukuran penuh bisa digambar ulang (patchAffected), jadi lewat delegasi.
+    sheet.addEventListener('click', (e) => { if (e.target.closest('#rpPreviewFull') && current(p)) openFullPreview(e.target.closest('#rpPreviewFull')); });
     sheet.addEventListener('click', (e) => {
       const b = e.target.closest('[data-rtab], [data-rtab-go]');
       if (!b || !current(p)) return;
@@ -497,7 +499,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     const write = AtlasShell.canWrite(), admin = AtlasShell.isAdmin();
     body.innerHTML = st.tab === 'susun' ? composeHtml(write, admin) : st.tab === 'kelola' ? kelolaHtml() : st.tab === 'pustaka' ? docsHtml(write, admin) : logHtml(admin);
     updateCounts(p);
-    if (st.tab === 'susun') { wireCompose(sheet, write); setBusy(sheet, p.busy ? 'Report is being processed...' : ''); }
+    if (st.tab === 'susun') { wireCompose(sheet, write); setBusy(sheet, p.busy ? 'Report is being processed…' : ''); }
     else if (st.tab === 'kelola') wireEditors(body);
     else if (st.tab === 'pustaka') wireDocs(body);
     else wireLog(body);
@@ -541,7 +543,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         body.querySelector('.paper-wrap').replaceChildren(...fresh.querySelector('.paper-wrap').childNodes);
       }
       updateTemplate(p.sheet);
-      setBusy(p.sheet, p.busy ? 'Report is being processed...' : '');
+      setBusy(p.sheet, p.busy ? 'Report is being processed…' : '');
     }
   }
 
@@ -568,7 +570,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
   function composeHtml(write, admin) {
     const tpl = tplOf();
     const left = `
-      <div class="rp-sec-head"><h2 class="section-title">Template <span class="req" aria-hidden="true">*</span></h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Manage</button>` : ''}</div>
+      <div class="rp-sec-head"><h2 class="section-title">Template <span class="req" aria-hidden="true">*</span></h2>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Edit templates</button>` : ''}</div>
       ${data.templates.length ? `<div class="tpl-list" id="rpTplList">${data.templates.map((t) => `<button type="button" data-tpl="${esc(t.id)}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}<span>${atlasPlural((t.snippetIds || []).length, 'section', 'sections')}</span></button>`).join('')}</div>`
         : `<p class="muted small">No templates yet.</p>`}
       ${tpl ? `<h2 class="plain-title rp-gap">Template contents</h2>
@@ -578,11 +580,11 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       : '<option value="">All scenes</option>';
     return `<div class="report-layout">
       <div class="rp-left">${left}</div>
-      <div class="paper-wrap">${tpl ? '<iframe id="rpPreview" class="rp-frame" title="Report preview" scrolling="no" sandbox="allow-same-origin allow-modals"></iframe>' : `<div class="empty"><span class="grow">No report templates yet.${admin ? ' Create a template to start composing reports.' : ''}</span></div>`}</div>
+      <div class="paper-wrap">${tpl ? `<div class="rp-paper-head"><button type="button" class="btn sm text" id="rpPreviewFull">${atlasIcon('expand', 14)}Preview full size</button></div><iframe id="rpPreview" class="rp-frame" title="Report preview" scrolling="no" sandbox="allow-same-origin allow-modals"></iframe>` : `<div class="empty"><span class="grow">No report templates yet.${admin ? ' Create a template to start composing reports.' : ''}</span></div>`}</div>
       <div class="rp-side">
         <h2 class="section-title">Send and save</h2>
         <div class="field"><label for="rpTitle">Document title</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
-        <div class="field"><div class="rp-plain-head"><label for="rpGroup">Scope group</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Manage</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
+        <div class="field"><div class="rp-plain-head"><label for="rpGroup">Scope group</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Edit groups</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
         ${write ? `<div class="field"><label for="rpTo">Recipients <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="rpTo" rows="3" aria-required="true">${esc(toNow())}</textarea><span class="hint">Separate addresses with commas.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
           <label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Attach PDF</b><p class="small">The report PDF is attached and saved to the Document library.</p></span></label>
           <button type="button" class="btn primary block" id="rpSend" ${tpl ? '' : 'disabled'}>Send email</button>` : ''}
@@ -657,6 +659,55 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     });
   }
 
+  // Pratinjau ukuran penuh (CA-15): dokumen yang sama dengan pratinjau kecil, tetapi zoom 1 di dialog lebar.
+  // Dokumen digambar ulang dari data saat ini; dialog ditutup lewat Close, Esc, atau klik latar.
+  let fullPreview = null;
+  function closeFullPreview() {
+    if (!fullPreview) return;
+    const { wrap, opener } = fullPreview;
+    fullPreview = null;
+    wrap.remove();
+    if (opener && document.contains(opener)) opener.focus();
+  }
+  function openFullPreview(opener) {
+    if (!tplOf()) return;
+    closeFullPreview();
+    const o = opts();
+    const wrap = document.createElement('div');
+    wrap.className = 'atlas-dialog-backdrop rp-full-backdrop';
+    wrap.innerHTML = `<div class="atlas-dialog rp-full-dialog" id="rpFullPreview" role="dialog" aria-modal="true" aria-labelledby="rpFullTitle">
+      <div class="rp-full-head"><h2 id="rpFullTitle">${esc(o.title)}</h2><button type="button" class="btn" data-full-close>Close</button></div>
+      <iframe class="rp-full-frame" id="rpFullFrame" title="Report preview, full size" sandbox="allow-same-origin allow-modals"></iframe>
+    </div>`;
+    document.body.appendChild(wrap);   // di luar #appSheet supaya latar menutup seluruh aplikasi
+    const state = fullPreview = { wrap, opener };
+    const frame = wrap.querySelector('iframe');
+    frame.onload = async () => {
+      const doc = frame.contentDocument;
+      try {
+        await doc.fonts.ready;
+        if (fullPreview !== state || doc !== frame.contentDocument) return;
+        atlasPaginateReport(doc, o);
+        frame.dataset.ready = '1';
+      } catch (error) {
+        if (fullPreview !== state) return;
+        const box = doc?.querySelector('.doc');
+        if (box) box.textContent = error.atlasCode ? error.message : `${error.message || 'The report could not be composed.'} (Code E-006)`;
+      }
+    };
+    frame.srcdoc = atlasBuildReportHtml(data, o);
+    wrap.querySelector('[data-full-close]').addEventListener('click', closeFullPreview);
+    wrap.addEventListener('click', (ev) => { if (ev.target === wrap) closeFullPreview(); });
+    wrap.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); closeFullPreview(); return; }
+      if (ev.key !== 'Tab') return;
+      // Fokus berputar di antara tombol Close dan bingkai dokumen (bingkai bisa digulir dengan papan ketik).
+      const f = [wrap.querySelector('[data-full-close]'), frame], i = f.indexOf(document.activeElement);
+      if (ev.shiftKey && i <= 0) { ev.preventDefault(); f[f.length - 1].focus(); } else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
+    });
+    wrap.querySelector('[data-full-close]').focus();
+  }
+
   function setBusy(sheet, text) {
     if (!sheet.isConnected) return;
     sheet.querySelectorAll('#rpSend, #rpSave, #rpPdf, #rpPrint').forEach((b) => { b.disabled = !!text || !tplOf(); });
@@ -713,10 +764,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       return composeAction(p, async ({ live, status, changed }) => {
         let attachment = null, pdfName = '', shareUrl = '';
         if (attach) {
-          status('Creating PDF...');
+          status('Creating PDF…');
           const pdf = await atlasReportPdf(reportData, o);
           if (!live()) return;
-          status('Preparing PDF attachment...');
+          status('Preparing PDF attachment…');
           const up = await atlasApi(API, { method: 'POST', form: { action: 'save_report_pdf', folder: pdf.folder, display_name: pdf.filename }, files: { file: pdfFile(pdf) } });
           if (up.status !== 'success') { if (live()) atlasToast.respond(up); return; }
           changed.add('docs');
@@ -725,7 +776,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
           shareUrl = up.data.download_url || '';
         }
         if (!live()) return;
-        status('Sending email...');
+        status('Sending email…');
         const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl), attachment });
         if (live()) {
           if (r && r.status === 'success') atlasToast.success('Report sent');
@@ -739,10 +790,10 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     sheet.querySelector('#rpSave')?.addEventListener('click', () => {
       const o = opts(), reportData = data;
       return composeAction(p, async ({ live, status, changed }) => {
-        status('Creating PDF...');
+        status('Creating PDF…');
         const pdf = await atlasReportPdf(reportData, o);
         if (!live()) return;
-        status('Saving to library...');
+        status('Saving to library…');
         const r = await atlasApi(API, { method: 'POST', form: { action: 'upload_doc', folder: pdf.folder }, files: { file: pdfFile(pdf) } });
         if (live()) atlasToast.respond(r);
         if (r.status === 'success') {
@@ -756,7 +807,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     sheet.querySelector('#rpPdf')?.addEventListener('click', () => {
       const o = opts(), reportData = data;
       return composeAction(p, async ({ live, status, changed }) => {
-        status('Creating PDF...');
+        status('Creating PDF…');
         const pdf = await atlasReportPdf(reportData, o);
         if (!live()) return;
         atlasDownload(pdf.filename, pdf.blob);
@@ -768,7 +819,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     sheet.querySelector('#rpPrint')?.addEventListener('click', () => {
       const o = opts();
       return composeAction(p, async ({ live, status, changed }) => {
-        status('Preparing to print...');
+        status('Preparing to print…');
         if (!(await showPreview()) || !live()) return;
         const frame = sheet.querySelector('#rpPreview');
         frame.contentWindow.focus();
@@ -1227,6 +1278,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
 
   AtlasShell.register('laporan', { render, unmount() {
     cleanupPreview();
+    closeFullPreview();
     page = null;
     data = null;
     if (location.hash !== '#laporan') { st.docFolder = ''; st.edit = null; }

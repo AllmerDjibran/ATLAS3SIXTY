@@ -69,6 +69,9 @@ $pvSessionJson = json_encode([
         <!-- Akun pending/ditolak: halaman tunggu tanpa bingkai aplikasi -->
         <?php include('partials/pendingOrRejectedAccountPage.php'); ?>
         <?php else: ?>
+        <!-- Tautan lompat ke konten: hanya tampil saat difokus. Diklik lewat delegasi di
+             router.js (fokus ke #appSheet) supaya hash rute tidak berubah. -->
+        <a class="skip-link" href="#appSheet">Skip to main content</a>
         <!-- Bingkai aplikasi: sidebar + bar atas mengelilingi lembar kerja -->
         <div class="app" id="appShell">
             <?php include('partials/navbar.php'); ?>

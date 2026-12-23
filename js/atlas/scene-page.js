@@ -72,7 +72,7 @@ async function atlasPreparePanorama(file) {
     if (!shown.length) return `<p class="muted small">No scenes match "${escapeHtml(sq.trim())}".</p><button type="button" class="btn sm" id="sceneQClear">Clear search</button>`;
     const areas = [...new Set(shown.map((s) => s.area || 'No area'))];
     return areas.map((a) => `<div class="grp">${escapeHtml(a)}</div>${shown.filter((s) => (s.area || 'No area') === a).map((s) => `
-      <a href="#scene" data-pick="${s.id}" aria-current="${String(s.id) === String(sel)}"><span class="t">${escapeHtml(s.scene_id)}<span>${escapeHtml(s.title)}</span></span>${s.north_offset === null ? '<span class="flag" title="North direction not set"></span>' : ''}</a>`).join('')}`).join('');
+      <a href="#scene" data-pick="${s.id}" aria-current="${String(s.id) === String(sel)}"><span class="t"><span class="plate">${escapeHtml(s.scene_id)}</span><span>${escapeHtml(s.title)}</span></span>${s.north_offset === null ? '<span class="flag">No north</span>' : ''}</a>`).join('')}`).join('');
   }
 
   function subHtml(s) {
@@ -100,7 +100,7 @@ async function atlasPreparePanorama(file) {
       ${rows || `<p class="muted small">${empty}</p>`}<div class="se-slot" data-slot="${kind}"></div></section>`;
     return sec('seTags', 'tag', 'seTagNew', 'Tags in this scene', 'Add tag', tags.length ? `<table class="data"><thead><tr><th>Tag number</th><th>PI point</th><th class="num">Yaw</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${tags.map((t) => `<tr>
         <td><span class="cell-truncate">${escapeHtml(t.label)}</span>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
-        <td>${t.pi_tag ? `<span class="id">${escapeHtml(t.pi_tag)}</span>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'No tags in this scene yet.')
+        <td>${t.pi_tag ? `<code class="id">${escapeHtml(t.pi_tag)}</code>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'No tags in this scene yet.')
       + sec('seObs', 'obs', 'seObsNew', 'Observations in this scene', 'Add observation', obs.length ? `<table class="data"><thead><tr><th>Observation</th><th>Status</th><th class="num">Due</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${obs.map((o) => `<tr>
         <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? '<span class="meta-part">' + escapeHtml(o.pic) + '</span>' : ''}</span></td>
         <td><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span></td>
@@ -117,10 +117,11 @@ async function atlasPreparePanorama(file) {
     return `<form id="sceneForm" novalidate>
       <div class="title-row">
         <div><div class="crumb"><span>Scene</span><span>/</span><span>${escapeHtml(s ? s.area || 'No area' : 'New')}</span></div>
-          <h1>${isNew ? 'New scene' : `${escapeHtml(s.title)}`}</h1>
+          <div class="title-line"><h1>${isNew ? 'New scene' : `${escapeHtml(s.title)}`}</h1>${isNew ? '' : `<span class="plate">${escapeHtml(s.scene_id)}</span>`}</div>
           <p class="sub" id="sfSub">${subHtml(s)}</p></div>
         <div class="actions">${isNew ? '' : '<button type="button" class="btn" id="sceneOpenViewer">View in Viewer</button>'}</div>
       </div>
+      ${isNew ? '' : (() => { const c = counts(s.id); return `<nav class="jump-index" aria-label="Parts of this scene"><button type="button" data-jump="sfPreview">Photo and position</button><button type="button" data-jump="seTags">Tags <span class="count">${c.tags}</span></button><button type="button" data-jump="seObs">Observations <span class="count">${c.obs}</span></button><button type="button" data-jump="seLinks">Links <span class="count">${c.links}</span></button></nav>`; })()}
       <div class="pano-preview" id="sfPreview">${isNew ? '<p class="preview-empty">The panorama preview appears after the photo is uploaded.</p>' : '<img alt="" id="sfPreviewImg">'}</div>
       <div class="file-row">
         <span class="id" id="sfFileInfo">${isNew ? '' : escapeHtml(String(s.panorama).startsWith('idb:') ? 'Photo uploaded in the prototype' : String(s.panorama).split('/').pop())}</span>
@@ -195,6 +196,12 @@ async function atlasPreparePanorama(file) {
         redrawList(sheet); sheet.querySelector('#sceneQ').focus();
       }
     };
+    // Indeks lompat: tombol (bukan href="#...") supaya hash rute tidak berubah.
+    sheet.querySelector('.scene-config').addEventListener('click', (e) => {
+      const j = e.target.closest('[data-jump]'); if (!j) return;
+      const target = sheet.querySelector(`#${j.dataset.jump}`);
+      if (target) target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
     sheet.querySelector('#sceneQ').oninput = (e) => { sq = e.target.value; redrawList(sheet); };
     sheet.querySelector('#sceneNew').onclick = () => { if (sel !== 'new') { sel = 'new'; sceneDraft = null; paintScene(sheet); } };
     redrawList(sheet);
@@ -338,7 +345,7 @@ async function atlasPreparePanorama(file) {
       const token = ++readToken;
       const controller = exifController = new AbortController();
       readBtn.disabled = true;
-      hint('Reading EXIF...');
+      hint('Reading EXIF…');
       exifRead = (async () => {
         try {
           const file = await sourceFile(controller.signal);
@@ -377,7 +384,7 @@ async function atlasPreparePanorama(file) {
       applyExif(e);
       if (!s) { hint('Image coordinates & date applied. Press "Save scene" to save.'); return; }
       if (!prepared && !atlasIsDirty(form, base)) { hint('No changes to save.'); return; }
-      hint('Saving scene with image data...');
+      hint('Saving scene with image data…');
       const r = await save({ flash: 'Saved: the scene now uses the image coordinates & date.' });
       if (r.status !== 'success') hint(atlasErrText(r, 'The scene could not be saved.'), true);
     }
@@ -448,7 +455,7 @@ async function atlasPreparePanorama(file) {
       if (exifController) exifController.abort();
       exifRead = null; readBtn.disabled = true; pendingExif = null; useBtn.hidden = true;
       preparing = true;
-      form.querySelector('#sfFileInfo').textContent = 'Checking photo...';
+      form.querySelector('#sfFileInfo').textContent = 'Checking photo…';
       try {
         const next = await atlasPreparePanorama(file);
         if (token !== fileToken || !sheet.isConnected) return;

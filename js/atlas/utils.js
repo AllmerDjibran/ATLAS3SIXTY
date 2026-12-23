@@ -267,6 +267,23 @@ function atlasLocalIso(v) {
 
 // Ikon tag bawaan aplikasi (pin). Nilai data tag, bukan hiasan UI; tampil sebagai titik pelat di hotspot.
 const ATLAS_TAG_ICON_DEFAULT = '\u{1F4CC}';
+// Ikon tag: nilai yang tersimpan tetap emoji (data lama dan aplikasi lain membacanya),
+// tetapi layar menampilkan ikon outline + nama, bukan emoji. Urutan = pilihan di formulir.
+const ATLAS_TAG_ICONS = [
+  ['\u{1F4CC}', 'pin', 'Pin'], ['\u2139\uFE0F', 'info', 'Information'], ['\u2B50', 'star', 'Star'],
+  ['\u{1F3DB}', 'building', 'Building'], ['\u{1F333}', 'leaf', 'Tree'], ['\u{1F697}', 'car', 'Vehicle'],
+  ['\u{1F3E0}', 'home', 'House'], ['\u26A0\uFE0F', 'alert', 'Warning'], ['\u{1F4F7}', 'camera', 'Camera'],
+  ['\u{1F3B5}', 'music', 'Sound'], ['\u{1F4A1}', 'bulb', 'Light'], ['\u2699', 'gear', 'Machine'],
+  ['\u{1F529}', 'bolt', 'Bolt'], ['\u26A1', 'lightning', 'Electrical'], ['\u{1F321}', 'thermometer', 'Temperature'],
+  ['\u{1F4A7}', 'droplet', 'Water'], ['\u{1F525}', 'flame', 'Fire'], ['\u{1F9EA}', 'flask', 'Sample'],
+  ['\u{1F4E1}', 'satellite', 'Antenna'], ['\u{1F6E2}', 'database', 'Oil drum'], ['\u{1F527}', 'wrench', 'Tool'],
+  ['\u{1F4A8}', 'wind', 'Air or gas'], ['\u{1F3ED}', 'factory', 'Plant'], ['\u2697\uFE0F', 'flask', 'Chemical'],
+];
+// Nilai emoji -> { icon, label }. Nilai tak dikenal jatuh ke pin, labelnya "Other".
+function atlasTagIcon(value) {
+  const hit = ATLAS_TAG_ICONS.find(([v]) => v === value);
+  return hit ? { icon: hit[1], label: hit[2] } : { icon: 'pin', label: 'Other' };
+}
 
 // ---------- avatar inisial (warna dari nama, sama di semua layar) ----------
 function atlasAvatarHtml(username) {
@@ -294,7 +311,7 @@ function atlasIsDirty(root, baseline) {
   return Object.keys(now).some((key) => now[key] !== (baseline || {})[key]);
 }
 
-Object.assign(window, { atlasPlural, ATLAS_TAG_ICON_DEFAULT, atlasLocalIso, atlasAvatarHtml, escapeHtml, atlasHeading, atlasFmt, atlasCsv, atlasDownload, atlasSafeUrl, atlasIcon, atlasToast, atlasDialog, atlasConfirm, atlasPrompt, atlasSnapshot, atlasIsDirty, atlasErrCode, atlasErrText, atlasItemErr });
+Object.assign(window, { atlasPlural, ATLAS_TAG_ICON_DEFAULT, ATLAS_TAG_ICONS, atlasTagIcon, atlasLocalIso, atlasAvatarHtml, escapeHtml, atlasHeading, atlasFmt, atlasCsv, atlasDownload, atlasSafeUrl, atlasIcon, atlasToast, atlasDialog, atlasConfirm, atlasPrompt, atlasSnapshot, atlasIsDirty, atlasErrCode, atlasErrText, atlasItemErr });
 
 // Label jenis temuan = nilai database (bahasa Inggris sesuai CHECK constraint).
 const ATLAS_OBS_TYPE_LABEL = {
@@ -311,7 +328,7 @@ const ATLAS_OBS_TYPE_ICON = {
 const ATLAS_STATUS_KEY = { Open: 'open', 'In Progress': 'progress', Closed: 'closed' };
 function atlasObsTypeHtml(type, size = 13) {
   const icon = ATLAS_OBS_TYPE_ICON[type] || 'clipboard';
-  return `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, size)}${escapeHtml(ATLAS_OBS_TYPE_LABEL[type] || type || '—')}</span>`;
+  return `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, size)}${escapeHtml(ATLAS_OBS_TYPE_LABEL[type] || type || '-')}</span>`;
 }
 
 // ---------- dropdown berikon ----------
@@ -527,19 +544,21 @@ Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, ATLAS_STATUS_
 // kertas putih, jadi tidak ada versi gelapnya.
 // ------------------------------------------------------------------
 const ATLAS_RP_INK = {
-  text:    '#242a31',   // --ink pada tema terang
-  meta:    '#5d6670',   // --ink-soft
-  faint:   '#78818c',   // --ink-faint
-  line:    '#dde3e9',   // --border
-  head:    '#eef2f6',   // --surface-alt, kepala tabel
-  zebra:   '#f8fafb',   // baris selang-seling
-  sheet:   '#ffffff',   // --surface
-  brand:   '#1d6fb8',   // --brand, warna instrumen
-  brandBg: '#e3eef9',   // --brand-tint
-  amber:   '#8a5a12',   // --amber, warna manusia
-  amberBg: '#f7efdf',   // --amber-tint
-  ok:      '#1f6b4d',   // --success
-  okBg:    '#e3f1ea',   // --success-tint
-  bad:     '#a8322f',   // --danger
-  badBg:   '#f7e6e5',   // --danger-tint
+  // Nilai hex dari token Furrow tema terang (PDF/email tidak bisa membaca var CSS).
+  // Pasangan teks/latar dicek minimal 4.5:1, termasuk badge 11px.
+  text:    '#14110f',   // --ink
+  meta:    '#3b3734',   // --ink-soft
+  faint:   '#5a544f',   // --ink-faint
+  line:    '#d8d4cb',   // --border
+  head:    '#ebe6db',   // --surface-alt, kepala tabel
+  zebra:   '#f9f6f1',   // baris selang-seling
+  sheet:   '#ffffff',   // kertas cetak
+  brand:   '#245877',   // --brand, warna instrumen (7.67:1 di putih)
+  brandBg: '#dceaf4',   // --brand-tint (brand di atasnya 6.25:1)
+  amber:   '#b53900',   // --amber-line, warna aksi manusia sebagai teks
+  amberBg: '#ffdcc8',   // --amber-tint (amber di atasnya 4.60:1)
+  ok:      '#1d6835',   // --success
+  okBg:    '#d6f0da',   // --success-tint
+  bad:     '#ac2722',   // --danger
+  badBg:   '#ffe4e0',   // --danger-tint
 };

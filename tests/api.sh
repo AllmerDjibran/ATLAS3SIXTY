@@ -109,6 +109,10 @@ cp -r "$ROOT/partials" "$APP/"
 mkdir -p "$APP/uploads/panos" "$APP/uploads/observations" "$APP/tools" "$APP/database"
 cp "$ROOT/tools/audit_uploads.php" "$APP/tools/"
 cp "$ROOT/database/schema_mysql.sql" "$APP/database/" || exit 1
+# Buku panduan untuk helpManual.php (docs/ sendiri diblokir router).
+mkdir -p "$APP/docs/tools"
+cp "$ROOT"/docs/Buku_Panduan_*_ATLAS_3SIXTY.docx "$APP/docs/" || exit 1
+cp "$ROOT/docs/tools/build_manual_books.py" "$APP/docs/tools/" || exit 1
 
 DB_NAME="$(php -r 'echo "atlas_test_" . bin2hex(random_bytes(16));')" || exit 1
 [[ "$DB_NAME" =~ ^atlas_test_[a-f0-9]{32}$ ]] || { echo "Nama database uji tidak valid"; exit 1; }
@@ -480,13 +484,13 @@ expect_contains "E-109" "Kode username wajib diisi"
 api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=ghost.user"
 expect_status 302 "Permintaan reset akun tak dikenal dialihkan"
 api_get "/index.php?mode=reset" "$JAR_GUEST"
-expect_contains "Request sent. Please contact an admin to speed up the process." "Pesan permintaan reset terkirim"
+expect_contains "Request sent. An admin will set a new password and share it with you." "Pesan permintaan reset terkirim"
 [ "$(db_scalar "SELECT COUNT(*) FROM password_reset_requests WHERE username = 'ghost.user'")" = "0" ] && ok || bad "Akun tak dikenal tidak boleh membuat permintaan"
 
 api_form POST "/auth.php" "$JAR_GUEST" "action_type=reset_request" "resetUser=acct.renamed"
 expect_status 302 "Permintaan reset akun dikenal dialihkan"
 api_get "/index.php?mode=reset" "$JAR_GUEST"
-expect_contains "Request sent. Please contact an admin to speed up the process." "Konfirmasi permintaan reset tampil"
+expect_contains "Request sent. An admin will set a new password and share it with you." "Konfirmasi permintaan reset tampil"
 RESET_ID="$(db_scalar "SELECT id FROM password_reset_requests WHERE username = 'acct.renamed' AND handled_at IS NULL")"
 [ -n "$RESET_ID" ] && ok || bad "Permintaan reset tersimpan di antrean"
 RESET_AT="$(db_scalar "SELECT requested_at FROM password_reset_requests WHERE id = $RESET_ID")"
@@ -1046,6 +1050,34 @@ expect_status 200 "Dashboard visitor"
 expect_json "canViewUsers" "false" "Dashboard visitor tidak boleh melihat user"
 api_get "/dashboardController.php" "$JAR_PENDING"
 expect_status 403 "Dashboard akun pending"
+# CA-08: penyebut kartu Active users = akun approved saja; pembilang tidak melebihinya.
+api_get "/dashboardController.php" "$JAR_ADMIN"
+[ "$(json_get stats.kpis.users)" = "$(db_scalar "SELECT COUNT(*) FROM users WHERE status = 'approved'")" ] && ok || bad "Penyebut Active users bukan jumlah akun approved"
+DASH_ACTIVE="$(json_get stats.kpis.activeUsers)"; DASH_USERS="$(json_get stats.kpis.users)"
+[ -n "$DASH_ACTIVE" ] && [ "$DASH_ACTIVE" -le "$DASH_USERS" ] && ok || bad "Active users ($DASH_ACTIVE) melebihi akun approved ($DASH_USERS)"
+[ "$DASH_ACTIVE" = "$(db_scalar "SELECT COUNT(*) FROM user_presence p JOIN users u ON u.username = p.username WHERE u.status = 'approved' AND p.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)")" ] && ok || bad "Active users tidak menghitung presence akun approved"
+
+# CA-12: buku panduan sesuai peran lewat helpManual.php, hanya untuk sesi approved.
+DOCX_TYPE="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+api_get "/helpManual.php" "$JAR_GUEST"
+expect_status 401 "Buku panduan tanpa login ditolak"
+expect_json "code" "E-101" "Kode galat buku panduan tanpa login"
+api_get "/helpManual.php" "$JAR_PENDING"
+expect_status 403 "Buku panduan akun pending ditolak"
+expect_json "code" "E-103" "Kode galat buku panduan akun pending"
+for pair in "$JAR_ADMIN:Admin" "$JAR_CONTRIB:Kontributor" "$JAR_VISITOR:Pengunjung"; do
+    jar="${pair%:*}"; book="${pair##*:}"
+    api_get_headers "/helpManual.php" "$jar"
+    expect_status 200 "Buku panduan $book terunduh"
+    expect_header "Content-Type" "$DOCX_TYPE" "Jenis berkas buku panduan $book"
+    expect_header "Content-Disposition" "attachment; filename=\"Buku_Panduan_${book}_ATLAS_3SIXTY.docx\"" "Nama berkas buku panduan $book"
+    cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_${book}_ATLAS_3SIXTY.docx" && ok || bad "Isi buku panduan $book tidak sama dengan berkas"
+done
+# Klien yang meminta gzip tetap menerima berkas utuh (kompresi zlib router dilepas sebelum readfile).
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -H 'Accept-Encoding: gzip' -b "$JAR_VISITOR" -c "$JAR_VISITOR" "$BASE/helpManual.php")"
+expect_status 200 "Buku panduan dengan Accept-Encoding gzip"
+cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx" && ok || bad "Buku panduan dikompresi ulang atau terpotong"
 
 api_get "/reportController.php?what=snippets" "$JAR_VISITOR"
 expect_status 200 "Reports snippets visitor"
@@ -1436,6 +1468,15 @@ api_get "/.git/config" "$JAR_GUEST"
 expect_status 403 "Router menolak dotfile"
 api_get "/data/reports/dokumen.pdf" "$JAR_GUEST"
 expect_status 403 "Router menolak folder data laporan"
+# AU-21: docs/ (buku panduan dan skrip pembuatnya) tidak boleh diunduh langsung, juga oleh admin.
+api_get "/docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx" "$JAR_GUEST"
+expect_status 403 "Router menolak buku panduan di docs/ tanpa sesi"
+api_get "/docs/tools/build_manual_books.py" "$JAR_GUEST"
+expect_status 403 "Router menolak skrip di docs/tools"
+api_get "/DOCS/Buku_Panduan_Admin_ATLAS_3SIXTY.docx" "$JAR_ADMIN"
+expect_status 403 "Router menolak docs/ dengan huruf besar"
+api_get "/docs/" "$JAR_ADMIN"
+expect_status 403 "Router menolak daftar folder docs/"
 
 UPLOAD_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'upload'")"
 DELETE_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'delete'")"

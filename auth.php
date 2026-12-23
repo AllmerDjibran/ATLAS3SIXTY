@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
             }
         }
-        $_SESSION['reset_message'] = 'Request sent. Please contact an admin to speed up the process.';
+        $_SESSION['reset_message'] = 'Request sent. An admin will set a new password and share it with you.';
         header('Location: index.php?mode=reset');
         exit;
 

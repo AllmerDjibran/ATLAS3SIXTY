@@ -50,8 +50,9 @@ function atlasMapCenter(scenes) {
 }
 
 // Minimap Viewer: semua scene berkoordinat, scene aktif ditandai, kompas dengan sektor pandang selebar hfov.
-// Mengembalikan { root, sceneId, mount(slot), update({ heading, hfov }), destroy() }. Peta Leaflet baru dibuat saat
-// mount pertama (Leaflet butuh elemen yang sudah di halaman untuk mengukur ukurannya); mount berikutnya hanya memindah root.
+// Mengembalikan { root, sceneId, mount(slot), update({ heading, hfov }), destroy() }. Peta Leaflet baru dibuat setelah
+// mount pertama, saat browser senggang (Leaflet butuh elemen yang sudah di halaman untuk mengukur ukurannya); mount
+// berikutnya hanya memindah root. Kompas (update) sudah bekerja sebelum peta jadi.
 function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick = null }) {
   const root = document.createElement('div');
   root.className = 'minimap'; root.id = 'minimap';
@@ -64,7 +65,12 @@ function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick =
     <svg class="map-compass" viewBox="0 0 64 64" role="img" aria-label="View direction on the map">
       <circle cx="32" cy="32" r="27" class="ring"/><line x1="32" y1="3" x2="32" y2="10" class="north"/>
       <g class="sector"><path d=""/></g><text x="32" y="36" text-anchor="middle"></text></svg>`;
-  let map = null;
+  let map = null, buildJob = 0, sizeJob = 0;
+  // Peta dibangun di tugas terpisah saat browser senggang (paling lambat 250 ms), bukan di tengah
+  // render inspector, supaya pembukaan scene tidak menjadi satu tugas panjang. Tinggi .minimap tetap
+  // (CSS), jadi tidak ada pergeseran tata letak saat peta muncul.
+  const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 0));
+  const cancelIdle = (id) => (typeof cancelIdleCallback === 'function' ? cancelIdleCallback(id) : clearTimeout(id));
   function build() {
     map = atlasMap(root.querySelector('.map-canvas'), { center: [Number(cur.latitude), Number(cur.longitude)], zoom: 17 });
     scenes.filter(atlasHasCoord).forEach((s) => {
@@ -72,7 +78,7 @@ function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick =
       if (s.id !== cur.id && onPick) m.on('click', () => onPick(s.id));
     });
   }
-  const sector = root.querySelector('.sector'), path = sector.querySelector('path'), label = root.querySelector('.map-compass text');
+  const compass = root.querySelector('.map-compass'), sector = root.querySelector('.sector'), path = sector.querySelector('path'), label = root.querySelector('.map-compass text');
   let last = { heading: undefined, hfov: undefined };
   function update(next) {
     const h = next.heading === undefined ? last.heading : next.heading;
@@ -83,6 +89,8 @@ function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick =
       path.setAttribute('d', `M32,32 L${p(-half)} A${r},${r} 0 ${half * 2 > Math.PI ? 1 : 0} 1 ${p(half)} Z`);
     }
     sector.style.display = h === null ? 'none' : '';
+    // Tanpa arah pandang (mis. panorama gagal dimuat) kompas hanya berupa lingkaran kosong: sembunyikan seluruhnya.
+    compass.style.display = h === null ? 'none' : '';
     sector.setAttribute('transform', `rotate(${h === null ? 0 : Number(h).toFixed(1)} 32 32)`);
     label.textContent = h === null ? '' : atlasCardinal(h);
     last = { heading: h, hfov: w };
@@ -92,9 +100,22 @@ function atlasSceneMap({ scenes, currentId, heading = null, hfov = 100, onPick =
     root, sceneId: cur.id, update,
     mount(slot) {
       slot.replaceWith(root);
-      if (!map) build(); else map.invalidateSize();
+      if (map) {
+        // Ukuran dibaca ulang di frame berikutnya, sekali, setelah inspector selesai ditulis
+        // (membaca ukuran di tengah render memaksa tata letak ulang).
+        if (!sizeJob) sizeJob = requestAnimationFrame(() => { sizeJob = 0; if (map && root.isConnected) map.invalidateSize(); });
+      } else if (!buildJob) {
+        // Leaflet butuh elemen yang sudah di halaman; bila root sudah dilepas, peta dibangun pada mount berikutnya.
+        buildJob = idle(() => { buildJob = 0; if (!map && root.isConnected) build(); });
+      }
     },
-    destroy() { if (map) map.remove(); map = null; },
+    destroy() {
+      if (buildJob) cancelIdle(buildJob);
+      if (sizeJob) cancelAnimationFrame(sizeJob);
+      buildJob = 0; sizeJob = 0;
+      if (map) map.remove();
+      map = null;
+    },
   };
 }
 

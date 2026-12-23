@@ -35,7 +35,7 @@ async function loginForm(name, pass) {
   }, { timeout: 15000 }, name);
 }
 
-test('tombol titik tiga membuka menu Pengaturan akun dan Keluar', async () => {
+test('tombol titik tiga membuka menu Pengaturan akun, Help, dan Keluar', async () => {
   await fresh(page, server, { as: 'admin' });
 
   const initial = await page.eval(() => ({
@@ -51,14 +51,18 @@ test('tombol titik tiga membuka menu Pengaturan akun dan Keluar', async () => {
   const open = await page.eval(() => ({
     hidden: document.getElementById('meMenu').hidden,
     expanded: document.getElementById('meMenuBtn').getAttribute('aria-expanded'),
-    items: [...document.querySelectorAll('#meMenu a')].map((a) => a.textContent.trim()),
+    items: [...document.querySelectorAll('#meMenu a')].map((a) => a.textContent.replace(/\s+/g, ' ').trim()),
     hrefs: [...document.querySelectorAll('#meMenu a')].map((a) => a.getAttribute('href')),
+    download: document.querySelector('#meMenu a[href="helpManual.php"]')?.hasAttribute('download') ?? false,
   }));
   assert.equal(open.hidden, false);
   assert.equal(open.expanded, 'true');
-  assert.deepEqual(open.items, ['Account settings', 'Sign out']);
+  assert.deepEqual(open.items, ['Account settings', 'Help DOCX', 'Sign out']);
   assert.equal(open.hrefs[0], '#akun');
-  assert.match(open.hrefs[1], /^auth\.php\?logout=true&.*csrf=/);
+  // CA-12: buku panduan sesuai peran diunduh lewat endpoint bersesi, bukan dari docs/.
+  assert.equal(open.hrefs[1], 'helpManual.php');
+  assert.equal(open.download, true);
+  assert.match(open.hrefs[2], /^auth\.php\?logout=true&.*csrf=/);
 
   await page.key('Escape', 'Escape', 27);
   assert.equal(await page.eval(() => document.getElementById('meMenu').hidden), true, 'Escape menutup menu');
@@ -166,7 +170,7 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
     title: document.querySelector('.auth-sub')?.textContent.trim() || '',
     reset: !!document.getElementById('resetForm'),
     pass: !!document.getElementById('inputPass'),
-    tabs: document.querySelectorAll('.auth .tabs button').length,
+    tabs: document.querySelectorAll('.auth .tabs a').length,
     submit: document.querySelector('#resetForm button[type="submit"]')?.textContent.trim() || '',
   }));
   assert.equal(form.title, 'Forgot password');
@@ -182,7 +186,7 @@ test('lupa kata sandi mengirim permintaan dan admin menandainya selesai', async 
     const notice = document.querySelector('.auth-form .notice');
     return notice ? notice.textContent.trim() : null;
   }, { timeout: 15000 });
-  assert.equal(sent, 'Request sent. Please contact an admin to speed up the process.');
+  assert.equal(sent, 'Request sent. An admin will set a new password and share it with you.');
   assert.equal(await page.eval(() => !!document.getElementById('resetForm')), false);
   assert.equal(await page.eval(() => !!document.querySelector('.auth-form a[href="index.php"]')), true);
 

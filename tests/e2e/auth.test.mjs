@@ -42,8 +42,12 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
     auth: !!document.querySelector('#authRoot .auth'),
     photo: document.querySelector('.auth-photo img').getAttribute('src'),
     caption: document.querySelector('.auth-photo .credit2')?.textContent.trim() || '',
-    tabs: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.textContent.trim()),
-    selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+    tabs: [...document.querySelectorAll('.auth .tabs a')].map((b) => b.textContent.trim()),
+    // AU-05/AU-15: landmark main, h1, dan tab berupa tautan (bukan role=tab)
+    main: !!document.querySelector('main.auth-form h1.auth-title'),
+    roleTab: document.querySelectorAll('.auth [role=tab], .auth [role=tablist]').length,
+    hrefs: [...document.querySelectorAll('.auth .tabs a')].map((b) => b.getAttribute('href')),
+    selected: [...document.querySelectorAll('.auth .tabs a')].map((b) => (b.getAttribute('aria-current') === 'page' ? 'true' : 'false')),
     demo: !!document.querySelector('.demo-accounts, .demo-acc'),
     horizon: !!document.querySelector('#authHz, .auth-hz, .hz'),
     login: !!document.getElementById('loginForm'),
@@ -55,6 +59,9 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   assert.match(state.caption, /CC BY-SA 4\.0/);
   assert.deepEqual(state.tabs, ['Sign in', 'Request access']);
   assert.deepEqual(state.selected, ['true', 'false']);
+  assert.equal(state.main, true);
+  assert.equal(state.roleTab, 0);
+  assert.deepEqual(state.hrefs, ['index.php', 'index.php?mode=register']);
   assert.equal(state.demo, false, 'tombol akun contoh prototipe harus hilang');
   assert.equal(state.horizon, false, 'kompas tidak boleh tampil pada layar masuk');
   assert.ok(!(await scripts()).includes('horizon.js'));
@@ -71,7 +78,7 @@ test('tab Minta akses membuka formulir pendaftaran', async () => {
     login: !!document.getElementById('loginForm'),
     reg: !!document.getElementById('registerForm'),
     hint: document.getElementById('regPassHint')?.textContent.trim() || '',
-    selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+    selected: [...document.querySelectorAll('.auth .tabs a')].map((b) => (b.getAttribute('aria-current') === 'page' ? 'true' : 'false')),
     submit: document.querySelector('#registerForm button[type="submit"]')?.textContent.trim() || '',
   }));
 
@@ -100,7 +107,7 @@ test('pendaftaran dengan sandi lemah menampilkan pesan dan tetap di tab Minta ak
     return {
       text: message.textContent.trim(),
       login: !!document.getElementById('loginForm'),
-      selected: [...document.querySelectorAll('.auth .tabs button')].map((b) => b.getAttribute('aria-selected')),
+      selected: [...document.querySelectorAll('.auth .tabs a')].map((b) => (b.getAttribute('aria-current') === 'page' ? 'true' : 'false')),
     };
   }, { timeout: 15000 });
 

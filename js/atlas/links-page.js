@@ -56,8 +56,8 @@
       ${scenes.length ? `<div class="split pane-split links-split">
         <section class="page-table links-table" aria-label="Scene list and link counts">
           <table class="data" id="linkTable"><thead><tr><th>Scene</th><th class="num">Out</th><th class="num">In</th><th>Notes</th></tr></thead><tbody>
-            ${scenes.map((x) => { const o = out(x.id).length, i = inc(x.id).length; const note = !o ? '<span class="neg">Cannot be left</span>' : !i ? '<span class="neg">Cannot be reached</span>' : islands.includes(x.area || 'No area') ? '<span class="muted">Only within area</span>' : '';
-              return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, x.area || 'No area'].join(' '))}" data-area="${escapeHtml(x.area || 'No area')}" aria-selected="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`; }).join('')}
+            ${scenes.map((x) => { const o = out(x.id).length, i = inc(x.id).length; const note = !o ? '<span class="neg">No outgoing links</span>' : !i ? '<span class="neg">No incoming links</span>' : islands.includes(x.area || 'No area') ? '<span class="muted">Only within area</span>' : '';
+              return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, x.area || 'No area'].join(' '))}" data-area="${escapeHtml(x.area || 'No area')}" aria-current="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`; }).join('')}
           </tbody></table>
           <p class="muted small" id="linkNoMatch" hidden>No scenes match the search.</p>
         </section>
@@ -65,9 +65,9 @@
           <div class="head">
             <div class="sel-kind"><span class="plate">${escapeHtml(s.scene_id)}</span><span class="muted">${escapeHtml(s.area || 'No area')}</span></div>
             <h2 id="h-tl">${escapeHtml(s.title)}</h2>
-            <div id="tlHorizon"></div>
           </div>
           <div class="body">
+            <div id="tlHorizon"></div>
             <div><h3 class="section-title">Out of this scene</h3>
               ${out(s.id).length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Arrow label</th><th>Target</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${out(s.id).map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
                 <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Edit</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
@@ -90,7 +90,7 @@
         const target = sheet.querySelector(selector), source = next.content.querySelector(selector);
         if (target && source) target.innerHTML = source.innerHTML;
       }
-      sheet.querySelectorAll('#linkTable [data-sel]').forEach((tr) => tr.setAttribute('aria-selected', String(Number(tr.dataset.sel) === sel)));
+      sheet.querySelectorAll('#linkTable [data-sel]').forEach((tr) => tr.setAttribute('aria-current', String(Number(tr.dataset.sel) === sel)));
     }
     if (s) atlasHorizon(sheet.querySelector('#tlHorizon'), { marks: [
       ...tags.filter((t) => t.scene_id === s.id).map((t) => ({ kind: 'tag', yaw: Number(t.yaw), label: t.label })),

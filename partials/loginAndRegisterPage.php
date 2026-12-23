@@ -49,14 +49,16 @@ if (!$isLoggedIn):
             </div>
         </div>
 
-        <div class="auth-form">
-            <p class="brand auth-title">ATLAS 3SIXTY</p>
+        <!-- Landmark main + h1 untuk pembaca layar; tampilan judul tetap sama (h1.auth-title di CSS). -->
+        <main class="auth-form">
+            <h1 class="brand auth-title">ATLAS 3SIXTY</h1>
 
             <?php if ($pvAuthMode !== 'reset'): ?>
-            <div class="tabs" role="tablist" style="margin-bottom:0">
-                <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'login' ? 'true' : 'false' ?>" data-href="index.php">Sign in</button>
-                <button type="button" role="tab" aria-selected="<?= $pvAuthMode === 'register' ? 'true' : 'false' ?>" data-href="index.php?mode=register">Request access</button>
-            </div>
+            <!-- Sign in / Request access berpindah halaman, jadi tautan biasa (bukan role=tab). -->
+            <nav class="tabs auth-tabs" aria-label="Account access">
+                <a href="index.php"<?= $pvAuthMode === 'login' ? ' aria-current="page"' : '' ?>>Sign in</a>
+                <a href="index.php?mode=register"<?= $pvAuthMode === 'register' ? ' aria-current="page"' : '' ?>>Request access</a>
+            </nav>
             <?php else: ?>
             <h2 class="auth-sub">Forgot password</h2>
             <?php endif; ?>
@@ -93,7 +95,7 @@ if (!$isLoggedIn):
             <div class="notice" role="status" style="margin-top:24px"><?= htmlspecialchars($pvResetMessage, ENT_QUOTES) ?></div>
             <a class="btn primary" href="index.php" style="margin-top:16px">Back to sign in <?php echo pv_icon('arrow-right', 16); ?></a>
             <?php else: ?>
-            <p class="small muted" style="margin-top:24px">Enter your username. The request will appear on the Users page for an admin to handle.</p>
+            <p class="small muted" style="margin-top:24px">Enter your username. An admin will set a new password and share it with you.</p>
             <form id="resetForm" method="POST" action="auth.php" autocomplete="off">
                 <input type="hidden" name="action_type" value="reset_request">
                 <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
@@ -145,7 +147,7 @@ if (!$isLoggedIn):
             </form>
             <p class="small muted" style="margin-top:16px">An admin will review your request. Until it is approved, the account cannot open any features.</p>
             <?php endif; ?>
-        </div>
+        </main>
     </div>
 </div>
 <script nonce="<?= pv_cspNonce() ?>">

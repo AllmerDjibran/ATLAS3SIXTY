@@ -11,7 +11,7 @@ const AtlasViewer = (() => {
   let piCfg = null, piCache = {}, piError = null, piPollTimer = 0, piTickTimer = 0;
   let horizon = null, minimap = null, minimapScenes = null;
   let lastSceneId = null, pending = null, lastView = { yaw: null, pitch: null, hfov: null }, lastHeading = null, lastHfov = null;
-  let inspectorOverride = null;
+  let inspectorOverride = null, holdInspector = false;
   let sceneToken = 0, dataToken = 0, mountToken = 0, piToken = 0;
   let mountedSheet = null, renderContext = null, settleOpen = null;
   const isMounted = () => !!(mountedSheet && mountedSheet.isConnected && (!renderContext?.isCurrent || renderContext.isCurrent()));
@@ -87,9 +87,13 @@ const AtlasViewer = (() => {
           b.dataset.obsType = item.type || '';
           b.dataset.status = STATUS_KEY[item.status] || 'open';
           b.innerHTML = `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span>${escapeHtml(label)}</span>`;
-          b.setAttribute('aria-label', `${label} ${ATLAS_OBS_TYPE_LABEL[item.type] || ''} — ${STATUS_LABEL[item.status] || ''}`.replace(/\s+/g, ' ').trim());
+          b.setAttribute('aria-label', [label, ATLAS_OBS_TYPE_LABEL[item.type], STATUS_LABEL[item.status]].filter(Boolean).join(', ').replace(/\s+/g, ' ').trim());
+        } else if (kind === 'tag' && item.icon && item.icon !== ATLAS_TAG_ICON_DEFAULT) {
+          // Ikon tag outline (bukan emoji); namanya ikut dibacakan lewat aria-label.
+          const ti = atlasTagIcon(item.icon);
+          b.innerHTML = `${atlasIcon(ti.icon, 13)}<span>${escapeHtml(label)}</span>`;
+          b.setAttribute('aria-label', `${label}, ${ti.label}`);
         } else b.textContent = label;
-        if (kind === 'tag' && item.icon && item.icon !== ATLAS_TAG_ICON_DEFAULT) b.dataset.icon = item.icon;
         b.setAttribute('aria-pressed', String(!!(state.selected && state.selected.kind === kind && state.selected.id === item.id)));
         div.appendChild(b);
         if (kind === 'tag' && item.pi_tag) { const badge = document.createElement('span'); badge.className = 'pi-badge'; badge.dataset.pi = item.pi_tag; div.appendChild(badge); paintBadge(badge, item); }
@@ -200,6 +204,7 @@ const AtlasViewer = (() => {
   }
 
   async function renderInspector() {
+    if (holdInspector) return;
     const el = document.getElementById('inspector'); if (!el || !state.scene) return;
     if (inspectorOverride) { el.innerHTML = ''; await inspectorOverride(el); return; }
     const sel = findSelected();
@@ -208,13 +213,13 @@ const AtlasViewer = (() => {
     if (sel && state.selected.kind === 'obs') top = obsPanel(sel);
     const all = state.obs;
     el.innerHTML = `${top}
-      <section aria-labelledby="h-obs"><h3 class="section-title" id="h-obs">Observations in this scene</h3>
+      <section aria-labelledby="h-obs"><h2 class="section-title" id="h-obs">Observations in this scene</h2>
         ${all.length ? `<ul class="obs-mini scroll-5">${all.map((o) => {
           const icon = ATLAS_OBS_TYPE_ICON[o.type] || 'clipboard';
           return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span class="t">${escapeHtml(o.title)}</span></button></li>`;
         }).join('')}</ul>` : '<p class="muted">No observations in this scene yet.</p>'}
       </section>
-      <section aria-labelledby="h-map"><h3 class="section-title" id="h-map">Position in area</h3><div id="minimapSlot"></div></section>`;
+      <section aria-labelledby="h-map"><h2 class="section-title" id="h-map">Position in area</h2><div id="minimapSlot"></div></section>`;
     el.querySelectorAll('[data-pick-obs]').forEach((b) => b.addEventListener('click', () => {
       const o = state.obs.find((x) => x.id === Number(b.dataset.pickObs));
       api.select('obs', o.id); api.lookAt(Number(o.yaw), Number(o.pitch));
@@ -242,7 +247,7 @@ const AtlasViewer = (() => {
   function tagPanel(t) {
     const row = (k, v) => (v ? `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>` : '');
     return `<section class="sel-panel" data-sel="tag-${t.id}">
-      <div class="sel-kind">${t.icon && t.icon !== ATLAS_TAG_ICON_DEFAULT ? `<span class="tag-icon" aria-hidden="true">${escapeHtml(t.icon)}</span>` : ''}<span class="plate">${escapeHtml(t.label)}</span><span class="muted">Equipment tag</span></div>
+      <div class="sel-kind">${t.icon && t.icon !== ATLAS_TAG_ICON_DEFAULT ? `<span class="tag-icon" title="${escapeHtml(atlasTagIcon(t.icon).label)}">${atlasIcon(atlasTagIcon(t.icon).icon, 16)}</span>` : ''}<span class="plate">${escapeHtml(t.label)}</span><span class="muted">Equipment tag</span></div>
       <h2 class="sel-title">${escapeHtml(t.description || t.label)}</h2>
       <dl class="kv">${row('Equipment ID', t.equipment_id)}${row('Manufacturer', t.manufacturer)}${row('Model', t.model)}${row('Specification', t.spec)}${row('Location', t.location)}${t.install_date ? `<dt>Installed</dt><dd class="num">${escapeHtml(atlasFmt.date(t.install_date))}</dd>` : ''}
         ${atlasSafeUrl(t.link) ? `<dt>Link</dt><dd><a class="link" id="tagLink" href="${escapeHtml(atlasSafeUrl(t.link))}" target="_blank" rel="noopener">Open link</a></dd>` : ''}
@@ -250,7 +255,7 @@ const AtlasViewer = (() => {
         <dt>Datasheet</dt><dd>${t.datasheet_url ? `<a class="link" data-file="${escapeHtml(t.datasheet_url)}" target="_blank" rel="noopener">${escapeHtml(fileName(t.datasheet_url))}</a>` : '<span class="neg">Not uploaded</span>'}</dd></dl>
       <div id="selActions" class="sel-actions"></div>
     </section>
-    <section aria-labelledby="h-pi"><h3 class="section-title" id="h-pi">PI Historian value</h3>
+    <section aria-labelledby="h-pi"><h2 class="section-title" id="h-pi">PI Historian value</h2>
       ${t.pi_tag ? `<div class="live"><span class="v num" id="piValue">-</span><span class="u" id="piUnit">${escapeHtml(t.pi_unit || '')}</span></div><p class="small muted" id="piMeta">Reading <span class="mono">${escapeHtml(t.pi_tag)}</span>…</p>`
         : '<p class="muted">This tag is not linked to a PI point.</p>'}
     </section>`;
@@ -371,7 +376,7 @@ const AtlasViewer = (() => {
   function obsPanel(o) {
     const due = atlasFmt.relativeDue(o.due_date);
     return `<section class="sel-panel" data-sel="obs-${o.id}">
-      <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><span class="id">${escapeHtml(o.observation_id)}</span></div>
+      <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><code class="id">${escapeHtml(o.observation_id)}</code></div>
       <h2 class="sel-title">${escapeHtml(o.title)}</h2>
       <dl class="kv"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
         <dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` <span class="meta-part ${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
@@ -382,6 +387,19 @@ const AtlasViewer = (() => {
   }
 
   // ---------- pannellum ----------
+  // Uji dukungan WebGL memakai konteks sekali pakai. Hasil positif disimpan untuk sisa sesi halaman
+  // (dulu tiap buka scene membuat konteks baru yang tidak dilepas), dan konteks uji langsung dilepas
+  // supaya tidak ikut menghitung batas konteks WebGL browser. Hasil negatif diuji ulang tiap kali.
+  let webglOk = false;
+  function webglSupported() {
+    if (webglOk) return true;
+    try {
+      const c = document.createElement('canvas');
+      const gl = window.WebGLRenderingContext ? (c.getContext('webgl') || c.getContext('experimental-webgl')) : null;
+      if (gl) { webglOk = true; const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }
+    } catch (e) { webglOk = false; }
+    return webglOk;
+  }
   function openScene(id, opts = {}) {
     const s = state.scenes.find((x) => String(x.id) === String(id));
     if (!s || !isMounted()) return Promise.resolve(false);
@@ -395,7 +413,10 @@ const AtlasViewer = (() => {
     api.loaded = false;
     stopLoop(); stopPi();
     if (pano) { try { pano.destroy(); } catch (e) { /* abaikan */ } pano = null; }
-    api.emit('scene-opening', { scene: s, opts });
+    // Pendengar scene-opening (mis. setInspector(null) di viewer-edit.js) tidak perlu menggambar
+    // inspector scene lama; inspector scene baru digambar beberapa baris di bawah.
+    holdInspector = true;
+    try { api.emit('scene-opening', { scene: s, opts }); } finally { holdInspector = false; }
     Object.assign(state, { scene: s, tags: [], links: [], obs: [], selected: null });
     lastSceneId = s.id;
     const container = mountedSheet.querySelector('#panoView');
@@ -418,14 +439,7 @@ const AtlasViewer = (() => {
         if (!isSceneCurrent(token)) return finish(false);
 
         // Deteksi WebGL: bila tidak didukung, sediakan mode foto 2D + daftar hotspot
-        const webglOk = (() => {
-          try {
-            const c = document.createElement('canvas');
-            return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
-          } catch (e) { return false; }
-        })();
-
-        if (!webglOk) {
+        if (!webglSupported()) {
           AtlasPanoCache.hide();
           container.innerHTML = `<div class="webgl-fallback" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;box-sizing:border-box;">
             <p style="font-weight:600;font-size:15px;margin:0 0 8px">3D acceleration (WebGL) is not enabled in this browser</p>
@@ -470,8 +484,11 @@ const AtlasViewer = (() => {
     return done;
   }
   function showError(text) {
-    const msg = document.getElementById('panoMsg');
-    if (msg) { msg.textContent = text; msg.hidden = false; }
+    const msg = document.getElementById('panoMsg'); if (!msg) return;
+    // Kode galat "(Code E-###)" dijaga satu baris; URL panjang di depannya boleh dipatah (lihat .pano-msg).
+    const m = /^([\s\S]*?)\s*(\(Code E-\d{3}\))$/.exec(String(text));
+    msg.innerHTML = m ? `${escapeHtml(m[1])} <span class="err-code">${escapeHtml(m[2])}</span>` : escapeHtml(String(text));
+    msg.hidden = false;
   }
   function startLoop() {
     const step = () => {
@@ -497,9 +514,13 @@ const AtlasViewer = (() => {
       const mount = ++mountToken;
       mountedSheet = sheet; renderContext = context;
       sheet.innerHTML = layout();
+      // Daftar scene diminta bersamaan dengan pemuatan pustaka (atlasApi tidak pernah reject),
+      // dan uji WebGL dijalankan sebagai tugas sendiri selagi menunggu jaringan.
+      const scenesReq = atlasApi('getScenes.php');
+      setTimeout(() => { if (mount === mountToken && isMounted()) webglSupported(); }, 0);
       await Promise.all([atlasEnsureLib('pannellum'), atlasEnsureLib('leaflet')]);
       if (mount !== mountToken || !isMounted()) return;
-      const sc = await atlasApi('getScenes.php');
+      const sc = await scenesReq;
       if (mount !== mountToken || !isMounted()) return;
       state.scenes = atlasRequire(sc).slice().sort((a, b) => a.id - b.id);
       if (!state.scenes.length) {

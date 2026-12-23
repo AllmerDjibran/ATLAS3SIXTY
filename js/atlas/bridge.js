@@ -180,14 +180,12 @@ function atlasTogglePwd(btn) {
   btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 }
 
-// CSP memblokir onclick inline: tombol mata (data-toggle-pwd) dan tab layar Masuk
-// (data-href) ditangani lewat delegasi di sini. Dijaga agar berkas tetap bisa dimuat di Node (uji unit).
+// CSP memblokir onclick inline: tombol mata (data-toggle-pwd) ditangani lewat delegasi
+// di sini (tab layar Masuk kini tautan biasa). Dijaga agar berkas tetap bisa dimuat di Node (uji unit).
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('click', (e) => {
     const pwd = e.target.closest && e.target.closest('[data-toggle-pwd]');
-    if (pwd) { atlasTogglePwd(pwd); return; }
-    const link = e.target.closest && e.target.closest('button[data-href]');
-    if (link) window.location.href = link.dataset.href;
+    if (pwd) atlasTogglePwd(pwd);
   });
 }
 
@@ -240,12 +238,17 @@ const AtlasAssets = (() => {
       .catch((e) => { delete cache[key]; throw e; });
     return cache[key];
   };
+  // Pustaka berat yang pasti dipakai rute: unduhannya dimulai bersama modul halaman, bukan setelah
+  // render() berjalan. Tidak ditunggu di sini (halaman tetap menunggunya lewat atlasEnsureLib, termasuk
+  // galatnya), dan disisipkan sesudah modul halaman sehingga urutan eksekusi modul tidak berubah.
+  const pageLibs = { viewer: ['pannellum', 'leaflet'] };
   const ensurePage = (route) => {
     if (cache['page:' + route]) return cache['page:' + route];
     const files = pageDefs[route];
     if (!files) return Promise.resolve(false);
     cache['page:' + route] = Promise.all(files.map(load)).then(() => true)
       .catch((e) => { delete cache['page:' + route]; throw e; });
+    (pageLibs[route] || []).forEach((key) => { ensure(key).catch(() => {}); });
     return cache['page:' + route];
   };
   return { ensure, ensurePage };

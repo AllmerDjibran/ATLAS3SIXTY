@@ -60,14 +60,16 @@
       const rs = m.runs.filter((r) => r.scenarioId === p.id && r.scenarioSnapshot?.version === p.version && p.version);
       p.steps.forEach((_, i) => { const n = rs.filter((r) => psFirstProblem(r.stepResults, p.steps) === i).length; if (n && (!worst || n > worst.n)) worst = { p, i, n }; });
     });
-    m.view.querySelector('#psSummary').innerHTML = `${atlasPlural(recent.length, 'run', 'runs')} in 30 days, ${recent.filter((r) => r.passed).length} passed.${worst ? ` <strong>Step ${worst.i + 1} in ${escapeHtml(worst.p.title)} goes wrong most often (${atlasPlural(worst.n, 'time', 'times')}).</strong>` : ''}`;
+    // Subjudul = 30 hari terakhir; panel "All runs" di bawah menghitung semua run tanpa batas waktu.
+    const last30 = recent.length ? `${atlasPlural(recent.length, 'run', 'runs')} in the last 30 days, ${recent.filter((r) => r.passed).length} passed.` : 'No runs in the last 30 days.';
+    m.view.querySelector('#psSummary').innerHTML = `${last30}${worst ? ` <strong>Step ${worst.i + 1} in ${escapeHtml(worst.p.title)} goes wrong most often (${atlasPlural(worst.n, 'time', 'times')}).</strong>` : ''}`;
   }
   function paintList(m) {
     m.view.querySelector('.ps-split').hidden = !m.scenarios.length;
     m.view.querySelector('#psNoScenarios').hidden = !!m.scenarios.length;
     m.view.querySelector('#psTable tbody').innerHTML = m.scenarios.map((p) => {
       const rs = m.runs.filter((r) => r.scenarioId === p.id), s = sceneOf(m, p), ids = stepSceneIds(p);
-      return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(p.id)}" aria-selected="${p.id === sel}"><td>${escapeHtml(p.title)}<span class="line2">${atlasPlural(p.steps.length, 'step', 'steps')}${ids.length > 1 ? ` <span class="meta-part">${atlasPlural(ids.length, 'scene', 'scenes')}</span>` : s ? ` <span class="meta-part"><span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`;
+      return `<tr class="row-link" tabindex="0" data-sel="${escapeHtml(p.id)}" aria-current="${p.id === sel}"><td>${escapeHtml(p.title)}<span class="line2">${atlasPlural(p.steps.length, 'step', 'steps')}${ids.length > 1 ? ` <span class="meta-part">${atlasPlural(ids.length, 'scene', 'scenes')}</span>` : s ? ` <span class="meta-part"><span class="plate">${escapeHtml(s.scene_id)}</span>` : ''}</span></td><td class="num">${rs.filter((r) => r.passed).length}<span class="muted"> / ${rs.length}</span></td></tr>`;
     }).join('');
     filterList(m);
   }
@@ -92,7 +94,7 @@
     return detailHtml(p, evalUser ? rs.filter((r) => r.username === evalUser) : rs, sceneOf(m, p), AtlasShell.isAdmin(), users, m.scenes);
   }
   function paintDetail(m) {
-    m.view.querySelectorAll('#psTable [data-sel]').forEach((row) => row.setAttribute('aria-selected', String(row.dataset.sel === sel)));
+    m.view.querySelectorAll('#psTable [data-sel]').forEach((row) => row.setAttribute('aria-current', String(row.dataset.sel === sel)));
     m.view.querySelector('.detail-col').innerHTML = selectedHtml(m);
     const p = selected(m);
     if (!p) return;
@@ -179,7 +181,7 @@
     const sceneText = multi ? `${used.length} scenes: ${used.map((id) => sceneOfId(id)?.scene_id || id).join(', ')}` : (s ? `${s.title}` : 'Scene not found');
     const ready = p.steps.length > 0 && used.every((id) => sceneOfId(id));
     return `<section class="panel">
-        <div class="panel-head bar-head"><h2>${escapeHtml(p.title)}</h2><span class="muted">${escapeHtml(sceneText)}</span>
+        <div class="panel-head bar-head ps-detail-head"><h2>${escapeHtml(p.title)}</h2><span class="muted ps-scene">${!multi && s ? `<span class="plate">${escapeHtml(s.scene_id)}</span> ${escapeHtml(s.title)}` : escapeHtml(sceneText)}</span>
           <span class="right">${admin ? `<button type="button" class="btn text danger" id="psDelete" data-requires="admin">Delete</button><button type="button" class="btn" id="psEdit" data-requires="admin">Edit</button>` : ''}<button type="button" class="btn primary" id="psStart" data-id="${escapeHtml(p.id)}" ${ready ? '' : 'disabled'}>Start simulation</button></span></div>
         <div class="panel-body">
           ${p.description ? `<p style="margin-bottom:8px">${escapeHtml(p.description)}</p>` : ''}
@@ -194,7 +196,7 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head bar-head"><h2>Recent runs</h2><span class="muted" id="psRunSummary">${atlasPlural(rs.length, 'run', 'runs')}, ${rs.filter((r) => r.passed).length} passed</span>
+        <div class="panel-head bar-head"><h2>All runs</h2><span class="muted" id="psRunSummary">${atlasPlural(rs.length, 'run', 'runs')}, ${rs.filter((r) => r.passed).length} passed</span>
           <span class="right" id="psEvalFilter">${admin && evalUsers.length ? `<label class="sr" for="psEvalUser">Participant</label><select class="select sm" id="psEvalUser"><option value="">All users</option>${evalUsers.map((u) => `<option value="${escapeHtml(u)}" ${u === evalUser ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}</select>` : ''}</span></div>
         <div class="panel-body" id="psRunBody">${rs.length ? `<table class="data" id="psRuns"><thead><tr><th>Participant</th><th class="num">Time</th><th class="num">Duration</th><th class="num">Score</th><th>First wrong step</th><th>Result</th><th></th></tr></thead><tbody>
           ${rs.map((r) => { const steps = r.scenarioSnapshot?.steps || p.steps; const f = psFirstProblem(r.stepResults, steps); const stale = r.scenarioSnapshot?.version && p.version && r.scenarioSnapshot.version !== p.version; return `<tr><td>${escapeHtml(r.username)}</td><td class="num nowrap">${escapeHtml(localDT(r.startTime))}</td><td class="num nowrap">${r.endTime ? dur(r.startTime, r.endTime) : '-'}</td><td class="num">${r.score}%</td>

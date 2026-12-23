@@ -12,6 +12,8 @@
   const ROLE_LABEL = { Admin: 'Admin', Contributor: 'Contributor', Visitor: 'Visitor', Pending: 'Pending' };
   const PASS_COLOR = { Passed: 'var(--positive)', 'Not passed': 'var(--negative)' };
 
+  let insightTab = 'tags';
+
   async function render(sheet) {
     const admin = AtlasShell.isAdmin();
     const [db, ob] = await Promise.all([atlasApi('dashboardController.php'), atlasApi('observationController.php')]);
@@ -24,8 +26,10 @@
     const obs = atlasRequire(ob);
     const open = obs.filter((o) => o.status !== 'Closed');
     const overdue = open.filter((o) => { const d = atlasFmt.relativeDue(o.due_date); return d && d.overdue; });
+    // Dua judul pertama: "A and B" bila tepat dua, "A, B and N more" bila lebih.
+    const overdueNames = overdue.slice(0, 2).map((o) => `${escapeHtml(o.title)} (${atlasPlural(-atlasFmt.relativeDue(o.due_date).days, 'day', 'days')})`);
     const sentence = overdue.length
-      ? `<strong>${atlasPlural(overdue.length, 'observation', 'observations')} overdue:</strong> ${overdue.slice(0, 2).map((o) => `${escapeHtml(o.title)} (${atlasPlural(-atlasFmt.relativeDue(o.due_date).days, 'day', 'days')})`).join(' and ')}${overdue.length > 2 ? ` and ${overdue.length - 2} more` : ''}.`
+      ? `${atlasPlural(overdue.length, 'observation', 'observations')} overdue: ${overdue.length > 2 ? `${overdueNames.join(', ')} and ${overdue.length - 2} more` : overdueNames.join(' and ')}.`
       : 'No overdue observations.';
     const queueRow = (o) => {
       const d = atlasFmt.relativeDue(o.due_date);
@@ -40,27 +44,54 @@
     // Kartu KPI: urutan dan isi sama dengan dashRenderKpis aplikasi.
     const hasRuns = (k.simRuns || 0) > 0;
     const failed = hasRuns ? k.simRuns - (k.passedRuns || 0) : 0;
-    const kpi = (icon, accent, label, value, sub, cls = '') => `<div class="kpi" style="--kpi-accent:${accent}"><div class="kpi-head"><span class="l">${label}</span><span class="kpi-ico">${atlasIcon(icon, 15)}</span></div><div class="v num ${cls}">${value}</div><div class="s">${sub}</div></div>`;
+    // Empat kartu angka, masing-masing tautan ke halamannya. Tiap kartu memuat angka,
+    // satu meter rasio dari data nyata, dan satu kalimat konteks, jadi kartu terisi
+    // dan bisa ditindaklanjuti (bukan angka telanjang di ruang kosong).
     const dash = '<span class="dash">-</span>';
+    const pct = (n, d) => (d > 0 ? Math.max(0, Math.min(100, Math.round(n / d * 100))) : 0);
+    const meter = (n, d, label) => `<span class="meter" role="img" aria-label="${escapeHtml(label)}"><i style="width:${pct(n, d)}%"></i></span>`;
+    const card = (href, label, value, meterHtml, sub) => {
+      const inner = `<span class="l">${label}</span><span class="v num">${value}</span>${meterHtml}<span class="s">${sub}</span>`;
+      return href ? `<a class="kpi" href="${href}">${inner}</a>` : `<div class="kpi">${inner}</div>`;
+    };
+    const notClosed = open.length;
     const kpis = [
-      kpi('scene', 'var(--dash-scene)', 'Panorama scenes', k.scenes, `${k.scenesWithGps} with GPS in ${atlasPlural(k.areas, 'area', 'areas')}`),
-      kpi('tags', 'var(--dash-tag)', 'Equipment tags', k.tags, `in ${atlasPlural(k.tagScenes, 'scene', 'scenes')}`),
-      kpi('observations', 'var(--dash-obs)', 'Observations', k.observations, `${k.openObs} open, ${k.overdueObs} overdue`),
-      kpi('users', 'var(--dash-users)', 'Active users', k.activeUsers ?? dash, `active in the last ${atlasPlural(k.idleMinutes, 'minute', 'minutes')}`),
-      kpi('reports', 'var(--dash-docs)', 'Saved documents', k.savedDocuments ?? dash, 'in the Reports library'),
-      kpi('flask', 'var(--dash-scenario)', 'Scenarios', k.scenarios, atlasPlural(k.simRuns || 0, 'run', 'runs')),
-      kpi('gauge', 'var(--dash-score)', 'Average simulation score', hasRuns ? `${k.avgSimScore}%` : dash, hasRuns ? `${k.passedRuns || 0} of ${(k.passedRuns || 0) + failed} runs passed` : 'No runs yet', hasRuns ? (k.avgSimScore >= 80 ? 'pos' : 'neg') : ''),
-      kpi('clipboard', 'var(--dash-report)', 'Report items', k.rpTemplates + (k.rpSnippets || 0), `${atlasPlural(k.rpTemplates, 'template', 'templates')} and ${atlasPlural(k.rpSnippets || 0, 'section', 'sections')}`),
+      card('#temuan', 'Observations', k.observations, meter(notClosed, k.observations, `${notClosed} of ${k.observations} not closed`),
+        `${notClosed} not closed${k.overdueObs ? `, <span class="neg">${k.overdueObs} overdue</span>` : ''}`),
+      card('#scene', 'Panorama scenes', k.scenes, meter(k.scenesWithGps, k.scenes, `${k.scenesWithGps} of ${k.scenes} with GPS`),
+        `${k.scenesWithGps} of ${k.scenes} with GPS, ${atlasPlural(k.areas, 'area', 'areas')}`),
+      card('#tag', 'Equipment tags', k.tags, meter(k.tagScenes, k.scenes, `Tags in ${k.tagScenes} of ${k.scenes} scenes`),
+        `in ${k.tagScenes} of ${atlasPlural(k.scenes, 'scene', 'scenes')}`),
+      // Active users = akun disetujui yang aktif dalam idleMinutes terakhir; penyebutnya hanya akun disetujui
+      // (sama dengan "Approved accounts" di Users), bukan akun pending atau ditolak.
+      card(admin ? '#pengguna' : '', 'Active users', k.activeUsers ?? dash,
+        admin && k.users ? meter(k.activeUsers || 0, k.users, `${k.activeUsers || 0} of ${atlasPlural(k.users, 'approved account', 'approved accounts')} active`) : '',
+        admin && k.users ? `of ${atlasPlural(k.users, 'approved account', 'approved accounts')}, last ${atlasPlural(k.idleMinutes, 'minute', 'minutes')}` : `active in the last ${atlasPlural(k.idleMinutes, 'minute', 'minutes')}`),
     ].join('');
 
     const passRate = hasRuns ? Math.round((k.passedRuns || 0) / k.simRuns * 100) : 0;
     const fig = (v, l) => `<div class="fig"><div class="v num">${v}</div><div class="l">${l}</div></div>`;
     const pendingCount = admin ? k.pendingUsers || 0 : 0;
     const activity = st.activity.length
-      ? `<ul class="activity" id="activity">${st.activity.map((a) => `<li><span class="act-dot k-${escapeHtml(a.kind)}" aria-hidden="true"></span><span class="t">${escapeHtml(a.text)}</span><time class="muted num">${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(a.time)))}</time></li>`).join('')}</ul>`
+      ? `<ul class="activity" id="activity">${st.activity.map((a) => `<li data-kind="${escapeHtml(a.kind)}"><span class="t">${escapeHtml(a.text)}</span><time class="muted num">${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(a.time)))}</time></li>`).join('')}</ul>`
       : '<p class="muted chart-empty">No activity yet.</p>';
     const section = (id, title, body, span, extra = '') => `<section class="panel ${span}" aria-labelledby="${id}"><div class="panel-head bar-head"><h2 id="${id}">${title}</h2>${extra}</div><div class="panel-body">${body}</div></section>`;
 
+    // Satu halaman, satu gulir: angka pabrik, lalu antrean "Needs action" beserta
+    // statusnya, lalu SATU panel bertab untuk rincian lain (dulu enam panel bertumpuk).
+    const insights = [
+      ['tags', 'Tags per scene', atlasBars(st.tagsPerScene)],
+      ...(admin ? [['users', 'Users by role', atlasRing(st.usersByRole, ROLE_COLOR, { label: 'Users by role', names: ROLE_LABEL })]] : []),
+      ['sim', 'Simulation', `<div class="strip-figs">${fig(k.scenarios, 'Scenarios')}${fig(k.simRuns || 0, 'Total runs')}${fig(hasRuns ? `${k.avgSimScore}%` : '-', 'Average score')}${fig(hasRuns ? `${passRate}%` : '-', 'Pass rate')}</div>
+          ${hasRuns ? `<div class="sim-split"><div><h3 class="section-title">Runs per scenario</h3>${atlasBars(st.simRunsPerScenario)}</div>
+            <div>${atlasRing([{ name: 'Passed', value: k.passedRuns || 0 }, { name: 'Not passed', value: failed }], PASS_COLOR, { label: 'Run results' })}</div></div>` : '<p class="muted chart-empty">No simulation runs yet.</p>'}
+          <p class="tab-more"><a class="link" href="#prosedur">Open Procedures</a></p>`],
+      ['docs', 'Saved documents', `<div class="strip-figs">${fig(k.savedDocuments || 0, 'Files')}${fig(st.savedDocsFolders.length, 'Folder')}</div>
+          ${st.savedDocsFolders.length ? `<h3 class="section-title">By folder</h3>${atlasBars(st.savedDocsFolders)}` : '<p class="muted chart-empty">No saved documents yet.</p>'}
+          <p class="tab-more"><a class="link" href="#laporan">Open Reports</a></p>`],
+      ['activity', 'Recent activity', activity],
+    ];
+    if (!insights.some(([id]) => id === insightTab)) insightTab = insights[0][0];
     sheet.innerHTML = `<div class="view dashboard-view">
       <div class="title-row">
         <div><h1>Dashboard</h1><p class="sub">${sentence}</p></div>
@@ -68,24 +99,23 @@
           <button type="button" class="btn text" id="dashReload">${atlasIcon('refresh')}Reload</button>
           ${AtlasShell.canWrite() ? '<button type="button" class="btn primary" id="recordObs" data-requires="write">Record observation</button>' : ''}</div>
       </div>
-      <div class="kpi-row" id="kpiRow">${kpis}</div>
-      <div class="grid-12">
-        ${section('h-queue', 'Needs action', open.length ? open.slice(0, 6).map(queueRow).join('') : '<div class="empty"><span class="grow">No observations need action. New observations are recorded from the Viewer.</span><a class="btn sm" href="#viewer">Open Viewer</a></div>', 'span-8',
+      <div class="kpi-row figures" id="kpiRow" aria-label="Plant figures">${kpis}</div>
+      ${pendingCount ? `<p class="pending-line" id="pendingNotice">${atlasPlural(pendingCount, 'account', 'accounts')} pending approval. <a class="link" href="#pengguna">Review</a></p>` : ''}
+      <div class="dash-work">
+        ${section('h-queue', 'Needs action', open.length ? open.slice(0, 6).map(queueRow).join('') : '<div class="empty"><span class="grow">No observations need action. New observations are recorded from the Viewer.</span><a class="btn sm" href="#viewer">Open Viewer</a></div>', 'dash-queue',
           `<span class="muted">${open.length} not closed, by due date</span><span class="right"><a class="link" href="#temuan">See all observations</a></span>`).replace('<div class="panel-body">', '<div class="panel-body" id="queue">')}
-        ${section('h-status', 'Observations by status', atlasRing(st.obsByStatus, STATUS_COLOR, { label: 'Observations by status', names: atlasStatusLabel }), 'span-4')}
-        ${section('h-tags', 'Tags per scene (top 8)', atlasBars(st.tagsPerScene), admin ? 'span-8' : 'span-12')}
-        ${admin ? section('h-users', 'Users by role', atlasRing(st.usersByRole, ROLE_COLOR, { label: 'Users by role', names: ROLE_LABEL })
-          + (pendingCount ? `<p class="pending-line" id="pendingNotice">${atlasPlural(pendingCount, 'account', 'accounts')} pending approval. <a class="link" href="#pengguna">Review</a></p>` : ''), 'span-4') : ''}
-        ${section('h-simperf', 'Simulation performance', `<div class="strip-figs">${fig(k.scenarios, 'Scenarios')}${fig(k.simRuns || 0, 'Total runs')}${fig(hasRuns ? `${k.avgSimScore}%` : '-', 'Average score')}${fig(hasRuns ? `${passRate}%` : '-', 'Pass rate')}</div>
-          ${hasRuns ? `<div class="sim-split"><div><h3 class="section-title">Runs per scenario</h3>${atlasBars(st.simRunsPerScenario)}</div>
-            <div>${atlasRing([{ name: 'Passed', value: k.passedRuns || 0 }, { name: 'Not passed', value: failed }], PASS_COLOR, { label: 'Run results' })}</div></div>` : '<p class="muted chart-empty">No simulation runs yet.</p>'}`, 'span-8 stretch',
-          '<span class="right"><a class="link" href="#prosedur">Open Procedures</a></span>')}
-        ${section('h-docs', 'Saved documents', `<div class="strip-figs">${fig(k.savedDocuments || 0, 'Files')}${fig(st.savedDocsFolders.length, 'Folder')}</div>
-          ${st.savedDocsFolders.length ? `<h3 class="section-title">By folder</h3>${atlasBars(st.savedDocsFolders)}` : '<p class="muted chart-empty">No saved documents yet.</p>'}`, 'span-4 stretch',
-          '<span class="right"><a class="link" href="#laporan">Open Reports</a></span>')}
-        ${section('h-activity', 'Recent activity', activity, 'span-12')}
+        ${section('h-status', 'Observations by status', atlasRing(st.obsByStatus, STATUS_COLOR, { label: 'Observations by status', names: atlasStatusLabel }), 'dash-status')}
       </div>
+      <section class="panel dash-insights" aria-label="More figures">
+        <div class="tabs" role="tablist">${insights.map(([id, l]) => `<button type="button" role="tab" id="dt-${id}" aria-controls="dp-${id}" aria-selected="${insightTab === id}" data-itab="${id}">${l}</button>`).join('')}</div>
+        ${insights.map(([id, , body]) => `<div class="panel-body" role="tabpanel" id="dp-${id}" aria-labelledby="dt-${id}"${insightTab === id ? '' : ' hidden'}>${body}</div>`).join('')}
+      </section>
     </div>`;
+    sheet.querySelectorAll('[data-itab]').forEach((b) => b.addEventListener('click', () => {
+      insightTab = b.dataset.itab;
+      sheet.querySelectorAll('[data-itab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+      sheet.querySelectorAll('.dash-insights [role="tabpanel"]').forEach((pnl) => { pnl.hidden = pnl.id !== `dp-${insightTab}`; });
+    }));
     sheet.querySelector('#dashReload').addEventListener('click', async () => { await AtlasShell.refresh(); atlasToast.info('Dashboard updated.'); });
     const rec = sheet.querySelector('#recordObs');
     if (rec) rec.addEventListener('click', () => { AtlasViewer.queue({ mode: 'obs' }); location.hash = '#viewer'; });

@@ -25,15 +25,33 @@ function atlasHorizon(el, opts) {
     const parts = end <= 360 ? [[start, o.fov.width]] : [[start, 360 - start], [0, end - 360]];
     return parts.map(([s, w]) => `<span class="hz-fov" style="left:${s / 3.6}%;width:${w / 3.6}%"></span>`).join('');
   }
+  // Lebar pita dalam piksel; dipakai untuk menghitung jarak aman antarlabel (dulu ambang tetap 7%,
+  // sehingga label bertumpuk di pita sempit). Huruf label mono 13px: sekitar 7.8px per karakter.
+  const widthPx = () => el.clientWidth || el.getBoundingClientRect().width || 600;
+  // Lebar hanya diukur bila ada label/nomor langkah yang posisinya bergantung pada lebar, dan memakai
+  // lebar terakhir dari ResizeObserver bila ada (dibaca setelah tata letak selesai). Membaca clientWidth
+  // tepat setelah DOM diubah memaksa tata letak ulang di tengah render scene.
+  let knownW = 0;
+  const LAB_ROWS = 3, CHAR_PX = 7.8, LAB_GAP_PX = 10, STEP_PX = 26;
   function marksHtml() {
-    const lastX = [-99, -99];
+    let measured = null;
+    const width = () => (measured === null ? (measured = knownW || widthPx()) : measured);
+    const rowEnds = [];   // ujung kanan (dalam %) label terakhir per baris
+    let labRows = 0;
     const tags = o.marks.filter((m) => m.kind === 'tag').map((m) => ({ ...m, x: pct(m.yaw) })).sort((a, b) => a.x - b.x).map((m) => {
       let lab = '';
       if (o.big && m.label) {
-        const row = m.x - lastX[0] > 7 ? 0 : m.x - lastX[1] > 7 ? 1 : 0;
-        lastX[row] = m.x;
-        const edge = m.x < 4 ? ' at-left' : m.x > 96 ? ' at-right' : '';
-        lab = `<span class="hz-lab r${row}${edge}">${escapeHtml(m.label)}</span>`;
+        const half = ((String(m.label).length * CHAR_PX + LAB_GAP_PX) / width() * 100) / 2;
+        const edge = m.x - half < 0 ? ' at-left' : m.x + half > 100 ? ' at-right' : '';
+        const left = edge === ' at-left' ? m.x : edge === ' at-right' ? m.x - half * 2 : m.x - half;
+        let row = -1;
+        for (let r = 0; r < LAB_ROWS; r++) { if (rowEnds[r] === undefined || left > rowEnds[r]) { row = r; break; } }
+        // Tidak ada baris yang muat: label dilewati, tick tetap ada dan namanya ada di title.
+        if (row !== -1) {
+          rowEnds[row] = left + half * 2;
+          labRows = Math.max(labRows, row + 1);
+          lab = `<span class="hz-lab r${row}${edge}">${escapeHtml(m.label)}</span>`;
+        }
       }
       return `<span class="hz-tag" style="left:${m.x}%" title="${escapeHtml(m.label || '')}">${lab}</span>`;
     }).join('');
@@ -42,15 +60,21 @@ function atlasHorizon(el, opts) {
     // Nomor langkah yang berdekatan naik ke baris berikutnya supaya tidak bertumpuk.
     const rowEnd = [];
     const steps = o.marks.filter((m) => m.kind === 'step').map((m) => ({ ...m, x: pct(m.yaw) })).sort((a, b) => a.x - b.x).map((m) => {
-      let row = rowEnd.findIndex((e) => m.x - e > 2.4); if (row === -1) { row = rowEnd.length; rowEnd.push(m.x); } else rowEnd[row] = m.x;
+      const gap = STEP_PX / width() * 100;
+      let row = rowEnd.findIndex((e) => m.x - e > gap); if (row === -1) { row = rowEnd.length; rowEnd.push(m.x); } else rowEnd[row] = m.x;
       return `<span class="hz-step" style="left:${m.x}%;bottom:${12 + row * 22}px">${escapeHtml(m.label)}</span>`;
     }).join('');
-    return { html: tags + obs + links + steps, stepRows: rowEnd.length };
+    return { html: tags + obs + links + steps, stepRows: rowEnd.length, labRows, width: measured };
   }
   function render() {
     const m = marksHtml();
     el.className = `hz${o.big ? ' big' : ''}${o.dark ? ' dark' : ''}${o.onPick ? ' pickable' : ''}`;
-    el.style.height = m.stepRows > 1 ? `${38 + m.stepRows * 22}px` : '';
+    // Pita besar (Viewer) berlajur: huruf arah di bawah garis dasar (16px), tanda di atasnya (16px), lalu satu baris
+    // label 16px per baris yang terpakai. Tinggi mengikuti jumlah baris label supaya tidak ada ruang kosong.
+    el.style.height = o.big ? `${32 + Math.max(1, m.labRows) * 16 + 2}px`
+      : m.stepRows > 1 ? `${38 + m.stepRows * 22}px` : m.labRows > 2 ? `${30 + m.labRows * 14}px` : '';
+    // null = keluaran tidak bergantung pada lebar, jadi perubahan ukuran tidak perlu render ulang.
+    lastW = m.width;
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', o.label || '360-degree horizon');
     const cards = hasNorth() ? [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([c, d]) => `<span class="hz-card" style="left:${d / 3.6}%${d === 0 ? ';transform:none' : ''}">${c}</span>`).join('') : (o.big ? '<span class="hz-nonorth">North direction not set</span>' : '');
@@ -66,6 +90,12 @@ function atlasHorizon(el, opts) {
     o.onPick(yaw);
   };
   el.addEventListener('click', onClick);
+  let lastW = null;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    knownW = widthPx();
+    if (lastW !== null && Math.abs(knownW - lastW) > 24) render();
+  }) : null;
+  if (ro) ro.observe(el);
   render();
   const instance = {
     update(next) {
@@ -76,6 +106,7 @@ function atlasHorizon(el, opts) {
     },
     destroy() {
       el.removeEventListener('click', onClick);
+      if (ro) ro.disconnect();
       if (atlasHorizonInstances.get(el) === instance) atlasHorizonInstances.delete(el);
     },
   };

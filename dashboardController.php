@@ -62,12 +62,16 @@ try {
         return isset($existingTables[strtolower($name)]);
     };
 
-    // User dianggap aktif bila presence dalam 15 menit terakhir
+    // User dianggap aktif bila presence dalam 15 menit terakhir. Hanya akun approved
+    // yang dihitung (akun pending juga menyentuh presence saat membuka layar tunggu),
+    // supaya pembilang sejalan dengan penyebut 'users' di bawah.
     $activeMinutes = 15;
     $activeUsers = null;
     if ($tableExists('user_presence')) {
-        $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence
-                                WHERE last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MINUTE)",
+        $activeUsers = $scalar("SELECT COUNT(*) FROM user_presence p
+                                JOIN users u ON u.username = p.username
+                                WHERE u.status = 'approved'
+                                  AND p.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? MINUTE)",
                                [$activeMinutes]);
     }
     // Saved Documents = file di data/reports (dibuat modul Reports), kedalaman 2
@@ -135,7 +139,8 @@ try {
         'passedRuns'     => $passedRuns,
         'rpTemplates'    => $rpTemplates,
         'rpSnippets'     => $rpSnippets,
-        'users'          => $isAdmin ? $scalar("SELECT COUNT(*) FROM users") : null,
+        // Penyebut kartu Active users: akun approved saja (sama dengan "Approved accounts" di Users).
+        'users'          => $isAdmin ? $scalar("SELECT COUNT(*) FROM users WHERE status = 'approved'") : null,
         'pendingUsers'   => $isAdmin ? $scalar("SELECT COUNT(*) FROM users WHERE status = 'pending'") : null,
     ];
 

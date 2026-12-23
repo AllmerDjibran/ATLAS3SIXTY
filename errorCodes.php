@@ -296,6 +296,10 @@ const ATLAS_ERROR_PREFIX_BY_MODULE = [
         // Kebijakan kata sandi (pv_passwordPolicyError) memakai awalan "Password ".
         'Password ' => 'E-901',
     ],
+    'pengaturan' => [
+        // Pembatasan permintaan PI (piController.php): pesan memuat jumlah detik, jadi dicocokkan lewat awalan.
+        'Too many PI requests.' => 'E-512',
+    ],
 ];
 
 // Akhiran pesan dinamis; mis. "<label> not found (it may have been deleted)."

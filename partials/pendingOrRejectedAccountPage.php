@@ -1,6 +1,8 @@
 <?php
 // Halaman tunggu untuk akun pending/ditolak. Dirender tanpa shell dan tanpa
-// script layar; satu-satunya aksi adalah keluar.
+// script layar. Aksinya: keluar, dan (untuk pending) "Check again" yang memuat
+// ulang index.php; status dibaca ulang dari database setiap permintaan, jadi
+// akun yang sudah disetujui langsung masuk ke aplikasi.
 if ($isLoggedIn && $userStatus !== 'approved'):
     $pvRejected = ($userStatus === 'rejected');
     $pvPendingName = (string) ($_SESSION['user'] ?? '');
@@ -16,22 +18,25 @@ if ($isLoggedIn && $userStatus !== 'approved'):
             </div>
         </div>
 
-        <div class="auth-form">
+        <main class="auth-form">
             <p class="brand auth-title">ATLAS 3SIXTY</p>
             <div class="wait-card">
                 <h1><?= $pvRejected ? 'Access request rejected' : 'Access request under review' ?></h1>
                 <p class="muted" style="margin-top:6px"><?= $pvRejected
                     ? 'Contact an admin if you think this is a mistake.'
-                    : 'An admin will approve or reject this request. Reload this page once a decision has been made.' ?></p>
+                    : 'An admin will approve or reject this request. Select Check again to see the decision. Once approved, the app opens.' ?></p>
                 <dl class="kv well" style="margin-top:24px;padding:16px">
                     <dt>Account</dt><dd><?= htmlspecialchars($pvPendingName, ENT_QUOTES) ?></dd>
                     <dt>Status</dt><dd><span class="status <?= $pvRejected ? '' : 's-menunggu' ?>"><?= $pvRejected ? 'Rejected' : 'Pending approval' ?></span></dd>
                 </dl>
                 <div style="display:flex;gap:8px;margin-top:24px">
+                    <?php if (!$pvRejected): ?>
+                    <a class="btn primary" href="index.php">Check again</a>
+                    <?php endif; ?>
                     <a class="btn" href="auth.php?logout=true&amp;csrf=<?= urlencode(pv_csrfToken()) ?>">Sign out</a>
                 </div>
             </div>
-        </div>
+        </main>
     </div>
 </div>
 <?php endif; ?>

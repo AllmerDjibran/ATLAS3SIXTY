@@ -232,7 +232,7 @@
       }
     }
     if (V.state.links.length) {
-      el.insertAdjacentHTML('beforeend', `<section aria-labelledby="h-links"><h3 class="section-title" id="h-links">Links from this scene</h3>
+      el.insertAdjacentHTML('beforeend', `<section aria-labelledby="h-links"><h2 class="section-title" id="h-links">Links from this scene</h2>
         <ul class="link-mini">${V.state.links.map((l) => `<li><span><span class="plate">${escapeHtml(l.target_scene_name)}</span> ${escapeHtml(l.label || '')}</span>
           <span class="link-acts"><button type="button" class="btn sm text" data-l-edit="${l.id}" data-requires="write">Edit</button><button type="button" class="btn sm text" data-l-move="${l.id}" data-requires="write">Move</button><button type="button" class="btn sm text danger" data-l-del="${l.id}" data-requires="write">Delete</button></span></li>`).join('')}</ul></section>`);
       const find = (id) => V.state.links.find((x) => x.id === Number(id));
@@ -282,8 +282,10 @@
   });
   document.addEventListener('keydown', (e) => {
     if (AtlasShell.current() !== 'viewer') return;
-    if (e.key === 'Escape' && mode && !e.target.closest('.atlas-dialog, .atlas-lightbox')) { e.preventDefault(); cancel(); }
-    if (e.key === 'Enter' && mode && !e.target.closest('input, textarea, select, button')) { e.preventDefault(); const v = V.current(); placed(r1(v.pitch), r1(v.yaw)); }
+    // Target bisa berupa document (bukan Element) bila tidak ada yang terfokus; closest() tidak ada di sana.
+    const at = e.target instanceof Element ? e.target : document.body;
+    if (e.key === 'Escape' && mode && !at.closest('.atlas-dialog, .atlas-lightbox')) { e.preventDefault(); cancel(); }
+    if (e.key === 'Enter' && mode && !at.closest('input, textarea, select, button')) { e.preventDefault(); const v = V.current(); placed(r1(v.pitch), r1(v.yaw)); }
   });
   // Meminta pengguna memilih satu titik di panorama; kembali ke rute `back` dengan {pitch, yaw, sceneId} atau null.
   function requestPick(sceneId, text, back) {

@@ -1,14 +1,17 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 2/3, seed internal-control-room-tool-oil-4b76·197b98e8·2026-12-22·r0) · redesign: restyle
- * nav: kept (the project's own sidebar + top search bar) · signature: kept — the overdue-observation queue, set in the measured face
- * states: loading, empty, error, full (the ones the app has logic for) · console: graphite (dark) + paper (light, ground turned cool 250 to hold the kept brand)
- * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V4 · weakest: E, the viewer and procedure screens carry the most kept markup, so their panels gain the hairline seam but not a new composition */
-/* Hallmark · built: the project · brand kept: --brand #1d6fb8 is the theme's cool (instrument) signal, read from css/style.css:22 */
-/* Hallmark · waive 24b · every flagged length is a padding, margin or gap the project already had · the user asked for the layout to stay exactly as it is, so values were tokenised only where a --space-* token matched exactly; nothing moved by a pixel */
-/* Hallmark · waive 38iii · .title-row .sub is a <p> under the h1, not a heading · the bold word emphasises a count inside a sentence, which is ordinary running text */
-/* Hallmark · answered 41 (19) · every surface token is paired with an ink token that flips with it, and all of these sit inside body, which sets color: var(--ink) */
-/* Hallmark · answered F7 (11) · in app scope one container recipe is the goal, not a fault: density is the design */
-/* Hallmark · dropped the arrow after "Sign in" (63) and the IBM Plex @font-face rules, unreferenced once --font pointed at the theme face; assets/fonts/ is untouched */
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Furrow (deal 2/3, seed control-room-tool-oil-962e·197b98e8·2026-12-22·r0) · redesign: full
+ * nav: kept (the project's own sidebar, top search bar and drawer) · signature: the floating context panel, one record on a raised sheet beside a calm list
+ * layout: one scroll per screen (the sheet), lists in tonal regions without rules, only context panels (detail, inspector, procedure step) float
+ * states: loading, empty, error, full (the ones the app has logic for) · palette: manila paper + slate instrument + tangerine human action (fill only, ink text)
+ * axes: light/grotesk-sans/warm · posture: committed · dark: derived warm graphite · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: H, the 360 viewer stays a dense instrument screen (panorama, strip, inspector) by design */
+/* Hallmark · built: the project · brand changed (user's call): --brand moved from #1d6fb8 to slate oklch(44% .075 238), still the instrument role */
+/* Hallmark · waive 24b · about 320 off-scale paddings, margins and gaps (6px, 10px, 14px, 18px) in the pre-Furrow rules of style.css, atlas-pages.css and atlas-shell.css · they size kept markup the tests measure; every rule written for Furrow sits on the 4px scale */
+/* Hallmark · waive 39b · row buttons in tables and hotspot pills are 26 to 28px tall · each sits in a 44px row or on the panorama, clears the 24px WCAG 2.2 target minimum, and 32px buttons would grow every table row */
+/* Hallmark · answered 41 (WARN) · every legacy surface rule sits inside body, which sets color: var(--text); the dark values flip with the surface tokens */
+/* Hallmark · answered F7 · in app scope one container recipe on many selectors is the goal: density is the design */
+/* Hallmark · dismissed 38iii · the detector matches the class name .title-row (a flex row, not a heading) before .sub (a <p> under the h1); no heading carries an accented word: the bold words in subtitle lines and the muted counts in Users headings were removed */
+/* Hallmark · dismissed 73 (viewer, 2 shots) · the TI-1013 pill is translated 65px past the panorama's left edge and clipped by the Pannellum container; the sidebar does not cover painted text */
+/* Hallmark · dropped: hairline rules between regions, the inked detail head band, the second inner scroll on Scenes/Observations/Tags, emoji tag icons (now outline icons), the Host Grotesk and Atkinson Hyperlegible Mono faces (files kept until the user approves removal) */
 
 /* ==========================================================================
    ATLAS 3SIXTY — style.css
@@ -39,7 +42,7 @@ body {
     overflow-x: clip; /* Mencegah geseran horizontal; clip, bukan hidden, agar sticky di dalamnya tetap hidup */
 }
 
-h1, h2, h3, h4 { margin: 0 0 .5em; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
+h1, h2, h3, h4 { margin: 0 0 .5em; line-height: 1.25; font-weight: 500; letter-spacing: -.01em; }
 h3 { font-size: 1.05rem; }
 h4 { font-size: 1rem; }
 p  { margin: 0 0 .75em; }
@@ -115,7 +118,7 @@ input[type="file"]::file-selector-button {
     margin-right: var(--space-sm);
     padding: 6px var(--space-sm);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--brand);
     background: var(--brand-tint);
     border: 0;
@@ -172,7 +175,7 @@ button { font-family: inherit; }
     content: "ATLAS 3SIXTY";
     margin-bottom: 20px;
     font-size: clamp(1.6rem, 3vw, 2.2rem);
-    font-weight: 700;
+    font-weight: 500;
     letter-spacing: .02em;
     color: var(--media-ink);
 }
@@ -228,7 +231,7 @@ button { font-family: inherit; }
 .loginTab {
     padding: 9px var(--space-sm);
     font-size: .95rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
     background: transparent;
     border: 0;
@@ -283,7 +286,7 @@ button { font-family: inherit; }
     margin-top: var(--space-2xs);
     padding: 11px var(--space-md);
     font-size: 1rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border: 0;
@@ -360,8 +363,7 @@ html[data-theme="dark"] #pendingUsers p { color: var(--amber); }
 
 /* ---------- 6. Navbar (workspace v14: pil + grup + gradien) ---------- */
 .app-navbar {
-    position: sticky;
-    top: 0;
+    /* sisa navbar lama; tidak dipakai markup sekarang, sticky dicabut (56) */
     z-index: 100;
     display: flex;
     align-items: center;
@@ -379,7 +381,7 @@ html[data-theme="dark"] #pendingUsers p { color: var(--amber); }
     gap: 10px;
     flex-shrink: 0;
     font-size: 1.02rem;
-    font-weight: 700;
+    font-weight: 500;
     letter-spacing: .04em;
     color: var(--media-ink);
 }
@@ -515,11 +517,11 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     font-size: .9rem;
     color: var(--nav-ink);
 }
-#userHeader strong { color: var(--media-ink); font-weight: 600; }
+#userHeader strong { color: var(--media-ink); font-weight: 500; }
 #userHeader strong::first-letter { text-transform: uppercase; }
 #userHeader a {
     padding: 6px var(--space-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--danger);
     border: 1px solid var(--media-wash-3);
     border-radius: var(--radius-sm);
@@ -588,7 +590,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     border-radius: 50%;
     animation: panoStatusSpin .9s linear infinite;
 }
-.pano-status-text { font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pano-status-text { font-size: .95rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .pano-status-bar {
     width: min(320px, 70%);
     height: 8px;
@@ -628,9 +630,6 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     0% { transform: scaleX(.05); opacity: .6; }
     55% { transform: scaleX(.7); opacity: 1; }
     100% { transform: scaleX(1); opacity: .35; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .pano-status-spinner, #panoStatus.is-indeterminate .pano-status-fill { animation-duration: 2.4s; }
 }
 
 /* ==========================================
@@ -685,7 +684,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 .search-result-item:hover { background: var(--media-wash-2); }
 .search-result-icon { flex-shrink: 0; display: grid; place-items: center; }
 .search-result-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.search-result-label { font-size: .83rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-result-label { font-size: .83rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-result-scene {
     display: flex; align-items: center; gap: var(--space-2xs);
     font-size: .72rem; color: var(--media-ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -715,7 +714,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 
 #sceneSelectorPanel label {
     margin-right: 6px;
-    font-weight: bold;
+    font-weight: 500;
 }
 
 /* select di atas chrome gelap Viewer — sengaja memakai warna overlay, bukan token tema */
@@ -778,12 +777,12 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 #viewerCompass .compass-label {
     font-size: 9px;
     fill: var(--media-ink-dim);
-    font-weight: 600;
+    font-weight: 500;
 }
 #viewerCompass .compass-label.cardinal { fill: var(--media-ink); }
 #fovYawLabel {
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--media-ink);
     line-height: 1.1;
 }
@@ -872,7 +871,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     display: block;
     margin-bottom: 6px;
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
 }
 
@@ -880,7 +879,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     flex-shrink: 0;
     padding: 9px var(--space-md);
     font-size: .9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--media-ink);
     background: var(--brand-deep);
     border: 0;
@@ -913,13 +912,13 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     flex-wrap: wrap;
     gap: var(--space-xs);
     margin-bottom: 10px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink);
 }
 .fieldBadge {
     padding: var(--space-3xs) var(--space-xs);
     font-size: .72rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--brand);
     background: var(--brand-tint);
     border-radius: 999px;
@@ -942,7 +941,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     display: block;
     margin-bottom: 6px;
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
 }
 #exifSource { margin: calc(var(--space-2xs) * -1) 0 10px; color: var(--ink-soft); }
@@ -987,7 +986,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     border-radius: var(--radius-sm);
 }
 .exif-col--img { border-color: var(--brand); }
-.exif-col-title { margin-bottom: var(--space-xs); font-size: .82rem; font-weight: 700; color: var(--ink); }
+.exif-col-title { margin-bottom: var(--space-xs); font-size: .82rem; font-weight: 500; color: var(--ink); }
 .exif-col-title small { display: block; font-weight: 400; color: var(--ink-soft); }
 .exif-row {
     display: flex;
@@ -999,7 +998,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     border-bottom: 1px dashed var(--border);
 }
 .exif-k { color: var(--ink-soft); }
-.exif-v { font-weight: 600; text-align: right; word-break: break-word; }
+.exif-v { font-weight: 500; text-align: right; word-break: break-word; }
 .exif-v--empty { color: var(--ink-faint); font-style: italic; font-weight: 400; }
 .exif-v--diff { color: var(--danger); }
 .exif-map {
@@ -1043,7 +1042,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 }
 #northOffsetDial:active { cursor: grabbing; }
 #northDialSvg { display: block; width: 100%; height: 100%; overflow: visible; }
-.dialLabel { font-size: 7px; font-weight: 600; fill: var(--ink-faint); }
+.dialLabel { font-size: 7px; font-weight: 500; fill: var(--ink-faint); }
 .dialN     { fill: var(--danger); }
 
 /* tombol form (Simpan / Hapus) — mengikuti standar tombol primer global */
@@ -1051,7 +1050,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     flex: 1;
     padding: 9px var(--space-md) !important;
     font-size: .9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border: 0;
@@ -1064,7 +1063,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 #btnDeleteScene {
     padding: 9px var(--space-md) !important;
     font-size: .9rem;
-    font-weight: 600 !important;
+    font-weight: 500 !important;
     color: var(--on-solid);
     background: var(--danger) !important;
     border: 0;
@@ -1104,7 +1103,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 .btn-sm {
     padding: 6px var(--space-sm);
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--brand);
     background: var(--brand-tint);
     border: 0;
@@ -1133,7 +1132,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 }
 .scene-list > *:hover { background: var(--surface-alt); }
 .scene-list > .active,
-.scene-list > .selected { background: var(--brand-tint); box-shadow: inset 3px 0 0 var(--brand); }
+.scene-list > .selected { background: var(--brand-tint); }
 
 .loading-text {
     padding: var(--space-lg) var(--space-sm);
@@ -1159,7 +1158,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     gap: 6px;
     padding: 9px var(--space-md);
     font-size: .9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border: 0;
@@ -1183,7 +1182,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 #addAccountFormContainer h4 { margin-top: 0; }
 #addAccountForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-sm); align-items: end; }
 .acct-field { position: relative; display: flex; flex-direction: column; gap: var(--space-2xs); }
-.acct-field > label { font-size: .78rem; font-weight: 600; color: var(--ink-soft); }
+.acct-field > label { font-size: .78rem; font-weight: 500; color: var(--ink-soft); }
 .acct-field .loginTogglePwd { top: 26px; }
 .acct-field input[type="password"] { padding-right: 42px; }
 .acct-field-actions { display: flex; gap: var(--space-xs); align-items: center; }
@@ -1207,7 +1206,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 }
 #tableContainer th {
     font-size: .82rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
     background: var(--surface-alt);
     font-variant-numeric: tabular-nums;
@@ -1231,7 +1230,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     margin-right: 6px;
     padding: 6px var(--space-sm);
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--brand);
     background: var(--brand-tint);
     border: 0;
@@ -1251,7 +1250,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     display: inline-block;
     padding: var(--space-3xs) 10px;
     font-size: .78rem;
-    font-weight: 600;
+    font-weight: 500;
     border-radius: 999px;
 }
 .badge-approved { color: var(--success); background: var(--success-tint); }
@@ -1295,7 +1294,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
 #panelTagEditor, #panelObservations,
 #panelReports, #panelProcedures, #panelDashboard {
     font-size: 1.1rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
 }
 
@@ -1329,7 +1328,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     border: 1px solid var(--media-wash-4);
     border-radius: 6px;
     font-size: 16px;
-    font-weight: bold;
+    font-weight: 500;
     display: grid;
     place-items: center;
     cursor: pointer;
@@ -1408,7 +1407,7 @@ html[data-theme="dark"] #btnThemeToggle .theme-switch-knob {
     padding: 9px var(--space-md);
     font: inherit;
     font-size: .9rem;
-    font-weight: 700;
+    font-weight: 500;
     color: var(--on-solid);
     border: 0;
     border-radius: var(--radius-sm);
@@ -1498,7 +1497,7 @@ button:disabled {
 }
 .nav-link-text { min-width: 0; }
 .nav-link-title {
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1557,7 +1556,7 @@ button:disabled {
     display: block;
     margin-bottom: 6px;
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
 }
 .nl-coords {
@@ -1587,7 +1586,7 @@ button:disabled {
     flex: 1;
     padding: 9px var(--space-md);
     font-size: .9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border: 0;
@@ -1708,7 +1707,7 @@ button:disabled {
     gap: 6px;
     padding: var(--space-3xs) 9px;
     font-size: .75rem;
-    font-weight: 600;
+    font-weight: 500;
     border-radius: 999px;
 }
 .obs-badge-type { color: var(--ink-soft); background: var(--surface-alt); border: 1px solid var(--border); }
@@ -1741,7 +1740,7 @@ button:disabled {
 }
 .obs-meta dt { font-size: .78rem; font-weight: 500; color: var(--ink-faint); }
 .obs-meta dd { margin: 0; font-size: .88rem; word-break: break-word; }
-.obs-meta dd.is-overdue { font-weight: 600; color: var(--danger); }
+.obs-meta dd.is-overdue { font-weight: 500; color: var(--danger); }
 
 /* Form observation */
 .obs-form-panel {
@@ -1798,7 +1797,7 @@ button:disabled {
 .obs-media-preview-item { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px var(--space-xs); font-size: .8rem; color: var(--ink); background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .obs-media-preview-item.obs-media-pending { border-color: var(--brand); background: var(--brand-tint); }
 .obs-media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-.obs-media-new-badge { padding: 1px 6px; font-size: .68rem; font-weight: 600; color: var(--on-solid); background: var(--brand); border-radius: 999px; }
+.obs-media-new-badge { padding: 1px 6px; font-size: .68rem; font-weight: 500; color: var(--on-solid); background: var(--brand); border-radius: 999px; }
 .obs-media-remove { margin-left: var(--space-3xs); padding: 0 var(--space-2xs); font-size: .85rem; line-height: 1; color: var(--danger); background: none; border: 0; cursor: pointer; }
 .obs-media-remove:hover { transform: scale(1.15); }
 
@@ -1825,7 +1824,7 @@ button:disabled {
     flex: 1;
     padding: 9px var(--space-md);
     font-size: .9rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border: 0;
@@ -1857,7 +1856,7 @@ button:disabled {
     place-items: center;
     width: 30px;
     height: 30px;
-    font: 700 15px/1 var(--font);
+    font: 500 15px/1 var(--font);
     /* Pin temuan menempel di atas foto panorama, bukan di atas permukaan tema:
        isiannya dikunci ke tangga gelap supaya tinta putihnya selalu terbaca
        di tema terang maupun gelap. */
@@ -1975,7 +1974,7 @@ button:disabled {
     align-items: center;
     gap: var(--space-xs);
     font-size: .82rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ink-soft);
     font-variant-numeric: tabular-nums;
 }
@@ -2053,13 +2052,13 @@ button:disabled {
     background: var(--brand-deep);
 }
 .atlas-tag-icon { font-size: 14px; }
-.atlas-tag-label { font-weight: 600; }
+.atlas-tag-label { font-weight: 500; }
 
 /* Badge nilai live PI pada hotspot */
 .hs-pi-badge {
     margin-left: 6px;
     padding: 1px 7px;
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     border-radius: 999px;
     background: var(--brand-tint);
@@ -2086,13 +2085,13 @@ button:disabled {
     margin-left: 6px;
     padding: 0 6px;
     font-size: .65rem;
-    font-weight: 700;
+    font-weight: 500;
     border-radius: 999px;
     background: var(--amber-tint);
     color: var(--amber);
     vertical-align: middle;
 }
-.pi-timestamp.is-stale { color: var(--amber); font-weight: 600; }
+.pi-timestamp.is-stale { color: var(--amber); font-weight: 500; }
 
 /* ============================================================
    INFO TAG — window detail (modal terpusat, latar redup)
@@ -2129,7 +2128,7 @@ button:disabled {
 .tag-popup-icon { font-size: 1.3rem; }
 .tag-popup-title {
     flex: 1;
-    font-weight: 700;
+    font-weight: 500;
     font-size: .98rem;
     overflow-wrap: anywhere;
 }
@@ -2164,7 +2163,7 @@ button:disabled {
 .popup-desc-table th {
     background: var(--surface-alt);
     color: var(--ink);
-    font-weight: 600;
+    font-weight: 500;
 }
 .tag-popup-link {
     display: inline-flex;
@@ -2173,7 +2172,7 @@ button:disabled {
     margin-top: 10px;
     padding: 7px var(--space-sm);
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--on-solid);
     background: var(--brand);
     border-radius: var(--radius-sm);
@@ -2209,7 +2208,7 @@ button:disabled {
     gap: 5px;
     padding: 6px var(--space-sm);
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--brand);
     text-align: center;
     background: var(--brand-tint);
@@ -2231,7 +2230,7 @@ button:disabled {
 .pi-value-row { margin-top: var(--space-xs); display: flex; align-items: baseline; gap: var(--space-xs); }
 .pi-value {
     font-size: 1.45rem;
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
@@ -2239,7 +2238,7 @@ button:disabled {
     margin-top: 6px;
     font-size: .72rem;
     color: var(--ink-faint);
-    font-family: monospace;
+    font-family: var(--font-measured);
     overflow-wrap: anywhere;
 }
 .pi-timestamp { margin-top: var(--space-3xs); font-size: .75rem; color: var(--ink-faint); }
@@ -2254,7 +2253,7 @@ button:disabled {
     margin-left: var(--space-2xs);
     padding: 1px 7px;
     font-size: .7rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--heading);
     background: var(--brand-tint);
     border-radius: 999px;
@@ -2274,7 +2273,7 @@ button:disabled {
 .pi-preview-value {
     flex: 1;
     font-size: 1rem;
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--heading);
 }
@@ -2352,7 +2351,7 @@ button:disabled {
     margin-top: 10px;
     padding: var(--space-xs) var(--space-sm);
     font-size: .85rem;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--amber);
     background: var(--amber-tint);
     border: 1px solid var(--amber);
@@ -2368,8 +2367,7 @@ button:disabled {
 }
 .te-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .82rem; font-variant-numeric: tabular-nums; }
 .te-table th {
-    position: sticky;
-    top: 0;
+    /* tabel penyunting tag lama; tidak dipakai markup sekarang, sticky dicabut (56) */
     z-index: 2;
     padding: 11px var(--space-xs);
     text-align: left;
@@ -2427,7 +2425,7 @@ button:disabled {
 
 
 /* Halaman Nav Links: label scene di toolbar */
-.nlx-scene-label { font-size: .78rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+.nlx-scene-label { font-size: .78rem; font-weight: 500; color: var(--ink-soft); white-space: nowrap; }
 
 /* ============================================================
    DATA MANAGER — toggle mode, modal edit, pengaturan PI
@@ -2494,7 +2492,7 @@ button:disabled {
 
 /* Galeri media observation — pratinjau tile ala Google Drive */
 .dm-media-gallery { width: min(680px, 100%); }
-.dm-media-btn { padding: var(--space-2xs) 10px; font-size: .85rem; font-weight: 600; color: var(--brand); }
+.dm-media-btn { padding: var(--space-2xs) 10px; font-size: .85rem; font-weight: 500; color: var(--brand); }
 .dm-media-btn:disabled { color: var(--ink-faint); font-weight: 400; }
 .dm-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .dm-media-grid.hidden { display: none; }
@@ -2634,7 +2632,7 @@ button:disabled {
     border-radius: 999px;
     transition: transform .6s cubic-bezier(.22, 1, .36, 1);
 }
-.dash-bar-value { text-align: right; font-weight: 700; color: var(--heading); width: 32px; flex-shrink: 0; }
+.dash-bar-value { text-align: right; font-weight: 500; color: var(--heading); width: 32px; flex-shrink: 0; }
 
 .dash-ring-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .dash-mini-stats {
@@ -2657,12 +2655,12 @@ button:disabled {
 .dash-mini-stat span { display: block; font-size: 20px; font-weight: 800; color: var(--heading); line-height: 1.1; }
 .dash-section-sub { font-size: 13px; font-weight: 500; color: var(--ink-faint); margin: var(--space-sm) 0 var(--space-xs); }
 .dash-ring { width: 128px; height: 128px; flex-shrink: 0; }
-.dash-ring-total { font-size: 22px; font-weight: 700; fill: var(--brand-deep); }
+.dash-ring-total { font-size: 22px; font-weight: 500; fill: var(--brand-deep); }
 .dash-legend { flex: 1; min-width: 130px; }
 .dash-legend-row { display: flex; align-items: center; gap: var(--space-xs); font-size: 12px; margin-bottom: 6px; }
 .dash-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 .dash-legend-name { color: var(--ink-soft); flex: 1; }
-.dash-legend-value { font-weight: 700; color: var(--heading); }
+.dash-legend-value { font-weight: 500; color: var(--heading); }
 
 .dash-activity-list { display: flex; flex-direction: column; gap: var(--space-xs); max-height: 320px; overflow-y: auto; }
 .dash-activity-item {
@@ -2685,7 +2683,7 @@ button:disabled {
     background: var(--surface);
 }
 .dash-act-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.dash-act-title { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-act-title { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-act-meta { font-size: 11px; color: var(--ink-faint); margin-top: var(--space-3xs); }
 
 
@@ -2721,7 +2719,7 @@ button:disabled {
     gap: 10px;
     padding: 11px 13px;
     font-size: .86rem;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.35;
     background: var(--surface);
     border: 1px solid var(--brand);
@@ -2781,7 +2779,7 @@ button:disabled {
 .atlas-confirm-title { margin: 0 0 var(--space-xs); font-size: 1rem; color: var(--heading); }
 .atlas-confirm-message { margin: 0 0 18px; font-size: .88rem; line-height: 1.5; color: var(--ink-soft); white-space: pre-line; }
 .atlas-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.atlas-prompt-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; font-size: .82rem; font-weight: 600; color: var(--ink-soft); }
+.atlas-prompt-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; font-size: .82rem; font-weight: 500; color: var(--ink-soft); }
 .atlas-prompt-field input { width: 100%; font-size: .9rem; }
 
 /* ============================================================

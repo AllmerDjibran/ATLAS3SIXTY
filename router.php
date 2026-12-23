@@ -2,8 +2,9 @@
 // ==========================================
 // ROUTER untuk server bawaan PHP:  php -S localhost:8000 router.php
 // Menolak akses langsung ke file/folder sensitif (database, dokumen Reports,
-// dotfile seperti .git/.htaccess, file .md/.db). Request lain dilayani seperti
-// biasa. Padanan untuk Apache ada di .htaccess.
+// buku panduan di docs/, dotfile seperti .git/.htaccess, file .md/.db). Request
+// lain dilayani seperti biasa. Padanan untuk Apache ada di .htaccess.
+// Buku panduan disajikan sesuai peran lewat helpManual.php (sesi approved).
 // ==========================================
 $root = __DIR__;
 $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/');
@@ -27,7 +28,7 @@ if (preg_match('#(^|/)router\.php$#i', $path)) {
 
 function atlasRouterIsBlocked(string $path, string $root): bool {
     // Pola nama (tidak peduli huruf besar/kecil, mengikuti filesystem Windows)
-    if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;
+    if (preg_match('#(^|/)(database|data|docs|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;
     if (preg_match('#(^|/)\.#', $path)) return true;                        // dotfile / dotfolder
     if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', rtrim($path, '/. '))) return true;
     // Folder uploads hanya untuk media; jangan pernah mengeksekusi skrip di sana.
@@ -40,7 +41,7 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
     $real = realpath($root . $path);
     if ($real !== false) {
         $rel = str_replace('\\', '/', substr($real, strlen(realpath($root))));
-        if (preg_match('#(^|/)(database|data|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
+        if (preg_match('#(^|/)(database|data|docs|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
         if (preg_match('#(^|/)\.#', $rel)) return true;
         if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', $rel)) return true;
         if (preg_match('#^/?(tests|tools)/#i', $rel) && !preg_match('#^/?tests/fixtures/tile\.png$#i', $rel)) return true;
