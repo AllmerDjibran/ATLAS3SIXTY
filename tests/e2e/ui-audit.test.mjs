@@ -292,6 +292,288 @@ test('Tautan: gagal hapus mempertahankan detail dan berhasil hapus memperbarui d
   assert.deepEqual(errors(), []);
 });
 
+test('PERF-TAUTAN: daftar panjang dirender bertahap tanpa listener per baris, dan ganti pilihan hanya menyentuh dua baris', async () => {
+  // Data demo diperbanyak di browser (database tidak disentuh): 12 scene demo + 400 scene sintetis yang berantai.
+  // Dulu 930 baris + 930 opsi dirender dalam satu innerHTML, setiap klik baris membangun ulang seluruh halaman,
+  // dan setiap baris punya onclick + onkeydown sendiri: halaman terasa macet di data nyata.
+  const EXTRA = 400;
+  await page.eval((extraCount) => {
+    const original = window.atlasApi;
+    window.atlasApi = async (url, ...rest) => {
+      const r = await original(url, ...rest);
+      if (r.status !== 'success') return r;
+      if (url === 'getScenes.php') {
+        const base = r.data[0];
+        const extra = Array.from({ length: extraCount }, (_, i) => ({ ...base, id: 900000 + i, scene_id: `syn_${i}`, title: `Synthetic ${i}` }));
+        return { ...r, data: [...r.data, ...extra] };
+      }
+      if (url === 'navLinkController.php?all=1') {
+        const extra = Array.from({ length: extraCount - 1 }, (_, i) => ({ id: 900000 + i, scene_id: 900000 + i, target_scene_id: 900001 + i, label: `to ${i + 1}`, yaw: 10, scene_code: `syn_${i}`, target_scene_name: `syn_${i + 1}` }));
+        return { ...r, data: [...r.data, ...extra] };
+      }
+      return r;
+    };
+    // Jumlah baris pada render pertama tabel (sebelum potongan berikutnya ditambahkan).
+    window.linkFirstRows = null;
+    const mo = new MutationObserver(() => {
+      const tbody = document.querySelector('#linkTable tbody');
+      if (tbody && window.linkFirstRows === null) { window.linkFirstRows = tbody.rows.length; mo.disconnect(); }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }, EXTRA);
+  await route('tautan');
+  const total = await page.eval(() => Number(/of (\d+) scenes/.exec(document.querySelector('#linkCount').textContent)[1]));
+  assert.ok(total > 400, `jumlah scene ${total}`);
+  await page.waitFor((n) => document.querySelectorAll('#linkTable tbody tr').length === n, { timeout: 20000 }, total);
+  const first = await page.eval(() => window.linkFirstRows);
+  assert.ok(first > 0 && first < total, `render pertama ${first} dari ${total} baris`);
+  // Urutan baris tetap urutan id, dan hitungan "N of M" sesuai data.
+  const list = await page.eval(() => {
+    const ids = [...document.querySelectorAll('#linkTable tbody tr')].map((tr) => Number(tr.dataset.sel));
+    return { sorted: ids.every((id, i) => i === 0 || ids[i - 1] < id), count: document.querySelector('#linkCount').textContent };
+  });
+  assert.deepEqual(list, { sorted: true, count: `${total} of ${total} scenes` });
+
+  // Tidak ada listener per baris (klik/Enter lewat delegasi pada tabel).
+  const { result: rowRef } = await page.send('Runtime.evaluate', { expression: 'document.querySelector("#linkTable tbody tr:last-child")' });
+  const { listeners } = await page.send('DOMDebugger.getEventListeners', { objectId: rowRef.objectId });
+  assert.deepEqual(listeners.map((l) => l.type), [], 'baris tidak punya listener sendiri');
+  assert.equal(await page.eval(() => [...document.querySelectorAll('#linkTable tbody tr')].every((tr) => tr.onclick === null && tr.onkeydown === null)), true);
+
+  // Opsi filter Scene diisi saat kontrol difokus, bukan saat halaman dibuka.
+  assert.ok(await page.eval(() => document.querySelector('#linkScene').options.length) <= 2, 'opsi Scene belum diisi sebelum fokus');
+  assert.equal(await page.eval(() => { const s = document.querySelector('#linkScene'); s.focus(); const n = s.options.length; s.blur(); return n; }), total + 1);
+
+  // Klik dan Enter pada baris: hanya aria-current dua baris yang berubah; tabel dan kalimat pembuka tetap.
+  const touched = await page.eval(() => {
+    const tbody = document.querySelector('#linkTable tbody');
+    const sub = document.querySelector('.page-head .sub');
+    const records = [];
+    const mo = new MutationObserver((list) => records.push(...list));
+    mo.observe(tbody, { attributes: true, childList: true, subtree: true, characterData: true });
+    mo.observe(sub, { childList: true, subtree: true, characterData: true });
+    const rows = [...tbody.rows].filter((tr) => tr.getAttribute('aria-current') !== 'true');
+    rows[300].click();
+    rows[350].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    records.push(...mo.takeRecords());
+    mo.disconnect();
+    return {
+      records: records.map((r) => `${r.type}:${r.attributeName || ''}`),
+      selected: rows[350].getAttribute('aria-current'),
+      heading: document.querySelector('#h-tl').textContent,
+      expected: rows[350].cells[0].querySelector('span:not(.plate)').textContent,
+    };
+  });
+  assert.deepEqual(touched.records, ['attributes:aria-current', 'attributes:aria-current', 'attributes:aria-current', 'attributes:aria-current']);
+  assert.equal(touched.selected, 'true');
+  assert.equal(touched.heading, touched.expected);
+
+  // Cari tersimpan antar-kunjungan: baris yang menyusul bertahap ikut tersaring, hitungan dari data.
+  await page.eval(() => { const i = document.querySelector('#linkQ'); i.value = 'syn_1'; i.dispatchEvent(new Event('input')); });
+  await route('akun');
+  await route('tautan');
+  await page.waitFor((n) => document.querySelectorAll('#linkTable tbody tr').length === n, { timeout: 20000 }, total);
+  const filtered = await page.eval(() => ({
+    visible: [...document.querySelectorAll('#linkTable tbody tr')].filter((tr) => !tr.hidden).map((tr) => tr.dataset.q),
+    count: document.querySelector('#linkCount').textContent,
+  }));
+  // syn_1, syn_10..19, syn_100..199
+  assert.equal(filtered.visible.length, 111);
+  assert.ok(filtered.visible.every((q) => q.toLowerCase().includes('syn_1')));
+  assert.equal(filtered.count, `111 of ${total} scenes`);
+  await page.eval(() => { const i = document.querySelector('#linkQ'); i.value = ''; i.dispatchEvent(new Event('input')); });
+  assert.deepEqual(errors(), []);
+});
+
+test('PERF-TAG: daftar tag panjang tanpa baris detail eager atau listener per sel, filter dan Discard tanpa parse ulang, PI hanya menulis sel yang berubah', async () => {
+  // Data demo diperbanyak di browser (database tidak disentuh): 21 tag demo + 300 tag sintetis.
+  // Dulu setiap buka, cari, filter, dan Discard mem-parse ulang seluruh halaman (sekitar 1,4 MB HTML pada
+  // 288 tag nyata, 70% di baris detail tersembunyi) dan memasang ulang hampir 5 ribu listener: halaman terasa macet.
+  const EXTRA = 300;
+  await page.eval((extraCount) => {
+    const original = window.atlasApi;
+    window.piBatches = 0;
+    window.tagIds = null;
+    window.atlasApi = async (url, ...rest) => {
+      const u = String(url);
+      if (u.startsWith('piController.php?action=settings')) return { status: 'success', data: { pollInterval: 5, staleMinutes: 5 } };
+      if (u.startsWith('piController.php?action=batch')) {
+        window.piBatches++;
+        return { status: 'success', data: rest[0].json.paths.map((p) => ({ piTag: p, value: null, timestamp: null, uom: '', status: 'Error', code: 'E-511', error: 'PI batch failed: uji' })) };
+      }
+      if (u === 'getScenes.php') window.sceneParams = rest[0] && rest[0].params;
+      const r = await original(url, ...rest);
+      if (u === 'tagController.php?all=1' && r.status === 'success') {
+        const base = r.data[0];
+        const extra = Array.from({ length: extraCount }, (_, i) => ({ ...base, id: 900000 + i, label: `SYN-${i}`, description: `Synthetic ${i}`, pi_tag: null, datasheet_url: null }));
+        // Label nyata berupa nama peralatan beberapa kata (data live: "Emergency Push Button").
+        extra[0].label = 'Emergency Push Button';
+        const data = [...r.data, ...extra];
+        window.tagIds = data.map((t) => t.id);
+        return { ...r, data };
+      }
+      return r;
+    };
+    // Jumlah baris pada render pertama tabel (sebelum potongan berikutnya ditambahkan).
+    window.tagFirstRows = null;
+    const mo = new MutationObserver(() => {
+      const tbody = document.querySelector('#tagTable tbody');
+      if (tbody && window.tagFirstRows === null) { window.tagFirstRows = tbody.querySelectorAll(':scope > tr:not(.tag-more)').length; mo.disconnect(); }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }, EXTRA);
+  await route('tag');
+  const total = await page.eval(() => window.tagIds.length);
+  assert.ok(total > 300, `jumlah tag ${total}`);
+  assert.deepEqual(await page.eval(() => window.sceneParams), { fields: 'list' }, 'halaman tag hanya meminta kolom daftar scene');
+  const mainRows = () => [...document.querySelectorAll('#tagTable tbody > tr:not(.tag-more)')];
+  await page.waitFor((n) => document.querySelectorAll('#tagTable tbody > tr:not(.tag-more)').length === n, { timeout: 20000 }, total);
+  const first = await page.eval(() => window.tagFirstRows);
+  assert.ok(first > 0 && first < total, `render pertama ${first} dari ${total} baris`);
+  assert.equal(await page.eval(() => document.querySelector('#appSheet .toolbar .count').textContent), `${total} of ${total} tags`);
+
+  // Baris detail hanya kerangka kosong sampai chevron diklik; tidak ada kontrol tersembunyi.
+  const dom = await page.eval(() => {
+    const more = [...document.querySelectorAll('#tagTable tr.tag-more')];
+    return {
+      more: more.length,
+      empty: more.every((tr) => tr.hidden && !tr.firstChild && tr.id === 'more-' + tr.previousElementSibling.querySelector('[data-more]').dataset.more),
+      selects: document.querySelectorAll('#tagTable select').length,
+      perTag: Math.round(document.querySelectorAll('#tagTable tbody *').length / more.length),
+      order: [...document.querySelectorAll('#tagTable [data-more]')].map((b) => Number(b.dataset.more)).join() === window.tagIds.join(),
+    };
+  });
+  assert.deepEqual({ ...dom, perTag: dom.perTag < 40 }, { more: total, empty: true, selects: 0, perTag: true, order: true }, `elemen per tag ${dom.perTag}`);
+
+  // Tidak ada listener per sel/tombol (input, klik chevron, label tag lewat delegasi pada lembar kerja).
+  const last = 900000 + EXTRA - 1;
+  for (const selector of [`#d-${last}`, `[data-more="${last}"]`, `[data-open-tag="${last}"]`, `#ds-${last}`]) {
+    const { result } = await page.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` });
+    const { listeners } = await page.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+    assert.deepEqual(listeners.map((l) => l.type), [], `${selector} tidak punya listener sendiri`);
+  }
+
+  // PI: siklus pertama langsung menulis sel (galat + kode).
+  await page.waitFor(() => window.piBatches >= 1 && document.querySelectorAll('#tagTable td[data-pi] .neg').length >= 2, { timeout: 15000 });
+
+  // Chevron membangun baris detail saat pertama dibuka (field dan label sama seperti dulu), lalu menutupnya lagi.
+  const mid = 900150;
+  await page.click(`[data-more="${mid}"]`);
+  const opened = await page.eval((id) => {
+    const b = document.querySelector(`[data-more="${id}"]`), row = document.querySelector(`#more-${id}`);
+    return {
+      expanded: b.getAttribute('aria-expanded'), controls: b.getAttribute('aria-controls'), hidden: row.hidden,
+      fields: [...row.querySelectorAll('.field > label')].map((l) => l.getAttribute('for').replace(`-${id}`, '')).join(),
+      icons: row.querySelectorAll(`#mi-${id} option`).length, label: row.querySelector(`#ml-${id}`).value,
+      chevron: (() => { const d = document.createElement('span'); d.innerHTML = atlasIcon('chevron-down', 14); return b.innerHTML === d.innerHTML; })(),
+    };
+  }, mid);
+  assert.deepEqual(opened, { expanded: 'true', controls: `more-${mid}`, hidden: false, fields: 'ml,mi,me,mt,ms,mlc,mp,mu,mv,mb,mk', icons: 24, label: `SYN-${mid - 900000}`, chevron: true });
+  await page.click(`[data-more="${mid}"]`);
+  assert.deepEqual(await page.eval((id) => [document.querySelector(`#more-${id}`).hidden, document.querySelector(`[data-more="${id}"]`).getAttribute('aria-expanded')], mid), [true, 'false']);
+
+  // Draf di sel utama dan di baris detail.
+  await page.type('#d-900010', 'Draft value');
+  await page.click('[data-more="900020"]');
+  await page.type('#ml-900020', 'SYN-X');
+  assert.equal(await page.eval(() => document.querySelector('#stageCount').textContent), '2 unsaved changes');
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('#tagTable .changed')].map((el) => el.id)), ['d-900010', 'ml-900020']);
+
+  // Cari: tabel dan baris yang sama dipakai ulang, baris detail tertutup, hitungan dari data, draf tetap.
+  const search = await page.eval(async () => {
+    const refs = { table: document.querySelector('#tagTable'), results: document.querySelector('#tagResults'), row20: document.querySelector('[data-more="900020"]').closest('tr'), row10: document.querySelector('[data-more="900010"]').closest('tr') };
+    const input = document.querySelector('#tagQ');
+    input.focus(); input.value = 'syn-2'; input.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 400));
+    const rows = [...document.querySelectorAll('#tagTable tbody > tr:not(.tag-more)')];
+    return {
+      same: refs.table === document.querySelector('#tagTable') && refs.results === document.querySelector('#tagResults') && refs.row20 === document.querySelector('[data-more="900020"]').closest('tr'),
+      focus: document.activeElement === input,
+      count: document.querySelector('#appSheet .toolbar .count').textContent,
+      visible: rows.length,
+      match: rows.every((tr) => /syn-2/i.test(tr.querySelector('.plate').textContent)),
+      detailClosed: document.querySelector('#more-900020').hidden && document.querySelector('[data-more="900020"]').getAttribute('aria-expanded') === 'false',
+      draftGone: !document.querySelector('#d-900010') && !refs.row10.isConnected,
+    };
+  });
+  // SYN-2, SYN-20..29, SYN-200..299
+  assert.deepEqual(search, { same: true, focus: true, count: `111 of ${total} tags`, visible: 111, match: true, detailClosed: true, draftGone: true });
+
+  // Tidak ada yang cocok: empty state dan Clear filters dengan teks sama seperti dulu; Clear mengembalikan semua baris berurutan.
+  const none = await page.eval(async () => {
+    const input = document.querySelector('#tagQ');
+    input.value = 'zzx-none'; input.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 400));
+    return { text: document.querySelector('#tagResults .empty .grow').textContent, clear: document.querySelector('#tagClear').textContent, table: !!document.querySelector('#tagTable') };
+  });
+  assert.deepEqual(none, { text: 'No tags match "zzx-none".', clear: 'Clear filters', table: false });
+  await page.click('#tagClear');
+  // Semua baris kembali (bertahap bila banyak), elemen baris yang sama dipasang ulang.
+  await page.waitFor((n) => document.querySelectorAll('#tagTable tbody > tr:not(.tag-more)').length === n, { timeout: 20000 }, total);
+  const back = await page.eval(() => ({
+    q: document.querySelector('#tagQ').value,
+    count: document.querySelector('#appSheet .toolbar .count').textContent,
+    order: [...document.querySelectorAll('#tagTable [data-more]')].map((b) => Number(b.dataset.more)).join() === window.tagIds.join(),
+    draft: [document.querySelector('#d-900010').value, document.querySelector('#d-900010').classList.contains('changed'), document.querySelector('#ml-900020').value],
+    stage: document.querySelector('#stageCount').textContent,
+  }));
+  assert.deepEqual(back, { q: '', count: `${total} of ${total} tags`, order: true, draft: ['Draft value', true, 'SYN-X'], stage: '2 unsaved changes' });
+
+  // Discard: sel kembali ke nilai asli tanpa membangun ulang baris; stagebar hilang.
+  const discard = await page.eval(() => {
+    const tbody = document.querySelector('#tagTable tbody');
+    const records = [];
+    const mo = new MutationObserver((list) => records.push(...list));
+    mo.observe(tbody, { childList: true });
+    document.querySelector('#stageDiscard').click();
+    records.push(...mo.takeRecords());
+    mo.disconnect();
+    return {
+      added: records.reduce((a, r) => a + r.addedNodes.length + r.removedNodes.length, 0),
+      values: [document.querySelector('#d-900010').value, document.querySelector('#ml-900020').value],
+      changed: document.querySelectorAll('#tagTable .changed').length,
+      bar: document.querySelector('#stageBar').hidden,
+      closed: document.querySelector('#more-900020').hidden,
+    };
+  });
+  assert.deepEqual(discard, { added: 0, values: ['Synthetic 10', 'SYN-20'], changed: 0, bar: true, closed: true });
+  await page.waitFor(() => [...document.querySelectorAll('.atlas-toast, #atlasToastContainer > *')].some((t) => /Changes discarded\./.test(t.textContent)));
+
+  // Siklus PI berikutnya (galat sama, semua baris terpasang) tidak menulis ulang sel.
+  await page.eval(() => {
+    window.piFrom = window.piBatches;
+    window.piWrites = [];
+    window.piMo = new MutationObserver((list) => window.piWrites.push(...list.filter((r) => r.target.nodeType === 1 && r.target.closest('td[data-pi]'))));
+    window.piMo.observe(document.querySelector('#tagTable tbody'), { childList: true, characterData: true, subtree: true });
+  });
+  await page.waitFor(() => window.piBatches > window.piFrom, { timeout: 15000 });
+  await page.eval(() => new Promise((r) => setTimeout(r, 100)));
+  assert.equal(await page.eval(() => { window.piMo.disconnect(); return window.piWrites.length; }), 0);
+  assert.ok(await page.eval(() => document.querySelectorAll('#tagTable td[data-pi] .neg').length) >= 2, 'sel PI tetap menampilkan galat');
+
+  // Label beberapa kata patah di spasi sehingga tabel tetap muat di regionnya (dulu kolom Tag melebar
+  // sepanjang label dan kolom kanan terpotong); nomor tag tanpa spasi tetap satu baris.
+  try {
+    for (const width of [375, 641]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      const fit = await page.eval(() => {
+        const t = document.querySelector('#tagTable'), sheet = document.querySelector('#appSheet');
+        const h = (id) => document.querySelector(`[data-open-tag="${id}"]`).getBoundingClientRect().height;
+        return {
+          fits: t.getBoundingClientRect().right <= t.parentElement.getBoundingClientRect().right + 1,
+          noSideScroll: sheet.scrollWidth <= sheet.clientWidth,
+          wraps: h(900000) > h(900001) * 1.5,
+          idOneLine: h(900001) < 30,
+        };
+      });
+      assert.deepEqual(fit, { fits: true, noSideScroll: true, wraps: true, idOneLine: true }, `${width}px`);
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  assert.deepEqual(errors(), []);
+});
+
 test('BUG-24: Ringkasan tidak overflow pada empat lebar layar', async () => {
   for (const width of [1440, 1024, 768, 390]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });

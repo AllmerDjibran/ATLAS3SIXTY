@@ -439,6 +439,9 @@ html {
   .page-table { padding-inline: var(--space-sm); }
   table.data td, table.data th { white-space: normal; }
   #linkTable td:first-child > span:not(.plate) { display: block; margin-left: 0 !important; margin-top: var(--space-3xs); }
+  #linkTable th:nth-child(2) { width: 40px; }
+  #linkTable th:nth-child(3) { width: 32px; }
+  #linkTable th:nth-child(4) { width: 24%; }
   #obsTable th:nth-child(2), #obsTable td:nth-child(2) { display: none; }
   #tagTable th:nth-child(3), #tagTable td:nth-child(3),
   #tagTable th:nth-child(4), #tagTable td:nth-child(4),

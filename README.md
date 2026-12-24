@@ -1271,3 +1271,41 @@ version 17.3.0
 - **buku panduan**: `docs/MANUAL_BOOK.md` dan turunannya diperbarui untuk label yang berubah. Satu baris terakhir belum masuk DOCX karena python-docx tidak tersedia; jalankan `python docs/tools/build_manual_books.py`
 - **perlu konfirmasi**: viewport 615 px di ponsel, sesi berakhir saat koneksi putus, persetujuan akun hanya berdasarkan username, foto contoh di layar masuk, ikon merek, noindex, kontak admin di layar tunggu, dan resolusi panorama untuk ponsel. Rinciannya ada di `AUDIT.md`
 - **verifikasi**: unit JS **29/29**, CSS skin **6/6**, pemindai teks Inggris bersih, kode galat identik dengan baseline (**353** pesan), API **532/532**, e2e **156/156** (termasuk tes baru untuk skip link, drawer, kartu detail, konfirmasi peran, pemberitahuan PI, pratinjau penuh, dan lebar tabel). Angka performa adalah lab satu mesin, bukan Lighthouse atau data lapangan
+
+version 17.3.1
+- **Scene links dan Equipment tags tidak lagi macet saat dibuka**: masalah ini diukur dengan salinan data live (930 scene, 829 tautan, 288 tag) di database uji sekali pakai. Penyebabnya ada di browser, bukan di server. Setiap kali halaman dibuka, baris diklik, atau kata dicari, seluruh tabel dibangun ulang dan ribuan listener dipasang ulang. Scene links menyaring 829 tautan untuk setiap scene demi menghitung Out/In, sedangkan Equipment tags mem-parse sekitar 1,4 MB HTML (25 ribu elemen, 70% di antaranya baris detail yang tersembunyi)
+- **Scene links (`js/atlas/links-page.js`)**:
+  - Hitungan Out/In dibaca dari indeks `Map` yang dibangun sekali per perubahan data.
+  - Mengganti pilihan hanya memperbarui panel detail, tombol aksi, dan `aria-current` pada dua baris.
+  - Klik dan Enter pada baris memakai delegasi event, sehingga listener turun dari 1.928 menjadi 71.
+  - Daftar di atas 150 scene menampilkan 60 baris lebih dulu, lalu sisanya ditambahkan per frame.
+  - Opsi filter Scene baru diisi saat kontrolnya difokus.
+  - Tabel langsung digambar tanpa menunggu data tag/observation, yang hanya dipakai pita cakrawala.
+  - Menghapus tautan hanya menulis sel yang berubah.
+  - Halaman kini punya `unmount` yang menghentikan timer dan melepas pita.
+  - CSS: `#linkTable` memakai `table-layout: fixed`, dan kode scene yang lebih panjang dari kolomnya dipatahkan di dalam selnya.
+- **Equipment tags (`js/atlas/tags-page.js`)**:
+  - Tabel dibangun sekali per kunjungan. Cari, filter, dan Discard hanya melepas atau memasang baris yang sudah ada, atau mengembalikan sel yang berubah.
+  - Isi baris detail (chevron) baru dibangun saat pertama kali dibuka, sehingga elemen turun dari 25.169 menjadi 7.916.
+  - Event memakai delegasi pada lembar kerja, sehingga listener turun dari 4.956 menjadi 63.
+  - Baris ditampilkan bertahap: 60 baris dulu, lalu 80 baris per frame.
+  - Siklus PI hanya menulis sel yang isinya berubah.
+  - Parameter baru yang opsional, `getScenes.php?fields=list`, hanya mengirim id, kode, judul, dan area, sehingga respons turun dari 224 KB menjadi 61 KB. Tanpa parameter, `getScenes.php` tetap mengirim semua kolom.
+- **angka (lab satu mesin, median 5 run, lama → baru)**:
+  - CPU normal:
+    - Scene links: tabel tampil 230 → 113 ms, long task terpanjang 73 → 0 ms, klik baris 55 → 13 ms.
+    - Equipment tags: tabel tampil 160 → 95 ms, total blocking time 92 → 33 ms, cari 415 → 252 ms (termasuk jeda ketik 200 ms), Discard 266 → 16 ms.
+  - CPU 4× lebih lambat:
+    - Scene links: long task 401 → 146 ms, klik baris 212 → 33 ms.
+    - Equipment tags: long task 723 → 176 ms, cari 1.315 → 334 ms, Discard 1.253 → 80 ms.
+  - Pada CPU normal, waktu sampai semua baris terpasang hampir sama (300–330 ms) karena baris ditambahkan bertahap, tetapi halaman tetap responsif selama itu.
+- **tata letak Equipment tags dengan data nyata**:
+  - Label tag beberapa kata ("Emergency Push Button") membuat kolom Tag selebar 220 px, sehingga kolom kanan terpotong pada lebar 375–861 px. Kini label yang berspasi boleh patah di spasi (kelas `plate-wrap`), sedangkan nomor tag tanpa spasi (001-FV-0859) tetap satu baris.
+  - Pada 641–760 px, lebar minimum kolom Description dan Manufacturer turun dari 100 menjadi 80 px.
+- **belum berubah**:
+  - Mengosongkan kotak cari Scene links (menampilkan ulang sekitar 920 baris) masih memakan 57–72 ms pada CPU normal dan 317–421 ms pada CPU 4×.
+  - Daftar Observations di server masih memakan 24–46 ms karena memakai tabel sementara di disk (MariaDB 10.4).
+- **tes**:
+  - `ui-audit` mendapat tes PERF-TAUTAN dan PERF-TAG. Keduanya memakai data demo yang diperbanyak di browser tanpa menyentuh database, mencakup cek tabel tag muat di 375 dan 641 px, dan gagal pada kode lama.
+  - `api.sh` mendapat 4 pemeriksaan `getScenes.php?fields=list`.
+- **verifikasi**: unit JS **29/29**, CSS skin **6/6**, pemindai teks Inggris bersih, kode galat identik dengan baseline (**353** pesan, tanpa pesan baru), API **536/536**, e2e **158/158**. Database live hanya dibaca untuk menyalin data ke database uji. Tanpa commit/push

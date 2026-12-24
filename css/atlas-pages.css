@@ -1102,7 +1102,8 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
   #tagTable td:nth-child(4) { min-width: 110px; }
 }
 @media (min-width: 641px) and (max-width: 760px) {
-  #tagTable td:nth-child(2), #tagTable td:nth-child(4) { min-width: 100px; }
+  /* Nomor tag nyata (001-FV-0859) membuat kolom Tag ~138 px; 80 px menjaga tabel tetap muat sampai 641 px. */
+  #tagTable td:nth-child(2), #tagTable td:nth-child(4) { min-width: 80px; }
 }
 
 /* ---------- Prosedur ---------- */
@@ -1488,6 +1489,16 @@ table.data td .btn.sm:not(.primary):not(.text):hover { background: var(--surface
    tanpa membuat gulir dalam (clip, bukan hidden/auto, jadi thead sticky tetap menempel ke lembar). */
 .pane-split > .obs-list > .page-table, .pane-split > .links-table { overflow-x: clip; }
 .links-table table.data { min-width: 0; }
+/* Tautan scene: ratusan baris. Lebar kolom tetap (bukan diukur dari isi setiap sel) supaya mencari,
+   menyaring, dan baris yang ditambahkan bertahap tidak menata ulang seluruh tabel. Out/In hanya berisi
+   angka kecil; Notes kira-kira sebesar porsinya pada tata letak otomatis sebelumnya. */
+#linkTable { table-layout: fixed; }
+#linkTable th:nth-child(2) { width: 48px; }
+#linkTable th:nth-child(3) { width: 40px; }
+#linkTable th:nth-child(4) { width: 27%; }
+/* Lebar kolom tetap tidak ikut melebar: kode scene yang lebih panjang dari kolomnya dipatahkan di dalam
+   selnya, bukan menimpa kolom Out. */
+#linkTable td:first-child .plate { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 641px) {
   #obsTable td:first-child { width: 100%; max-width: 0; }
   #obsTable td:first-child .cell-truncate { max-width: none; }
@@ -1753,6 +1764,9 @@ details.disclose > :not(summary) { margin-bottom: var(--space-sm); }
 /* Tags: chevron dan pelat satu baris. */
 #tagTable td:first-child, .tag-table td:first-child { white-space: nowrap; }
 td .tag-more-btn + .plate, td .tag-more-btn { vertical-align: middle; }
+/* Label tag berisi spasi (mis. "Emergency Push Button") boleh patah di spasi supaya kolom Tag tidak melebarkan
+   tabel melewati regionnya; nomor tag tanpa spasi (001-FV-0859) tetap satu baris. */
+#tagTable .plate.plate-wrap { white-space: normal; }
 /* Scene: penyunting di region bernada; daftar di atas kertas. */
 .scene-config > #sceneForm { padding: var(--space-lg); }
 .scene-config > #sceneForm > .title-row { margin: 0 0 var(--space-md); padding: 0; }

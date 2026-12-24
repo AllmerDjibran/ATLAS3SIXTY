@@ -22,7 +22,10 @@ try {
     // GET tidak menulis sesi; lepas lock agar request paralel tidak antre.
     session_write_close();
 
-    $stmt =$pdo->query("SELECT * FROM scenes ORDER BY id DESC");
+    // ?fields=list: hanya kolom untuk daftar dan filter (id, kode, judul, area), dipakai halaman
+    // Equipment tags. Tanpa parameter tetap semua kolom seperti sebelumnya.
+    $columns = (($_GET['fields'] ?? '') === 'list') ? 'id, scene_id, title, area' : '*';
+    $stmt =$pdo->query("SELECT $columns FROM scenes ORDER BY id DESC");
     $scenes =$stmt->fetchAll(PDO::FETCH_ASSOC);
 
     echo json_encode([
