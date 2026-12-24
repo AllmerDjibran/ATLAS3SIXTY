@@ -22,10 +22,6 @@ const PI_REQUEST_BUDGET_SECONDS = 4;
 const PI_HTTP_TIMEOUT_SECONDS = 3;
 // Sambungan yang tidak terjawab diputus cepat agar batch paralel tetap singkat.
 const PI_CONNECT_TIMEOUT_SECONDS = 2;
-// Throttling aksi PI yang menghubungi server PI (test/batch): maksimal 10
-// permintaan per 60 detik untuk setiap sesi pengguna.
-const PI_RATE_LIMIT_MAX = 10;
-const PI_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 function piRespond($payload, $code = null) {
     httpRespond($payload, $code);
@@ -76,25 +72,6 @@ function piApproved() {
 
 function piIsAdmin() {
     return piApproved() && ($_SESSION['role'] ?? '') === 'admin';
-}
-
-/**
- * Catat satu permintaan PI untuk pengguna ini (jendela tetap 60 detik).
- * Return sisa detik bila batas terlampaui, atau null bila permintaan boleh jalan.
- */
-function piThrottleRetryAfter() {
-    $key = 'rate_pi_' . md5(($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1') . '_' . ($_SESSION['user'] ?? ''));
-    $now = time();
-    $bucket = $_SESSION[$key] ?? null;
-    if (!is_array($bucket) || $now - (int) ($bucket['start'] ?? 0) >= PI_RATE_LIMIT_WINDOW_SECONDS) {
-        $_SESSION[$key] = ['count' => 1, 'start' => $now];
-        return null;
-    }
-    if ((int) ($bucket['count'] ?? 0) >= PI_RATE_LIMIT_MAX) {
-        return max(1, PI_RATE_LIMIT_WINDOW_SECONDS - ($now - (int) $bucket['start']));
-    }
-    $_SESSION[$key]['count'] = (int) $bucket['count'] + 1;
-    return null;
 }
 
 function piSetting(PDO $pdo, $key, $default = '') {
@@ -533,20 +510,7 @@ if (!piApproved()) {
     piRespond(['status' => 'error', 'message' => 'Access denied. Your account has not been approved yet.'], 403);
 }
 
-// Throttling: aksi yang menghubungi server PI dibatasi 10 permintaan per menit
-// per pengguna. Klien menerima 429 + Retry-After dan kode E-512 (awalan pesan terdaftar
-// di errorCodes.php; dulu E-104 tertulis langsung, bentrok dengan kode sesi ganda). Aksi test
-// milik non-admin tidak dihitung karena akan ditolak 403 tanpa memanggil PI.
-if (($action === 'test' && piIsAdmin()) || ($method === 'POST' && $action === 'batch')) {
-    $piRetryAfter = piThrottleRetryAfter();
-    if ($piRetryAfter !== null) {
-        header('Retry-After: ' . $piRetryAfter);
-        piRespond([
-            'status' => 'error',
-            'message' => 'Too many PI requests. Try again in ' . $piRetryAfter . ' seconds.',
-        ], 429);
-    }
-}
+
 
 // Semua aksi PI hanya membaca sesi. Lepas lock sebelum curl: permintaan PI bisa
 // lambat dan tanpa ini polling sesi di tab lain ikut tertahan.
@@ -600,30 +564,44 @@ try {
             piRespond(['status' => 'error', 'message' => 'The default stale limit must be 1..10080 minutes.'], 422);
         }
 
-        piSetSetting($pdo, 'pi_base_url', $baseUrl);
-        piSetSetting($pdo, 'pi_username', trim($_POST['username'] ?? ''));
         $password = $_POST['password'] ?? '';
-        if ($password !== '' && $password !== PI_PASS_PLACEHOLDER) {
-            if (getenv('ATLAS_PI_PASSWORD') !== false && getenv('ATLAS_PI_PASSWORD') !== '') {
-                piRespond(['status' => 'error', 'message' => 'The PI password is managed through the ATLAS_PI_PASSWORD environment variable and cannot be changed here.'], 422);
-            }
-            piSetSetting($pdo, 'pi_password', $password);
+        $passwordChanged = $password !== '' && $password !== PI_PASS_PLACEHOLDER;
+        if ($passwordChanged && getenv('ATLAS_PI_PASSWORD') !== false && getenv('ATLAS_PI_PASSWORD') !== '') {
+            piRespond(['status' => 'error', 'message' => 'The PI password is managed through the ATLAS_PI_PASSWORD environment variable and cannot be changed here.'], 422);
         }
-        piSetSetting($pdo, 'pi_poll_interval', (string) $poll);
-        piSetSetting($pdo, 'pi_stale_minutes', (string) $stale);
-        piSetSetting($pdo, 'pi_insecure_tls', !empty($_POST['insecure_tls']) ? '1' : '0');
 
-        // Konfigurasi berubah -> cache WebId tidak relevan lagi
-        $pdo->exec('DELETE FROM pi_webids');
+        // Semua kunci pengaturan + pembersihan cache WebId + log disimpan atomik:
+        // gagal di tengah tidak meninggalkan konfigurasi setengah berubah.
+        $pdo->beginTransaction();
+        try {
+            piSetSetting($pdo, 'pi_base_url', $baseUrl);
+            piSetSetting($pdo, 'pi_username', trim($_POST['username'] ?? ''));
+            if ($passwordChanged) {
+                piSetSetting($pdo, 'pi_password', $password);
+            }
+            piSetSetting($pdo, 'pi_poll_interval', (string) $poll);
+            piSetSetting($pdo, 'pi_stale_minutes', (string) $stale);
+            piSetSetting($pdo, 'pi_insecure_tls', !empty($_POST['insecure_tls']) ? '1' : '0');
 
-        activityLog($pdo, 'settings', 'settings.pi', 'Updated PI Historian settings.', [
-            'base_url' => $baseUrl,
-            'username' => trim($_POST['username'] ?? ''),
-            'poll_interval' => $poll,
-            'stale_minutes' => $stale,
-            'insecure_tls' => !empty($_POST['insecure_tls']),
-            'password_changed' => $password !== '' && $password !== PI_PASS_PLACEHOLDER,
-        ], ['severity' => 'warning', 'entity' => 'pengaturan', 'entity_id' => 'pi']);
+            // Konfigurasi berubah -> cache WebId tidak relevan lagi
+            $pdo->exec('DELETE FROM pi_webids');
+
+            activityLog($pdo, 'settings', 'settings.pi', 'Updated PI Historian settings.', [
+                'base_url' => $baseUrl,
+                'username' => trim($_POST['username'] ?? ''),
+                'poll_interval' => $poll,
+                'stale_minutes' => $stale,
+                'insecure_tls' => !empty($_POST['insecure_tls']),
+                'password_changed' => $passwordChanged,
+            ], ['severity' => 'warning', 'entity' => 'pengaturan', 'entity_id' => 'pi']);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         piRespond(['status' => 'success', 'message' => 'PI settings updated successfully.']);
     }
@@ -791,4 +769,20 @@ try {
     piRespond(['status' => 'error', 'message' => 'A database error occurred.'], 500);
 } catch (RuntimeException $e) {
     piRespond(['status' => 'error', 'message' => $e->getMessage()], 502);
+}
+// Throttling: aksi yang menghubungi server PI dibatasi 10 permintaan per menit
+// per pengguna. Klien menerima 429 + Retry-After dan kode E-104. Aksi test
+// milik non-admin tidak dihitung karena akan ditolak 403 tanpa memanggil PI.
+if (($action === 'test' && piIsAdmin()) || ($method === 'POST' && $action === 'batch')) {
+    $piRetryAfter = piThrottleRetryAfter();
+    if ($piRetryAfter !== null) {
+        http_response_code(429);
+        header('Retry-After: ' . $piRetryAfter);
+        echo json_encode([
+            'status' => 'error',
+            'code' => 'E-104',
+            'message' => 'Too many PI requests. Try again in ' . $piRetryAfter . ' seconds.',
+        ]);
+        exit;
+    }
 }
