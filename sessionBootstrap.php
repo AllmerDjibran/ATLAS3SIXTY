@@ -114,11 +114,17 @@ if ($pvServerInstance !== null) {
 // ---------- Rate Limiting: batas permintaan per pengguna ----------
 // Melindungi server agar satu pengguna tidak memenuhi kapasitas request.
 // Semua request yang lewat PHP dihitung kecuali piController.php (data PI
-// harus selalu segar): pengguna masuk dibatasi per akun/sesi (default
-// 10/menit), tamu/tanpa login per IP (default 60/menit), dan request tulis
-// POST/PUT/DELETE punya batas tambahan 60/menit. Jendela tetap 60 detik.
-// Batas per akun bersifat pribadi: 2 pengguna aktif berarti 2 x 10/menit.
-// Nilai dapat ditimpa lewat environment (mis. untuk pengujian).
+// harus selalu segar) dan polling sesi otomatis dari session-idle.js
+// (session_check dan session_activity). Batas berlaku per aksi endpoint per
+// akun: pengguna masuk dibatasi 10/menit per endpoint+aksi, tamu/tanpa login
+// 60/menit per endpoint+aksi per IP, dan request tulis POST/PUT/DELETE punya
+// batas tambahan 60/menit per IP. Satu halaman memakai beberapa endpoint dan
+// beberapa aksi (mis. proceduresController.php?what=scenarios dan ?what=runs),
+// jadi batas dihitung per endpoint+aksi (?action / ?what / action_type) agar
+// halaman tetap bisa dibuka tanpa melonggarkan batas terhadap spam ke aksi yang
+// sama. Jendela tetap 60 detik. Batas per akun bersifat pribadi: 2 pengguna
+// aktif berarti 2 x 10/menit per endpoint+aksi. Nilai dapat ditimpa lewat
+// environment (mis. untuk pengujian).
 const PV_RATE_LIMIT_USER_DEFAULT = 10;
 const PV_RATE_LIMIT_ANON_DEFAULT = 60;
 const PV_RATE_LIMIT_MUTATE_DEFAULT = 60;
@@ -158,7 +164,7 @@ function pv_rateLimitRespond(int $retryAfter): void {
     http_response_code(429);
     header('Content-Type: application/json; charset=utf-8');
     header('Retry-After: ' . $retryAfter);
-    echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Too many requests. Please wait a moment.']));
+    echo json_encode(atlasWithErrorCode(['status' => 'error', 'code' => 'E-104', 'message' => 'Too many requests. Please wait a moment.', 'retry_after' => $retryAfter]));
     exit;
 }
 
@@ -174,16 +180,47 @@ function pv_rateLimitEnforce(string $action = 'api', int $maxRequests = 120, int
 // sebelum CSRF dan pengambilan data, sehingga request berlebih ditolak murah.
 // Permintaan PI tidak dihitung dan tidak ditolak karena data lapangan harus segar.
 $pvRatePath = strtolower(basename((string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '')));
-if ($pvRatePath !== 'picontroller.php') {
+$pvRateMethod = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+// Polling sesi dari session-idle.js (session_check tiap 10 detik dan heartbeat
+// session_activity) berjalan otomatis tanpa aksi pengguna, jadi tidak dihitung
+// dan tidak ditolak; kalau ikut dihitung, kuota pengguna habis sebelum halaman
+// sempat memuat datanya.
+$pvRatePolling = $pvRatePath === 'auth.php' && (
+    ($pvRateMethod === 'GET' && (string) ($_GET['action'] ?? '') === 'session_check')
+    || (string) ($_POST['action_type'] ?? '') === 'session_activity'
+);
+if ($pvRatePath !== 'picontroller.php' && !$pvRatePolling) {
     $pvRateUser = trim((string) ($_SESSION['user'] ?? ''));
+    // Aksi dipisah per ?action / ?what / action_type. Parameter lain (mis.
+    // ?fields=list) tidak memecah bucket, jadi spam ke endpoint yang sama tetap
+    // kena batas walau parameternya diubah.
+    $pvRateAction = strtolower((string) ($_GET['action'] ?? $_POST['action_type'] ?? ''));
+    $pvRateWhat = strtolower((string) ($_GET['what'] ?? ''));
+    // observationController.php dipanggil beberapa halaman dengan jenis tampilan
+    // berbeda: daftar (list), ringkasan Dashboard (summary=1), observation per
+    // scene (scene_id), dan detail (id). Keempatnya dipisah agar perpindahan
+    // halaman normal tidak berbagi satu kuota 10/menit, tetapi nilai id/scene_id
+    // tidak masuk kunci sehingga mengganti-ganti id tetap dihitung satu bucket.
+    if ($pvRatePath === 'observationcontroller.php' && $pvRateAction === '' && in_array($pvRateMethod, ['GET', 'HEAD'], true)) {
+        if ((string) ($_GET['summary'] ?? '') === '1') {
+            $pvRateWhat = 'summary';
+        } elseif ((string) ($_GET['scene_id'] ?? '') !== '') {
+            $pvRateWhat = 'scene';
+        } elseif ((string) ($_GET['id'] ?? '') !== '') {
+            $pvRateWhat = 'detail';
+        } else {
+            $pvRateWhat = 'list';
+        }
+    }
+    $pvRateScope = md5(($pvRatePath !== '' ? $pvRatePath : 'index.php') . '|' . $pvRateAction . '|' . $pvRateWhat);
     if ($pvRateUser !== '') {
         $pvRateRetryAfter = pv_rateLimitRetryAfter(
-            'user_' . md5(strtolower($pvRateUser)),
+            'user_' . md5(strtolower($pvRateUser)) . '_' . $pvRateScope,
             pv_rateLimitMax('ATLAS_RATE_LIMIT_PER_MINUTE', PV_RATE_LIMIT_USER_DEFAULT)
         );
     } else {
         $pvRateRetryAfter = pv_rateLimitRetryAfter(
-            'ip_' . md5((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')),
+            'ip_' . md5((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1')) . '_' . $pvRateScope,
             pv_rateLimitMax('ATLAS_RATE_LIMIT_ANON_PER_MINUTE', PV_RATE_LIMIT_ANON_DEFAULT)
         );
     }
@@ -192,7 +229,7 @@ if ($pvRatePath !== 'picontroller.php') {
     }
 
     // Perlindungan tambahan untuk request mutasi (POST/PUT/DELETE)
-    if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD', 'OPTIONS'], true)) {
+    if (!in_array($pvRateMethod, ['GET', 'HEAD', 'OPTIONS'], true)) {
         pv_rateLimitEnforce('mutate', pv_rateLimitMax('ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE', PV_RATE_LIMIT_MUTATE_DEFAULT), PV_RATE_LIMIT_WINDOW_SECONDS);
     }
 }

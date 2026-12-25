@@ -1056,9 +1056,10 @@ MANY_PATHS="$(php -r 'echo json_encode(["paths" => array_map(fn($i) => "tag$i", 
 api_json POST "/piController.php?action=batch" "$JAR_ADMIN" "$MANY_PATHS"
 expect_status 422 "Batch PI lebih dari 100 tag ditolak"
 
-# ---------- Throttling global: batas 10 permintaan/menit per pengguna ----------
-# Server utama memakai batas tinggi; batas default (10/menit per pengguna, PI
-# dikecualikan, 60/menit per tamu) diuji pada server sementara di port berikutnya.
+# ---------- Throttling global: batas 10 permintaan/menit per pengguna per endpoint ----------
+# Server utama memakai batas tinggi; batas default (10/menit per pengguna per
+# endpoint, PI dan polling sesi dikecualikan, 60/menit per tamu per endpoint)
+# diuji pada server sementara di port berikutnya.
 api_form POST "/userManagement.php" "$JAR_ADMIN" \
     "action=add_user" "username=throttle.test" "password=ThrottlePass#2026" "role=visitor"
 expect_status 200 "Admin menambah user uji throttle"
@@ -1067,6 +1068,12 @@ api_form POST "/userManagement.php" "$JAR_ADMIN" \
     "action=add_user" "username=throttle.two" "password=ThrottlePass#2026" "role=visitor"
 expect_status 200 "Admin menambah user uji throttle kedua"
 THROTTLE_TWO_ID="$(db_scalar "SELECT id FROM users WHERE username = 'throttle.two'")"
+# Observation sementara untuk menguji bucket detail (?id=) pada server throttle.
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Throttle" "scene_id=$SCENE_A_ID" "pitch=0" "yaw=0" \
+    "type=Corrosion" "status=Open"
+expect_status 200 "Tambah observation uji throttle"
+THROTTLE_OBS_ID="$(json_get data.id)"
 
 THROTTLE_PORT="$((PORT + 1))"
 THROTTLE_BASE="http://127.0.0.1:$THROTTLE_PORT"
@@ -1087,6 +1094,19 @@ BASE="$THROTTLE_BASE"
 JAR_THROTTLE="$COOKIES/throttle.jar"
 login "$JAR_THROTTLE" "throttle.test" "ThrottlePass#2026"
 expect_status 302 "Login user uji throttle"
+
+# Polling sesi otomatis (session_check tiap 10 detik + heartbeat session_activity)
+# tidak dihitung dan tidak ditolak: 15 permintaan tetap 200 dan kuota tetap utuh.
+POLL_OK=1
+for _ in $(seq 1 12); do
+    api_get "/auth.php?action=session_check" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then POLL_OK=0; break; fi
+done
+for _ in $(seq 1 3); do
+    api_form POST "/auth.php" "$JAR_THROTTLE" "action_type=session_activity"
+    if [ "$LAST_STATUS" != "200" ]; then POLL_OK=0; break; fi
+done
+[ "$POLL_OK" = "1" ] && ok || bad "Polling sesi otomatis harus selalu 200 tanpa memakai kuota (dapat $LAST_STATUS)"
 
 # Permintaan PI tidak dihitung dan tidak dibatasi.
 PI_EXEMPT_OK=1
@@ -1116,6 +1136,78 @@ expect_contains "Too many requests. Please wait a moment." "Pesan throttle"
 expect_header "Retry-After" "[0-9]" "Header Retry-After throttle"
 THROTTLE_RETRY_AFTER="$(tr -d '\r' < "$TMP/headers" | awk 'tolower($1)=="retry-after:" {print $2}')"
 if [ -n "$THROTTLE_RETRY_AFTER" ] && [ "$THROTTLE_RETRY_AFTER" -ge 1 ] 2>/dev/null && [ "$THROTTLE_RETRY_AFTER" -le 60 ]; then ok; else bad "Retry-After di luar 1..60: [$THROTTLE_RETRY_AFTER]"; fi
+expect_json "retry_after" "$THROTTLE_RETRY_AFTER" "Field retry_after sama dengan Retry-After"
+
+# Endpoint lain tetap punya kuota sendiri (10/menit per endpoint), sedangkan
+# endpoint yang sama tetap ditolak walau parameternya berbeda.
+api_get "/dashboardController.php" "$JAR_THROTTLE"
+expect_status 200 "Endpoint lain tetap boleh saat satu endpoint habis kuota"
+api_get "/getScenes.php?fields=list" "$JAR_THROTTLE"
+expect_status 429 "Endpoint yang sama dengan parameter lain tetap ditolak"
+
+# Satu controller dengan aksi berbeda (?what=) punya kuota sendiri: halaman
+# Procedures memanggil ?what=scenarios dan ?what=runs pada render yang sama.
+PROC_OK=1
+for _ in $(seq 1 10); do
+    api_get "/proceduresController.php?what=scenarios" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then PROC_OK=0; break; fi
+done
+[ "$PROC_OK" = "1" ] && ok || bad "Aksi procedures ?what=scenarios dalam kuota harus 200 (dapat $LAST_STATUS)"
+api_get "/proceduresController.php?what=scenarios" "$JAR_THROTTLE"
+expect_status 429 "Aksi procedures ?what=scenarios ke-11 ditolak"
+api_get "/proceduresController.php?what=runs" "$JAR_THROTTLE"
+expect_status 200 "Aksi procedures ?what=runs tetap boleh saat ?what=scenarios habis"
+
+# observationController.php: daftar (list), ringkasan (summary=1), per scene
+# (scene_id), dan detail (id) punya kuota sendiri-sendiri. Nilai id/scene_id
+# tidak memecah bucket, jadi mengganti-ganti id tetap kena batas yang sama.
+OBS_OK=1
+for _ in $(seq 1 10); do
+    api_get "/observationController.php" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then OBS_OK=0; break; fi
+done
+[ "$OBS_OK" = "1" ] && ok || bad "Observation list dalam kuota harus 200 (dapat $LAST_STATUS)"
+api_get "/observationController.php" "$JAR_THROTTLE"
+expect_status 429 "Observation list ke-11 ditolak"
+api_get "/observationController.php?compact=1" "$JAR_THROTTLE"
+expect_status 429 "Observation list dengan parameter lain tetap ditolak"
+
+api_get "/observationController.php?summary=1" "$JAR_THROTTLE"
+expect_status 200 "Observation summary tetap boleh saat list habis"
+OBS_OK=1
+for _ in $(seq 1 9); do
+    api_get "/observationController.php?summary=1" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then OBS_OK=0; break; fi
+done
+[ "$OBS_OK" = "1" ] && ok || bad "Observation summary dalam kuota harus 200 (dapat $LAST_STATUS)"
+api_get "/observationController.php?summary=1" "$JAR_THROTTLE"
+expect_status 429 "Observation summary ke-11 ditolak"
+
+api_get "/observationController.php?scene_id=$SCENE_A_ID" "$JAR_THROTTLE"
+expect_status 200 "Observation scene tetap boleh saat list dan summary habis"
+OBS_OK=1
+for _ in $(seq 1 9); do
+    api_get "/observationController.php?scene_id=$SCENE_A_ID" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then OBS_OK=0; break; fi
+done
+[ "$OBS_OK" = "1" ] && ok || bad "Observation scene dalam kuota harus 200 (dapat $LAST_STATUS)"
+api_get "/observationController.php?scene_id=$SCENE_A_ID" "$JAR_THROTTLE"
+expect_status 429 "Observation scene ke-11 ditolak"
+api_get "/observationController.php?scene_id=999999" "$JAR_THROTTLE"
+expect_status 429 "Observation scene dengan scene_id lain tetap ditolak"
+
+api_get "/observationController.php?id=$THROTTLE_OBS_ID" "$JAR_THROTTLE"
+expect_status 200 "Observation detail tetap boleh saat jenis tampilan lain habis"
+OBS_OK=1
+for _ in $(seq 1 9); do
+    api_get "/observationController.php?id=$THROTTLE_OBS_ID" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "200" ]; then OBS_OK=0; break; fi
+done
+[ "$OBS_OK" = "1" ] && ok || bad "Observation detail dalam kuota harus 200 (dapat $LAST_STATUS)"
+api_get "/observationController.php?id=$THROTTLE_OBS_ID" "$JAR_THROTTLE"
+expect_status 429 "Observation detail ke-11 ditolak"
+api_get "/observationController.php?id=999999" "$JAR_THROTTLE"
+expect_status 429 "Observation detail dengan id lain tetap ditolak"
 
 # PI tetap boleh walau kuota pengguna sudah habis.
 api_get "/piController.php?action=settings" "$JAR_THROTTLE"
@@ -1127,6 +1219,27 @@ login "$JAR_THROTTLE_OTHER" "throttle.two" "ThrottlePass#2026"
 expect_status 302 "Login pengguna lain di server uji throttle"
 api_get "/getScenes.php" "$JAR_THROTTLE_OTHER"
 expect_status 200 "Pengguna lain tetap bisa request saat kuota user lain habis"
+
+# Throttling PI (piController.php): aksi test/batch dibatasi 10/menit per
+# pengguna, terpisah dari limiter global yang mengecualikan PI.
+PI_TOKEN="$(token_for "$JAR_THROTTLE_OTHER")"
+PI_THROTTLE_OK=1
+for _ in $(seq 1 10); do
+    LAST_BODY="$TMP/last.body"
+    LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_THROTTLE_OTHER" -c "$JAR_THROTTLE_OTHER" \
+        -X POST -H "X-CSRF-Token: $PI_TOKEN" -H 'Content-Type: application/json' \
+        --data-binary '{"paths":[]}' "$BASE/piController.php?action=batch")"
+    if [ "$LAST_STATUS" != "200" ]; then PI_THROTTLE_OK=0; break; fi
+done
+[ "$PI_THROTTLE_OK" = "1" ] && ok || bad "PI batch dalam kuota harus 200 (dapat $LAST_STATUS)"
+LAST_BODY="$TMP/last.body"
+LAST_STATUS="$(curl -sS -D "$TMP/headers" -o "$LAST_BODY" -w '%{http_code}' -b "$JAR_THROTTLE_OTHER" -c "$JAR_THROTTLE_OTHER" \
+    -X POST -H "X-CSRF-Token: $PI_TOKEN" -H 'Content-Type: application/json' \
+    --data-binary '{"paths":[]}' "$BASE/piController.php?action=batch")"
+expect_status 429 "PI batch ke-11 ditolak"
+expect_json "code" "E-512" "Kode galat throttle PI"
+expect_contains "Too many PI requests." "Pesan throttle PI"
+expect_header "Retry-After" "[0-9]" "Header Retry-After throttle PI"
 
 # Tamu (tanpa login) dibatasi per IP: 60 request pertama lolos, ke-61 ditolak.
 JAR_THROTTLE_ANON="$COOKIES/throttle-anon.jar"
@@ -1151,6 +1264,8 @@ if [ -n "${THROTTLE_PID:-}" ] && kill -0 "$THROTTLE_PID" 2>/dev/null; then
     wait "$THROTTLE_PID" 2>/dev/null || true
 fi
 
+api_form POST "/observationController.php" "$JAR_ADMIN" "action=delete" "id=$THROTTLE_OBS_ID"
+expect_status 200 "Hapus observation uji throttle"
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$THROTTLE_USER_ID"
 expect_status 200 "Hapus user uji throttle"
 api_form POST "/userManagement.php" "$JAR_ADMIN" "action=delete_user" "id=$THROTTLE_TWO_ID"

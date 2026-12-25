@@ -36,7 +36,7 @@ function atlasBuildReportBody(data, { templateId, groupId, title, by, now }) {
   const LINE = ATLAS_RP_INK.line;
   const th = `text-align:left;font-weight:600;color:${ATLAS_RP_INK.text};background:${ATLAS_RP_INK.head};padding:6px 8px;border:1px solid ${LINE};font-size:12px`;
   const td = `padding:6px 8px;border:1px solid ${LINE};vertical-align:top;font-size:12px`;
-  const zebra = (i) => (i % 2 ? ';background:${ATLAS_RP_INK.zebra}' : '');
+  const zebra = (i) => (i % 2 ? ';background:' + ATLAS_RP_INK.zebra : '');
   const tpl = data.templates.find((t) => t.id === templateId) || null;
   const { grp, inScope, scenes } = atlasReportScope(data, groupId);
   const obs = data.observations.filter((o) => inScope(o.scene_id));
@@ -1056,7 +1056,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         if (!name.value.trim()) { err.textContent = 'Template name is required.'; err.hidden = false; name.focus(); return; }
         const old = st.edit.item;
         if (old && !atlasIsDirty(tf, base)) { atlasToast.info('No changes to save'); return; }
-        const payload = { id: st.edit.id, name: name.value.trim(), description: tf.querySelector('#tf-desc').value.trim(), color: old?.color || '${ATLAS_RP_INK.text}',
+        const payload = { id: st.edit.id, name: name.value.trim(), description: tf.querySelector('#tf-desc').value.trim(), color: old?.color || ATLAS_RP_INK.text,
           snippetIds: [...tf.querySelectorAll('input[name="snip"]:checked')].map((i) => i.value) };
         await saveEditor(tf, 'upsert_template', payload, () => { st.tpl = payload.id; st.title = null; });
       });
@@ -1080,7 +1080,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         const v = (id) => sf.querySelector(id).value, w = type.value;
         const payload = { id: st.edit.id, title: title.value.trim(), widgetType: w,
           filterScene: w === 'text_note' ? '' : v('#sn-scene'), filterStatus: w === 'obs_list' ? v('#sn-status') : '', filterType: w === 'obs_list' ? v('#sn-typefilter') : '',
-          textBody: w === 'text_note' ? v('#sn-text').trim() : '', color: old?.color || '${ATLAS_RP_INK.text}' };
+          textBody: w === 'text_note' ? v('#sn-text').trim() : '', color: old?.color || ATLAS_RP_INK.text };
         await saveEditor(sf, 'upsert_snippet', payload, () => {});
       });
     }
@@ -1107,7 +1107,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         const old = st.edit.item;
         if (old && !atlasIsDirty(gf, base)) { atlasToast.info('No changes to save'); return; }
         const confirmAll = all.checked && (!old || !atlasReportAllScenes(old));
-        const payload = { id: st.edit.id, name: name.value.trim(), description: old?.description || '', color: old?.color || '${ATLAS_RP_INK.text}',
+        const payload = { id: st.edit.id, name: name.value.trim(), description: old?.description || '', color: old?.color || ATLAS_RP_INK.text,
           scope: all.checked ? 'all' : 'selected', confirmScopeAll: confirmAll,
           sceneIds: all.checked ? [] : [...gf.querySelectorAll('input[name="scene"]:checked')].map((i) => i.value), emails: splitEmails(gf.querySelector('#gf-emails').value) };
         await saveEditor(gf, 'upsert_group', payload, () => { st.grp = payload.id; st.to = null; }, confirmAll);

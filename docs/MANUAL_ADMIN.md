@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 17.1.2 |
-| Tanggal dokumen | 17 Desember 2026 |
+| Versi aplikasi | 17.3.1 |
+| Tanggal dokumen | 25 Desember 2026 |
 | Untuk | Admin ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan |
-| Versi manual | 5.3 |
+| Versi manual | 5.5 |
 
 ---
 
@@ -313,6 +313,7 @@ berhak.
 ### 2.8 Menjaga akun dan data
 
 - Jangan membagikan kata sandi; setiap orang memakai akun sendiri.
+- Jangan memuat ulang halaman berulang kali dengan cepat. Aplikasi membatasi permintaan data agar server tetap melayani semua orang: 10 permintaan per menit untuk tiap jenis data, dan 10 permintaan per menit untuk nilai PI. Bila batas tercapai, layar menampilkan “Too many request. Please wait for N seconds” (**E-104**) atau pesan nilai PI (**E-512**). Tunggu sampai hitungan selesai, lalu pilih **Try again** satu kali.
 - Pilih **Sign out** setelah memakai komputer bersama.
 - Jangan meneruskan tautan unduh laporan kepada pihak yang tidak berhak.
 - Laporkan aktivitas yang tidak Anda kenali kepada Admin.
@@ -918,6 +919,7 @@ insiden di Bagian 4.4.
 | --- | --- | --- |
 | “Incorrect username or password!” | Salah ketik atau akun belum ada. | Periksa huruf besar/kecil, lalu coba lagi. |
 | “Too many failed sign-in attempts…” | Terlalu sering salah kata sandi. | Tunggu 15 menit, lalu coba lagi. |
+| “Too many request. Please wait for N seconds” (**E-104**) | Terlalu banyak permintaan dalam waktu singkat. | Tunggu sampai hitungan selesai; pesan lalu berubah menjadi “Too many request. Please press try again.”, lalu pilih **Try again**. |
 | Halaman “Access request under review” | Akun belum disetujui. | Hubungi Admin, lalu pilih **Check again**. |
 | Halaman “Access request rejected” | Permintaan ditolak. | Hubungi Admin untuk peninjauan ulang. |
 | Tiba-tiba keluar | Akun dipakai di perangkat lain, direset Admin, atau koneksi terputus. | Masuk kembali dengan satu perangkat. |
@@ -990,7 +992,7 @@ di browser memakai kode E-0xx. Sebutkan kode ini saat menghubungi bantuan.
 | E-101 | Belum masuk atau sesi berakhir. Masuk lagi. |
 | E-102 | Akses ditolak. Minta Admin menyesuaikan peran Anda. |
 | E-103 | Akun belum disetujui. Hubungi Admin. |
-| E-104 | Akun dipakai di perangkat lain. Masuk lagi dengan satu perangkat. |
+| E-104 | Akun dipakai di perangkat lain, atau terlalu banyak permintaan dalam waktu singkat. Masuk lagi dengan satu perangkat; bila pesan menyebut sisa detik, tunggu sampai hitungan habis lalu pilih **Try again**. |
 | E-105 | Server dinyalakan ulang. Masuk lagi. |
 | E-106 | Sesi formulir kedaluwarsa. Muat ulang halaman. |
 | E-107 | Akun terkunci sementara. Tunggu 15 menit. |

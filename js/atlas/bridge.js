@@ -51,6 +51,76 @@ const AtlasSession = (() => {
 })();
 
 // ---------- API ----------
+// Cache GET singkat: satu halaman memanggil 2–8 endpoint, jadi berpindah
+// halaman meminta data yang sama berkali-kali dalam semenit dan menghabiskan
+// kuota throttle server (10 permintaan/menit per pengguna per endpoint+aksi).
+// Balasan GET yang sukses disimpan 15 detik; setiap request tulis mengosongkan
+// cache agar perubahan langsung terlihat. auth.php dan piController.php tidak
+// pernah di-cache (sesi harus segar, data PI harus selalu baru).
+const ATLAS_API_CACHE_MS = 15000;
+const atlasApiCache = new Map();
+const atlasApiInFlight = new Map();
+let atlasApiCooldownUntil = 0;
+let atlasApiGeneration = 0;
+function atlasApiCacheable(target) {
+  return !/\/(auth|picontroller)\.php$/i.test(target.pathname);
+}
+function atlasApiCacheGet(key) {
+  const hit = atlasApiCache.get(key);
+  if (!hit) return null;
+  if (hit.expires <= Date.now()) { atlasApiCache.delete(key); return null; }
+  return hit.data;
+}
+// Waktu tunggu dari header Retry-After (429). Selama waktu itu semua request
+// data ditahan agar tombol Try again tidak mengirim request dan tidak
+// menghabiskan kuota bucket yang baru pulih; PI dan auth tetap jalan karena
+// tidak dibatasi limiter global. Nilai waktu diambil dari server, bukan dari
+// hitungan klien.
+function atlasApiCooldownRemaining() {
+  const left = Math.ceil((atlasApiCooldownUntil - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+function atlasApiRateMessage(seconds) {
+  return 'Too many request. Please wait for ' + seconds + (seconds === 1 ? ' second' : ' seconds');
+}
+function atlasApiRateError(seconds) {
+  atlasRateStartTicker();
+  return { status: 'error', code: 'E-104', message: atlasApiRateMessage(seconds), retryAfter: seconds };
+}
+// Teks galat di layar ikut berjalan mundur tiap detik sampai waktu tunggu habis,
+// lalu berubah menjadi ajakan menekan Try again.
+const ATLAS_RATE_WAIT_TEXT = /Too many request\. Please wait for (\d+) seconds?/;
+const ATLAS_RATE_DONE_TEXT = 'Too many request. Please press try again.';
+let atlasRateTicker = null;
+function atlasRateCountdownTick() {
+  if (typeof document === 'undefined' || !document.body || typeof document.createTreeWalker !== 'function') return false;
+  const remaining = atlasApiCooldownRemaining();
+  const walker = document.createTreeWalker(document.body, 4);
+  const text = remaining > 0 ? atlasApiRateMessage(remaining) : ATLAS_RATE_DONE_TEXT;
+  let changed = false;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const value = node.nodeValue;
+    if (!value || value.indexOf('Too many request. Please wait for ') === -1) continue;
+    const next = value.replace(ATLAS_RATE_WAIT_TEXT, text);
+    if (next !== value) { node.nodeValue = next; changed = true; }
+  }
+  return changed;
+}
+function atlasRateStartTicker() {
+  if (atlasRateTicker !== null || typeof setInterval !== 'function') return;
+  if (typeof document === 'undefined' || !document.body) return;
+  atlasRateTicker = setInterval(() => {
+    const changed = atlasRateCountdownTick();
+    if (!changed && atlasApiCooldownRemaining() <= 0) {
+      clearInterval(atlasRateTicker);
+      atlasRateTicker = null;
+    }
+  }, 250);
+}
+function atlasApiClone(data) {
+  try { return typeof structuredClone === 'function' ? structuredClone(data) : JSON.parse(JSON.stringify(data)); }
+  catch (e) { return data; }
+}
 async function atlasApi(url, { method = 'GET', params = {}, form = null, json = null, files = null } = {}) {
   let target;
   try {
@@ -63,6 +133,22 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
   });
 
   const verb = String(method || 'GET').toUpperCase();
+  const isRead = verb === 'GET' || verb === 'HEAD';
+  const cacheKey = verb + ' ' + target.href;
+  const cacheable = isRead && atlasApiCacheable(target);
+  if (!isRead && verb !== 'OPTIONS') { atlasApiCache.clear(); atlasApiGeneration++; }
+  if (cacheable) {
+    const hit = atlasApiCacheGet(cacheKey);
+    if (hit) return atlasApiClone(hit);
+  }
+  if (atlasApiCacheable(target)) {
+    const remaining = atlasApiCooldownRemaining();
+    if (remaining > 0) return atlasApiRateError(remaining);
+  }
+  if (cacheable && atlasApiInFlight.has(cacheKey)) {
+    return atlasApiClone(await atlasApiInFlight.get(cacheKey));
+  }
+  const generation = atlasApiGeneration;
   const init = { method: verb, headers: {} };
   // Array dikirim sebagai key berulang "nama[]" agar PHP membaca $_POST['nama']
   // sebagai list (mis. media_paths[] pada simpan observation).
@@ -92,22 +178,40 @@ async function atlasApi(url, { method = 'GET', params = {}, form = null, json = 
     init.body = body.toString();
   }
 
-  try {
-    const res = await fetch(target, init);
-    const text = await res.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
-    if (!data || typeof data !== 'object') {
-      const message = res.status === 403
-        ? 'Form session expired. Reload the page and try again.'
-        : `Invalid server response (HTTP ${res.status}).`;
-      return { status: 'error', code: res.status === 403 ? 'E-003' : 'E-002', message };
+  const request = (async () => {
+    try {
+      const res = await fetch(target, init);
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
+      if (res.status === 429) {
+        const header = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Retry-After') : '';
+        const bodyWait = data && typeof data === 'object' ? Number(data.retry_after) : NaN;
+        const wait = Math.max(1, parseInt(header, 10) || bodyWait || 60);
+        atlasApiCooldownUntil = Math.max(atlasApiCooldownUntil, Date.now() + wait * 1000);
+        return atlasApiRateError(wait);
+      }
+      if (!data || typeof data !== 'object') {
+        const message = res.status === 403
+          ? 'Form session expired. Reload the page and try again.'
+          : `Invalid server response (HTTP ${res.status}).`;
+        return { status: 'error', code: res.status === 403 ? 'E-003' : 'E-002', message };
+      }
+      if (data.status === undefined) data.status = res.ok ? 'success' : 'error';
+      if (cacheable && res.ok && data.status !== 'error' && generation === atlasApiGeneration) {
+        atlasApiCache.set(cacheKey, { data: atlasApiClone(data), expires: Date.now() + ATLAS_API_CACHE_MS });
+      }
+      return data;
+    } catch (e) {
+      return { status: 'error', code: 'E-001', message: 'Could not connect to the server. Check your connection and try again.' };
     }
-    if (data.status === undefined) data.status = res.ok ? 'success' : 'error';
-    return data;
-  } catch (e) {
-    return { status: 'error', code: 'E-001', message: 'Could not connect to the server. Check your connection and try again.' };
+  })();
+  if (cacheable) {
+    atlasApiInFlight.set(cacheKey, request);
+    request.finally(() => { if (atlasApiInFlight.get(cacheKey) === request) atlasApiInFlight.delete(cacheKey); });
   }
+  const data = await request;
+  return cacheable ? atlasApiClone(data) : data;
 }
 
 // ---------- waktu ----------

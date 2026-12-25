@@ -83,7 +83,7 @@ function loadBridge(options = {}) {
         baseURI: 'http://atlas.local/index.php',
     };
 
-    const sandbox = {
+    const     sandbox = {
         console,
         document,
         location: { href: 'http://atlas.local/index.php', origin: 'http://atlas.local' },
@@ -92,11 +92,14 @@ function loadBridge(options = {}) {
         Request,
         setTimeout,
         clearTimeout,
-        fetch(input, init) {
-            fetchCalls.push({ input, init });
-            return Promise.resolve({ ok: true, text: async () => '{}' });
-        },
     };
+    const respond = options.fetch || (() => Promise.resolve({ ok: true, text: async () => '{}' }));
+    const fetch = (input, init) => {
+        fetchCalls.push({ input, init });
+        return respond(input, init);
+    };
+    sandbox.fetch = fetch;
+
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
 
@@ -320,11 +323,84 @@ async function main() {
         const call = fetchCalls[fetchCalls.length - 1];
         assert.equal(call.init.headers, undefined);
     });
-    await testAsync('POST ke origin lain tidak membawa token', async () => {
-        await bridge.fetch('https://other.example/api', { method: 'POST' });
-        const call = fetchCalls[fetchCalls.length - 1];
-        assert.equal(call.init.headers, undefined);
+      await testAsync('POST ke origin lain tidak membawa token', async () => {
+    await bridge.fetch('https://other.example/api', { method: 'POST' });
+    const call = fetchCalls[fetchCalls.length - 1];
+    assert.equal(call.init.headers, undefined);
+  });
+
+  console.log('\n=== Cache GET atlasApi ===');
+  {
+    const { sandbox: cached, fetchCalls: cachedCalls } = loadBridge();
+    await testAsync('GET yang sama dalam 15 detik hanya satu request', async () => {
+      const before = cachedCalls.length;
+      await cached.atlasApi('getScenes.php');
+      await cached.atlasApi('getScenes.php');
+      assert.equal(cachedCalls.length - before, 1);
     });
+    await testAsync('request tulis mengosongkan cache', async () => {
+      const before = cachedCalls.length;
+      await cached.atlasApi('tagController.php', { method: 'POST', json: { action: 'x' } });
+      await cached.atlasApi('getScenes.php');
+      assert.equal(cachedCalls.length - before, 2);
+    });
+    await testAsync('PI dan auth tidak pernah di-cache', async () => {
+      const before = cachedCalls.length;
+      await cached.atlasApi('piController.php?action=settings');
+      await cached.atlasApi('piController.php?action=settings');
+      await cached.atlasApi('auth.php?action=session_check');
+      await cached.atlasApi('auth.php?action=session_check');
+      assert.equal(cachedCalls.length - before, 4);
+    });
+  }
+
+  console.log('\n=== Batas permintaan (429) atlasApi ===');
+  {
+    let throttle = true;
+    const { sandbox: limited, fetchCalls: limitedCalls } = loadBridge({
+      fetch: () => Promise.resolve(throttle
+        ? { ok: false, status: 429, headers: new Headers({ 'Retry-After': '1' }), text: async () => '{"status":"error","code":"E-104","message":"Too many requests. Please wait a moment.","retry_after":1}' }
+        : { ok: true, status: 200, headers: new Headers(), text: async () => '{"status":"success","data":[]}' }),
+    });
+    await testAsync('429 menyimpan waktu tunggu dan menyebut sisa detik', async () => {
+      const res = await limited.atlasApi('observationController.php');
+      assert.equal(res.status, 'error');
+      assert.equal(res.code, 'E-104');
+      assert.equal(res.retryAfter, 1);
+      assert.equal(res.message, 'Too many request. Please wait for 1 second');
+      const before = limitedCalls.length;
+      const again = await limited.atlasApi('observationController.php');
+      assert.equal(limitedCalls.length, before, 'tidak mengirim request selama menunggu');
+      assert.equal(again.message, 'Too many request. Please wait for 1 second');
+    });
+    await testAsync('request data lain juga menunggu tanpa dikirim', async () => {
+      const before = limitedCalls.length;
+      const res = await limited.atlasApi('getScenes.php');
+      assert.equal(limitedCalls.length, before, 'request data tidak dikirim selama menunggu');
+      assert.equal(res.code, 'E-104');
+      assert.match(res.message, /^Too many request\. Please wait for \d+ seconds?$/);
+    });
+    await testAsync('PI dan auth tetap dikirim selama menunggu', async () => {
+      const before = limitedCalls.length;
+      await limited.atlasApi('piController.php?action=settings');
+      await limited.atlasApi('auth.php?action=session_check');
+      assert.equal(limitedCalls.length - before, 2);
+    });
+    await testAsync('setelah waktu tunggu habis request dikirim lagi', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      throttle = false;
+      const res = await limited.atlasApi('observationController.php');
+      assert.equal(res.status, 'success');
+    });
+  }
+  {
+    const { sandbox: dedup, fetchCalls: dedupCalls } = loadBridge();
+    await testAsync('GET identik bersamaan hanya satu request', async () => {
+      const before = dedupCalls.length;
+      await Promise.all([dedup.atlasApi('getScenes.php'), dedup.atlasApi('getScenes.php')]);
+      assert.equal(dedupCalls.length - before, 1);
+    });
+  }
 
     console.log('\n=== atlasToast batas tampil ===');
     test('toast melebihi batas tidak membuat loop tak berujung', () => {
