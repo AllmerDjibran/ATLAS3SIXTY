@@ -8,6 +8,7 @@ data/backups/
 FadhilWorkspace/
 CLAUDE.md
 docs
+!.env.example
 __pycache__/
 *.pyc
 graphify-out

@@ -25,7 +25,7 @@ pada suite regresi. Perubahan yang paling terasa:
   konfirmasi; lampiran invalid ditolak sebelum SMTP.
 
 Rincian per temuan, bukti uji, batasan, dan perintah migrasi ada di
-[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md). Hasil regresi
+[`outside of program/docs/BUG_AUDIT_UI_2026-11-12.md`](<outside of program/docs/BUG_AUDIT_UI_2026-11-12.md>). Hasil regresi
 terakhir: 23 unit JS, 503 pemeriksaan API, dan 85 uji e2e (browser/backend) — semuanya
 lulus pada database MySQL uji dengan skema terbaru.
 
@@ -75,36 +75,78 @@ didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 
 ```
 ATLAS 3SIXTY/
-├── index.php                 front controller + shell (memilih halaman lewat hash)
-├── auth.php                  login, register, logout (termasuk reason=offline), lupa kata sandi, session_check
-├── accountController.php     profil akun mandiri: nama, foto profil, kata sandi
-├── passwordResetController.php antrean permintaan lupa kata sandi (admin)
-├── sessionBootstrap.php      sesi + CSRF + security header + sinkron role/status
-├── httpResponse.php          helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
-├── errorCodes.php            registri kode error E-### per modul + penyisip field "code"
-├── activityLog.php           penulisan log aktivitas terpusat (best-effort, tanpa sandi/token)
-├── activityLogController.php endpoint baca log + ekspor CSV (khusus admin, tanpa hapus)
-├── databaseConnection.php    koneksi PDO MySQL (konfigurasi environment, waktu UTC)
-├── uploadMaintenance.php     referensi uploads + kuota + pembersihan orphan
-├── router.php                penjaga path untuk server bawaan PHP
-├── .htaccess                 padanan router.php untuk Apache
-├── *Controller.php           endpoint JSON per modul (config, observation, tag, pi,
-│                             navLink, report, procedures, dashboard)
-├── procedureSchema.php       migrasi aditif procedure_runs (dipakai tools/)
-├── getAccounts.php           daftar akun (admin only)
-├── userManagement.php        aksi tulis akun (admin only)
-├── deleteScene.php           hapus scene + nav link/tag/observation terkait (transaksi)
-├── tools/                    audit_uploads.php, detect_mysql_port.php, migrate_procedures.php
-├── tests/                    unit JS + integrasi API + e2e browser terisolasi
-├── partials/                 head, navbar/shell, login, akun pending, ikon
-├── js/atlas/                 UI baru: router, bridge, halaman per rute, Viewer, editor
+├── index.php                 front controller: muat .env + peta rute, panggil controller
+├── router.php                penjaga path + penerus ke index.php (server bawaan PHP)
+├── .htaccess                 padanan router.php untuk Apache (rewrite ke index.php)
+├── .env                      konfigurasi lokal (tidak ikut Git)
+├── .env.example              contoh konfigurasi environment (salin menjadi .env)
+├── app/
+│   ├── Controllers/          controller per modul (halaman + endpoint JSON/form/media)
+│   │   ├── HomeController.php             halaman utama (dulu index.php)
+│   │   ├── AuthController.php             login, register, logout, lupa kata sandi, session_check
+│   │   ├── AccountController.php          profil akun mandiri: nama, foto profil, kata sandi
+│   │   ├── PasswordResetController.php    antrean permintaan lupa kata sandi (admin)
+│   │   ├── ActivityLogController.php      baca log + ekspor CSV (admin, tanpa hapus)
+│   │   ├── ConfigFormController.php       endpoint scene (dulu configFormController.php)
+│   │   ├── DashboardController.php        ringkasan dashboard
+│   │   ├── DeleteSceneController.php      hapus scene + cascade (dulu deleteScene.php)
+│   │   ├── GetAccountsController.php      daftar akun (admin; dulu getAccounts.php)
+│   │   ├── GetScenesController.php        daftar scene (dulu getScenes.php)
+│   │   ├── HealthController.php           health check ringan (dulu health.php)
+│   │   ├── HelpManualController.php       unduh buku panduan sesuai peran (dulu helpManual.php)
+│   │   ├── NavLinkController.php          tautan antar-scene
+│   │   ├── ObservationController.php      temuan + media
+│   │   ├── PiController.php               pengaturan/batch PI Historian
+│   │   ├── ProceduresController.php       skenario + run prosedur
+│   │   ├── ReportController.php           laporan, dokumen, email, tautan share
+│   │   ├── ServeUploadController.php      penyaji media uploads yang memeriksa sesi
+│   │   ├── TagController.php              tag + datasheet
+│   │   └── UserManagementController.php   aksi tulis akun (admin; dulu userManagement.php)
+│   └── Core/                 komponen inti bersama (dulu di root)
+│       ├── bootstrap.php     definisi ATLAS_ROOT + muat .env
+│       ├── Env.php           pembaca .env (environment proses tidak ditimpa)
+│       ├── Router.php        pencocok path URL ke controller
+│       ├── databaseConnection.php   koneksi PDO MySQL (membaca config/database.php, waktu UTC)
+│       ├── sessionBootstrap.php     sesi + CSRF + security header + sinkron role/status + rate limit
+│       ├── httpResponse.php         helper JSON terpusat (jsonOk/jsonError/httpRespondRows)
+│       ├── errorCodes.php           registri kode error E-### per modul + penyisip field "code"
+│       ├── activityLog.php          log aktivitas terpusat (best-effort, tanpa sandi/token)
+│       ├── uploadMaintenance.php    referensi uploads + kuota + pembersihan orphan
+│       └── procedureSchema.php      migrasi aditif procedure_runs (dipakai outside of program/tools/)
+├── config/
+│   └── database.php          kredensial MySQL bawaan (ditimpa ATLAS_DB_* / .env)
+├── routes/
+│   ├── web.php               rute halaman HTML
+│   └── api.php               rute endpoint (URL lama tetap sama, mis. /auth.php)
+├── views/
+│   ├── home.php              tampilan halaman utama (shell + layar masuk)
+│   └── partials/             head, navbar/shell, login, akun pending, ikon
+├── js/atlas/                 UI: router, bridge, halaman per rute, Viewer, editor
 ├── js/frontend/              ikon SVG + penjaga sesi/koneksi (session-idle.js)
 ├── css/                      style.css (token) + atlas-pages.css + atlas-shell.css
 ├── lib/                      Pannellum, Leaflet, PHPMailer, html2canvas, jsPDF
+├── assets/                   aset statis pendukung
+├── docs/                     tiga DOCX buku panduan yang disajikan HelpManualController
 ├── data/reports/             dokumen laporan (jangan diakses lewat HTTP)
-├── database/                 schema_mysql.sql, dump SQL, arsip database.db (tertutup HTTP)
-└── uploads/                  panos/, observations/, datasheets/, avatars/
+├── database/                 schema_mysql.sql, dump SQL, migrasi (tertutup HTTP)
+├── uploads/                  panos/, observations/, datasheets/, avatars/
+└── outside of program/       NON-RUNTIME — tidak perlu di-deploy dan diblokir router/.htaccess
+    ├── tests/                unit JS + integrasi API + e2e browser + fixtures
+    ├── tools/                audit_uploads, detect_mysql_port, backup & migrasi DB (CLI)
+    ├── docs/                 sumber manual (MANUAL_*.md), laporan audit, dan tools/ pembuat DOCX
+    ├── prototype/            prototipe lama (.proto-review) untuk data contoh
+    ├── database-backups/     arsip backup database lama
+    └── skills-lock.json      metadata tooling pengembangan
 ```
+
+URL publik tidak berubah: permintaan ke `auth.php`, `getScenes.php`, dan endpoint
+lain dipetakan di `routes/api.php` ke controller di `app/Controllers/`. Semua akses
+PHP masuk lewat `index.php`; folder `app/`, `config/`, `routes/`, `views/`, dan
+berkas `.env` tertutup dari HTTP (403).
+
+Folder `outside of program/` berisi semua yang tidak dibutuhkan saat aplikasi
+berjalan. Saat deploy, cukup salin isi root tanpa folder tersebut; jangan hapus
+folder itu dari repo pengembangan karena tes, skrip bantu, dan sumber manual ada di sana.
 
 ---
 
@@ -138,25 +180,32 @@ File SQLite `database/database.db` tetap disimpan sebagai arsip; aplikasi tidak 
 membaca atau menulisnya. Perubahan data MySQL tidak disinkronkan kembali ke SQLite.
 
 `router.php` **wajib** disertakan, kalau tidak maka `database/` dan file `.md`
-terbuka lewat HTTP:
+terbuka lewat HTTP. Router ini juga meneruskan semua permintaan PHP ke front
+controller `index.php`:
 
 ```bash
 cd "ATLAS 3SIXTY"
 php -S localhost:8000 router.php
 ```
 
-Buka `http://localhost:8000/`.
+Buka `http://localhost:8000/`. Salin `.env.example` menjadi `.env` bila perlu mengubah
+kredensial database atau variabel lain tanpa mengubah kode.
+
+Perintah `php -S ... router.php` hanya untuk pengembangan lokal. Tanpa `router.php`,
+URL lama seperti `/auth.php` akan 404 karena file endpoint sudah dipindah ke
+`app/Controllers/` dan dipetakan lewat `routes/`. Di server Apache (termasuk Synology
+Web Station), peran `router.php` digantikan `.htaccess`.
 
 ### Tes otomatis
 
 ```bash
-bash tests/run.sh
+bash "outside of program/tests/run.sh"
 ```
 
-`tests/api.sh` menyalin aplikasi ke folder sementara, menyiapkan database MySQL
+`outside of program/tests/api.sh` menyalin aplikasi ke folder sementara, menyiapkan database MySQL
 uji bernama acak `atlas_test_*`, lalu menjalankan server di port terpisah (default
 `8099`). MySQL harus aktif; akun pengujian memerlukan izin membuat dan menghapus
-database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **37 unit test JS** dan **585
+database uji. Data asli dan instans yang sedang berjalan tidak disentuh. Saat ini suite berisi **37 unit test JS** dan **591
 pemeriksaan integrasi API** (diukur 25 Desember 2026, 0 gagal): autentikasi/CSRF/registrasi/lockout/logout, pencabutan sesi,
 scene & panorama, tag, nav link, observation & media (termasuk cascade hapus scene),
 user management, PI/dashboard (termasuk throttling global: 10 permintaan/menit per pengguna
@@ -165,33 +214,33 @@ masuk per endpoint+aksi kecuali aksi PI (punya batas sendiri 10/menit, 429 + `E-
 snapshot, identitas run), kuota/keamanan unggahan, blokir router, tools audit uploads,
 serta log aktivitas (hak akses, filter, ekspor CSV, dan penyaringan data sensitif).
 
-Uji browser memakai Chrome/Edge lewat `tests/e2e/` (tanpa dependensi npm) dan
+Uji browser memakai Chrome/Edge lewat `outside of program/tests/e2e/` (tanpa dependensi npm) dan
 menjalankan aplikasi pada salinan terisolasi dengan database fixture:
 
 ```bash
-node --test tests/e2e/account.test.mjs
-node --test tests/e2e/auth.test.mjs
-node --test tests/e2e/smoke.test.mjs
-node --test tests/e2e/scene-layout.test.mjs
-node --test tests/e2e/ui-audit.test.mjs
-node --test tests/e2e/backend-audit.test.mjs
-node --test tests/e2e/reports-audit.test.mjs
-node --test tests/e2e/procedures-audit.test.mjs
-node --test tests/e2e/activity-log.test.mjs
-node --test tests/e2e/visual-skin.test.mjs
+node --test "outside of program/tests/e2e/account.test.mjs"
+node --test "outside of program/tests/e2e/auth.test.mjs"
+node --test "outside of program/tests/e2e/smoke.test.mjs"
+node --test "outside of program/tests/e2e/scene-layout.test.mjs"
+node --test "outside of program/tests/e2e/ui-audit.test.mjs"
+node --test "outside of program/tests/e2e/backend-audit.test.mjs"
+node --test "outside of program/tests/e2e/reports-audit.test.mjs"
+node --test "outside of program/tests/e2e/procedures-audit.test.mjs"
+node --test "outside of program/tests/e2e/activity-log.test.mjs"
+node --test "outside of program/tests/e2e/visual-skin.test.mjs"
 ```
 
-Kesepuluh berkas e2e berisi **109 uji** (login/pending/menu per peran, pengaturan akun,
+Kesepuluh berkas e2e berisi **114 uji** (login/pending/menu per peran, pengaturan akun,
 layout Scene desktop/ponsel, pembaruan setempat tanpa mengganti bingkai atau memuat ulang daftar,
 alur UI dan backend audit, regresi MySQL, laporan, prosedur, log aktivitas, kulit visual, serta smoke test).
 Ringkasan temuan dan status perbaikannya ada di
-[`docs/BUG_AUDIT_UI_2026-11-12.md`](docs/BUG_AUDIT_UI_2026-11-12.md).
+[`outside of program/docs/BUG_AUDIT_UI_2026-11-12.md`](<outside of program/docs/BUG_AUDIT_UI_2026-11-12.md>).
 Buku panduan ditulis tanpa istilah teknis dan dipisah
-per peran: [`docs/MANUAL_ADMIN.md`](docs/MANUAL_ADMIN.md) dengan
+per peran: [`outside of program/docs/MANUAL_ADMIN.md`](<outside of program/docs/MANUAL_ADMIN.md>) dengan
 [`docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx),
-[`docs/MANUAL_KONTRIBUTOR.md`](docs/MANUAL_KONTRIBUTOR.md) dengan
+[`outside of program/docs/MANUAL_KONTRIBUTOR.md`](<outside of program/docs/MANUAL_KONTRIBUTOR.md>) dengan
 [`docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx),
-serta [`docs/MANUAL_PENGGUNJUNG.md`](docs/MANUAL_PENGGUNJUNG.md) dengan
+serta [`outside of program/docs/MANUAL_PENGGUNJUNG.md`](<outside of program/docs/MANUAL_PENGGUNJUNG.md>) dengan
 [`docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx`](docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx).
 Setiap buku diawali **Daftar Isi** bertaut dan hanya berisi empat bagian — **Pengantar**,
 **Penjelasan**, **Tutorial** langkah demi langkah, dan **Bantuan dan Penanganan Masalah**.
@@ -200,8 +249,8 @@ dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan
 dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**. Sejak UI berbahasa Inggris (17.0.0),
 nama menu, tombol, kolom, dan pesan di buku panduan memakai teks Inggris yang sama dengan layar;
 versi aplikasi pada sampul buku **17.3.1** dan versi manual **5.5**.
-Buku disusun dari master [`docs/MANUAL_BOOK.md`](docs/MANUAL_BOOK.md) dengan
-`python docs/tools/build_manual_books.py` (butuh `python-docx`); penanda `<!-- role:... -->`,
+Buku disusun dari master [`outside of program/docs/MANUAL_BOOK.md`](<outside of program/docs/MANUAL_BOOK.md>) dengan
+`py -3 "outside of program/docs/tools/build_manual_books.py"` (butuh `python-docx`, di Windows); penanda `<!-- role:... -->`,
 `<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
 setiap buku.
 
@@ -228,6 +277,47 @@ Arahkan `DocumentRoot` ke folder ini dan pastikan `AllowOverride FileInfo` aktif
 Untuk PHP built-in server, peran `.htaccess` digantikan `router.php` (kompresi gzip
 otomatis untuk CSS/JS dan cache aset statis).
 
+#### Synology NAS (Web Station)
+
+Default Web Station memakai **Nginx**, yang tidak membaca `.htaccess`. Jika portal
+memakai Nginx, `/auth.php` akan 404 dan folder `app/`, `config/`, `routes/`,
+`views/`, `.env`, serta `database/` bisa diakses publik. Gunakan **Apache HTTP
+Server 2.4**:
+
+1. Di Package Center, pasang **Web Station**, **Apache HTTP Server 2.4**,
+   **PHP 8.2** (profil dengan ekstensi `pdo_mysql`), dan MariaDB/MySQL.
+2. Di Web Station -> **Web Portal Service**, edit portal atau buat **Virtual Host**:
+   document root ke folder aplikasi (mis. `/volume1/web/atlas`), HTTP back-end
+   server **Apache HTTP Server 2.4**, PHP profil 8.2.
+3. Upload seluruh isi project tanpa folder `.git` dan `outside of program/`.
+   Pastikan file tersembunyi ikut terupload: `.htaccess`, `.env` (salin dari
+   `.env.example`), dan `.env.example`.
+4. Beri izin tulis user web ke `uploads/` dan `data/reports/`.
+5. Untuk produksi, isi `.env` dengan `APP_ENV=production` dan akun MySQL non-root
+   berpassword.
+
+Tidak perlu menjalankan `php -S ... router.php` di NAS; Apache memakai `.htaccess`
+untuk memetakan URL lama ke `index.php` dan memblokir path sensitif. `router.php`
+boleh tetap ada dan akses langsung ke file itu ditolak 403.
+
+Setelah aktif, cek dari komputer lain:
+
+```bash
+curl -I https://domainanda/auth.php                 # bukan 404, Server: Apache
+curl -I https://domainanda/.env                     # 403/404, bukan isi file
+curl -I https://domainanda/config/database.php      # 403
+curl -I https://domainanda/app/Controllers/AuthController.php  # 403
+curl -I https://domainanda/database/schema_mysql.sql # 403
+```
+
+Aturan `.htaccess` diuji lewat padanannya `router.php` di suite tes; lakukan
+pemeriksaan curl di atas setelah deploy ke Apache/Synology.
+
+Jika hosting harus memakai Nginx: jangan andalkan `.htaccess`. Pindahkan folder
+sensitif (`app/`, `config/`, `routes/`, `views/`, `database/`, `data/`, `docs/`,
+`.env`) ke luar document root dan sesuaikan `ATLAS_ROOT`, atau tambahkan aturan
+blokir folder sensitif dan rewrite ke `index.php` di konfigurasi Nginx portal.
+
 Aktifkan **OPcache** di php.ini produksi (`opcache.enable=1`, `opcache.memory_consumption=128`).
 Diukur pada salinan terisolasi, OPcache menaikkan throughput `index.php` dari 151 ke
 223 rps (+48%, p50 5→3 ms). Untuk `php -S` di Windows/XAMPP:
@@ -251,9 +341,11 @@ php -d zend_extension=php_opcache.dll -d opcache.enable=1 -d opcache.enable_cli=
 | `ATLAS_RATE_LIMIT_ANON_PER_MINUTE` | Batas permintaan per menit per tamu/IP per endpoint+aksi (default `60`) |
 | `ATLAS_RATE_LIMIT_MUTATE_PER_MINUTE` | Batas permintaan tulis (POST/PUT/DELETE) per menit (default `60`) |
 
-Atur environment pada proses PHP/Apache sebelum server dimulai; file `.env` tidak
-dibaca otomatis. Nilai default koneksi dapat diisi langsung pada fungsi `dbConfig()` di
-`databaseConnection.php` (gaya template `conn.php`: `db_host`, `db_port`, `db_user`,
+Atur variabel lingkungan pada proses PHP/Apache sebelum server dimulai, atau isi file
+`.env` di root (salin dari `.env.example`). `app/Core/Env.php` memuat `.env` otomatis
+saat aplikasi boot; variabel yang sudah ada di environment proses tidak ditimpa, jadi
+environment server dan tes selalu menang. Nilai default koneksi ada di
+`config/database.php` (gaya template `conn.php`: `db_host`, `db_port`, `db_user`,
 `db_pass`, `db_name`); variabel lingkungan di atas, bila diisi, tetap menimpa nilai itu.
 Untuk produksi, gunakan akun MySQL khusus aplikasi dengan password, bukan `root` tanpa
 password, dan simpan kredensial di environment bila server memungkinkan.
@@ -264,22 +356,22 @@ Bila port server database tidak diketahui (misalnya paket MariaDB di NAS memakai
 jalankan alat bantu berikut:
 
 ```bash
-php tools/detect_mysql_port.php
-php tools/detect_mysql_port.php --host=192.168.1.10 --ports=3306,3307 --timeout=2
+php "outside of program/tools/detect_mysql_port.php"
+php "outside of program/tools/detect_mysql_port.php" --host=192.168.1.10 --ports=3306,3307 --timeout=2
 ```
 
 Skrip hanya memeriksa host yang diberikan (bukan rentang jaringan), memakai user/password
-dari `dbConfig()` atau environment `ATLAS_DB_*`, dan menjalankan `SELECT VERSION()` saja.
+dari `config/database.php` atau environment `ATLAS_DB_*`, dan menjalankan `SELECT VERSION()` saja.
 Port yang menjawab dilaporkan beserta versi server. Tambahkan `--save` agar nilai
-`'db_port'` di `dbConfig()` pada `databaseConnection.php` langsung diperbarui:
+`'db_port'` di `config/database.php` langsung diperbarui:
 
 ```bash
-php tools/detect_mysql_port.php --save
-php tools/detect_mysql_port.php --host=192.168.1.10 --save=3307
+php "outside of program/tools/detect_mysql_port.php" --save
+php "outside of program/tools/detect_mysql_port.php" --host=192.168.1.10 --save=3307
 ```
 
-`db_host`, `db_user`, `db_pass`, dan `db_name` tetap diisi manual di `dbConfig()`;
-environment `ATLAS_DB_*` tetap lebih tinggi. Bila lebih dari satu port menjawab, pilih
+`db_host`, `db_user`, `db_pass`, dan `db_name` tetap diisi manual di
+`config/database.php` (atau `.env`); environment `ATLAS_DB_*` tetap lebih tinggi. Bila lebih dari satu port menjawab, pilih
 dengan `--save=<port>`. Tool membatalkan penulisan bila baris `'db_port' =>` tidak
 ditemukan tepat satu kali, sehingga kode lain tidak tersentuh.
 Kode keluar: `0` ada yang menjawab, `1` tidak ada, `2` argumen salah.
@@ -296,7 +388,7 @@ mysqldump -h 127.0.0.1 -P 3306 -u root -p --single-transaction --hex-blob atlas_
 
 Menyalin file SQLite lama **bukan** backup data aplikasi MySQL saat ini. Migrasi
 aditif Prosedur untuk database MySQL lama dapat dijalankan dengan
-`php tools/migrate_procedures.php --db=atlas_3sixty --backup=path/backup-baru.sql`.
+`php "outside of program/tools/migrate_procedures.php" --db=atlas_3sixty --backup=path/backup-baru.sql`.
 Tool menyelesaikan backup SQL sebelum menjalankan DDL; perubahan skema MySQL tidak
 bisa di-rollback sebagai satu transaksi.
 
@@ -482,7 +574,7 @@ Diuji pada database seed **1.000 scene / 100.000 observation / 200.000 lampiran 
 
 Rincian metode, tabel p50/p95/p99 seluruh skenario, analisis bottleneck, estimasi
 kapasitas, dan checklist 24/7 ada di
-[`docs/OPTIMIZATION_REPORT_2.md`](docs/OPTIMIZATION_REPORT_2.md).
+[`outside of program/docs/OPTIMIZATION_REPORT_2.md`](<outside of program/docs/OPTIMIZATION_REPORT_2.md>).
 
 ---
 
@@ -594,7 +686,7 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
   ditolak sebelum dipindahkan bila kuota terlampaui.
 - **Jejak & pembersihan uploads**: unggah/hapus panorama dan media dicatat di tabel
   `upload_events` (aksi, path, ukuran, user, waktu). File orphan yang lebih dari 24 jam
-  dibersihkan otomatis saat ada unggahan berikutnya; `php tools/audit_uploads.php`
+  dibersihkan otomatis saat ada unggahan berikutnya; `php "outside of program/tools/audit_uploads.php"`
   menampilkan laporan (tambah `--delete` untuk menghapus, `--older-than=24h` untuk
   membatasi umur). File yang masih dirujuk database tidak pernah dihapus.
 - **Folder uploads tidak dapat mengeksekusi skrip**: `router.php` dan `.htaccess`
@@ -658,6 +750,11 @@ Diterapkan terpusat di `sessionBootstrap.php` yang di-include semua endpoint:
 ---
 
 ## Riwayat versi
+
+> Catatan: entri riwayat di bawah ditulis sebelum restrukturisasi folder. Path
+> `tests/`, `tools/`, dan dokumen `.md` di `docs/` yang disebut di entri lama kini
+> berada di `outside of program/`; tiga DOCX buku panduan tetap di `docs/`.
+
 
 `x.0.0` perubahan signifikan atau fitur baru tersendiri · `0.x.0` penambahan kemampuan ·
 `0.0.x` perbaikan bug, UI, dan perubahan kecil.

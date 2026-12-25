@@ -1,14 +1,20 @@
 <?php
 // ==========================================
 // ROUTER untuk server bawaan PHP:  php -S localhost:8000 router.php
-// Menolak akses langsung ke file/folder sensitif (database, dokumen Reports,
-// buku panduan di docs/, dotfile seperti .git/.htaccess, file .md/.db). Request
-// lain dilayani seperti biasa. Padanan untuk Apache ada di .htaccess.
+// Menolak akses langsung ke file/folder sensitif (app, config, routes, views,
+// database, dokumen Reports, buku panduan di docs/, .env, dotfile seperti
+// .git/.htaccess, file .md/.db), lalu meneruskan permintaan lain ke front
+// controller index.php. Padanan untuk Apache ada di .htaccess.
 // Buku panduan disajikan sesuai peran lewat helpManual.php (sesi approved).
 // ==========================================
 $root = __DIR__;
 $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/');
 $path = str_replace('\\', '/', $path);
+// Path permintaan yang sudah bersih untuk front controller. Dipakai Router.php
+// karena SCRIPT_NAME di server bawaan PHP berisi URL permintaan, bukan index.php.
+if (!defined('ATLAS_ROUTED_PATH')) {
+    define('ATLAS_ROUTED_PATH', $path === '' ? '/' : $path);
+}
 
 // Berlaku juga untuk aset statis yang dilayani langsung oleh server bawaan PHP.
 if (!headers_sent()) {
@@ -28,7 +34,7 @@ if (preg_match('#(^|/)router\.php$#i', $path)) {
 
 function atlasRouterIsBlocked(string $path, string $root): bool {
     // Pola nama (tidak peduli huruf besar/kecil, mengikuti filesystem Windows)
-    if (preg_match('#(^|/)(database|data|docs|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;
+    if (preg_match('#(^|/)(app|config|database|data|docs|routes|views|outside of program|CLAUDE-SECURITY-[^/]*)(/|$)#i', $path)) return true;
     if (preg_match('#(^|/)\.#', $path)) return true;                        // dotfile / dotfolder
     if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', rtrim($path, '/. '))) return true;
     // Folder uploads hanya untuk media; jangan pernah mengeksekusi skrip di sana.
@@ -41,7 +47,7 @@ function atlasRouterIsBlocked(string $path, string $root): bool {
     $real = realpath($root . $path);
     if ($real !== false) {
         $rel = str_replace('\\', '/', substr($real, strlen(realpath($root))));
-        if (preg_match('#(^|/)(database|data|docs|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
+        if (preg_match('#(^|/)(app|config|database|data|docs|routes|views|outside of program|CLAUDE-SECURITY-[^/]*)(/|$)#i', $rel)) return true;
         if (preg_match('#(^|/)\.#', $rel)) return true;
         if (preg_match('#\.(db|sqlite|sqlite3|md|log|bak)$#i', $rel)) return true;
         if (preg_match('#^/?(tests|tools)/#i', $rel) && !preg_match('#^/?tests/fixtures/tile\.png$#i', $rel)) return true;
@@ -67,10 +73,11 @@ if (PHP_SAPI === 'cli-server' && extension_loaded('zlib') && !ini_get('zlib.outp
 }
 
 // Media unggahan tidak pernah disajikan sebagai file statis. Semua permintaan
-// /uploads/ lewat serveUpload.php agar sesi login dan status akun diperiksa.
+// /uploads/ lewat front controller (ServeUploadController) agar sesi login dan
+// status akun diperiksa.
 if (preg_match('#^/uploads(/|$)#', $path)) {
     $_GET['f'] = substr($path, strlen('/uploads/'));
-    require $root . '/serveUpload.php';
+    require $root . '/index.php';
     return true;
 }
 
@@ -78,7 +85,7 @@ if (preg_match('#^/uploads(/|$)#', $path)) {
 // jadi isinya tidak pernah berubah). JSON API tetap dikirim tanpa cache.
 // Server bawaan PHP membuang header dari router saat file statis dilayani
 // sendiri (return false), jadi aset di bawah ini dikirim langsung dari sini.
-if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads|assets)/#', $path)) {
+if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|assets)/#', $path)) {
     $rootReal = realpath($root);
     $file = realpath($root . $path);
     if ($rootReal !== false && $file !== false
@@ -127,4 +134,11 @@ if (PHP_SAPI === 'cli-server' && preg_match('#^/(lib|css|js|uploads|assets)/#', 
     }
 }
 
-return false;
+// Selain aset statis yang ada di disk, semua permintaan PHP diteruskan ke
+// front controller (index.php) yang memetakan URL ke controller lewat routes/.
+$candidate = realpath($root . $path);
+if ($candidate !== false && is_file($candidate) && !preg_match('#\.php$#i', $candidate)) {
+    return false;
+}
+require __DIR__ . '/index.php';
+return true;

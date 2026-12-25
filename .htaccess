@@ -1,19 +1,26 @@
 # Blokir akses HTTP langsung ke file/folder sensitif (padanan router.php untuk Apache).
 # Butuh "AllowOverride FileInfo" (atau All) untuk folder aplikasi di konfigurasi Apache.
-# docs/ berisi buku panduan dan skrip pembuatnya; buku disajikan lewat helpManual.php.
-RedirectMatch 403 "(?i)(^|/)(database|data|docs|CLAUDE-SECURITY-[^/]*)(/|$)"
+# app/, config/, routes/, views/ berisi kode yang hanya boleh dimuat lewat index.php;
+# docs/ hanya berisi buku panduan (disajikan lewat helpManual.php);
+# "outside of program" berisi alat bantu, pengujian, dan dokumen non-runtime.
+RedirectMatch 403 "(?i)(^|/)(app|config|database|data|docs|routes|views|CLAUDE-SECURITY-[^/]*)(/|$)"
+RedirectMatch 403 "(?i)(^|/)outside(%20| )of(%20| )program(/|$)"
 RedirectMatch 403 "(^|/)\."
 RedirectMatch 403 "(?i)\.(db|sqlite|sqlite3|md|log|bak)$"
 RedirectMatch 403 "(?i)(^|/)uploads/.*\.(php[0-9]*|phtml|phar|cgi|pl|py|sh|asp|aspx|jsp)$"
 # Folder uji/alat bantu hanya untuk CLI; kecualikan tile peta untuk e2e.
 RedirectMatch 403 "(?i)^/(?!tests/fixtures/tile\.png$)(tests|tools)(/|$)"
 
-# Media unggahan tidak boleh disajikan sebagai file statis. Semua permintaan
-# /uploads/ diteruskan ke serveUpload.php yang memeriksa sesi dan status akun.
+# Front controller: tidak ada berkas endpoint .php di root; semua URL lama
+# (mis. /auth.php) diteruskan ke index.php yang memetakan ke controller lewat
+# routes/. Media unggahan juga lewat front controller (ServeUploadController)
+# agar sesi login dan status akun diperiksa.
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^uploads/?$ serveUpload.php [L,QSA]
-    RewriteRule ^uploads/(.+)$ serveUpload.php?f=$1 [L,QSA]
+    RewriteRule ^uploads/?$ index.php [L,QSA]
+    RewriteRule ^uploads/(.+)$ index.php?f=$1 [L,QSA]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L,QSA]
 </IfModule>
 
 # Respons JSON/JS/CSS bisa sangat besar (daftar observation puluhan MB); kompres bila
