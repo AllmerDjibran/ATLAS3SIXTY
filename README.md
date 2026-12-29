@@ -248,9 +248,10 @@ Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus 
 dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Tiga buku
 dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**. Sejak UI berbahasa Inggris (17.0.0),
 nama menu, tombol, kolom, dan pesan di buku panduan memakai teks Inggris yang sama dengan layar;
-versi aplikasi pada sampul buku **17.3.1** dan versi manual **5.5**.
+versi aplikasi pada sampul buku **17.4.0** dan versi manual **5.6**.
 Buku disusun dari master [`outside of program/docs/MANUAL_BOOK.md`](<outside of program/docs/MANUAL_BOOK.md>) dengan
-`py -3 "outside of program/docs/tools/build_manual_books.py"` (butuh `python-docx`, di Windows); penanda `<!-- role:... -->`,
+`py -3 "outside of program/docs/tools/build_manual_books.py"` (cukup pustaka standar Python; nomor halaman daftar isi butuh Microsoft Word); desain DOCX diambil
+dari templat di `outside of program/docs/templates/`. Penanda `<!-- role:... -->`,
 `<!-- book:... -->`, dan rujukan `{{ref:...}}` di master menentukan isi serta nomor prasyarat
 setiap buku.
 
@@ -1515,3 +1516,10 @@ version 17.4.0
   - Unit JS mendapat tes `atlasParsePages`, `atlasPageRanges`, dan konversi waktu Found. `api.sh` mendapat pemeriksaan `found_at`.
   - Tiga tes lama hanya diganti selektornya karena `<select>` kini tersembunyi di balik combobox.
 - **verifikasi**: unit JS **41/41**, CSS skin **6/6**, pemindai teks Inggris bersih, kode galat identik dengan baseline (**356** pesan), API **602/602**, e2e **181/181**. Cek browser memakai salinan data live (930 scene, 829 tautan, 289 tag) di database uji: membuka daftar 930 scene dan mengetik di dalamnya tanpa long task >50 ms, panah serong terbaca di tema terang dan gelap pada 1280 dan 375 px. Semua tes berjalan pada database uji sekali pakai; database live tidak ditulis dan migrasi tidak dijalankan
+- **Buku panduan memakai templat baru dan isinya diaudit terhadap aplikasi**:
+  - DOCX Admin, Kontributor, dan Pengunjung kini dibuat dari templat Word di `outside of program/docs/templates/` (sampul, tabel informasi, daftar isi bernomor halaman, gaya). `build_manual_books.py` tidak lagi memerlukan `python-docx`; nomor halaman daftar isi diambil dari Microsoft Word bila terpasang.
+  - Isi yang dikoreksi: empat kartu angka **Dashboard** dan tabnya, warna tombol utama dan status temuan, daftar yang tidak lagi bergulir sendiri, akun **Rejected**, tombol ubah di **360° Viewer**, alamat IP pada **Activity log**, nama kategori **Sign-in & sessions**, dan sebutan layar lama.
+- **Perbaikan 360° Viewer**: daftar **Observations in this scene** dengan lebih dari 6 temuan tidak lagi menimpa judul dan peta **Position in area**. Penyebabnya batas tinggi `.obs-mini.scroll-5` yang tertinggal ketika gulir dalam dimatikan di 17.3.0; aturan dan kelas `scroll-5` yang sudah tidak terpakai dihapus. Tes baru `R3` di `ui-audit.test.mjs` memeriksa 12 temuan pada 1440, 1024, dan 390 px
+- **Memilih temuan di panel 360° Viewer**: panel (di layar sempit: halaman) otomatis kembali ke detail temuan yang dipilih dari daftar, dan mengeklik penanda di panorama juga membawa panel ke detailnya. Fokus keyboard tetap di temuan yang dipilih meskipun panel digambar ulang, termasuk saat foto temuan selesai dimuat, sehingga Tab melanjutkan ke temuan berikutnya. Tes baru `R4` di `ui-audit.test.mjs`
+- **Fokus setelah mengganti status temuan**: di panel **360° Viewer** fokus keyboard dan posisi gulir panel tetap di tempatnya setelah status tersimpan, baik dengan Enter maupun Tab. Di layar sentuh kotak status tidak difokuskan lagi supaya papan ketik tidak terbuka. Di halaman **Observations** fokus kembali ke **Save status** setelah halaman digambar ulang, kecuali pengguna sudah pindah ke isian lain. Tes baru `R5` dan `R6` di `ui-audit.test.mjs`
+- **Status temuan yang gagal disimpan**: di panel **360° Viewer** kotak status kembali ke status yang tersimpan bila penyimpanan gagal, sehingga tidak lagi menampilkan status yang belum tersimpan dan pilihan yang sama bisa langsung dicoba lagi. Tes baru `R7` di `ui-audit.test.mjs`

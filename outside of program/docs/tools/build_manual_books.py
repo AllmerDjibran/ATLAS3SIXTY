@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Membangun buku panduan ATLAS 3SIXTY per peran dari master outside of program/docs/MANUAL_BOOK.md.
 
 Master memakai penanda HTML (tidak tampil di markdown):
@@ -8,36 +7,29 @@ Master memakai penanda HTML (tidak tampil di markdown):
 
 Skrip menyaring penanda, membuang bab kosong, menomori ulang bab, membuat
 daftar isi baru, memperbarui tautan internal, lalu menulis markdown dan DOCX.
+DOCX dibuat dari templat Word di outside of program/docs/templates/ (sampul,
+gaya, header/footer); ubah desain di sana, ubah isi di MANUAL_BOOK.md.
 Jalankan dari akar repo:
 
   py -3 "outside of program/docs/tools/build_manual_books.py"
 
-Butuh python-docx. Tanpa argumen = bangun semua buku.
+Cukup pustaka standar Python. Nomor halaman daftar isi diambil dari Microsoft
+Word bila terpasang; tanpa Word, pembaca diminta memperbarui field saat membuka.
+Tanpa argumen = bangun semua buku.
 """
+import os
 import re
+import subprocess
 import sys
+import zipfile
 from pathlib import Path
-
-from docx import Document
-from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-from docx.opc.constants import RELATIONSHIP_TYPE as RT
-from docx.shared import Cm, Pt, RGBColor
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape
 
 DOCS_DIR = Path(__file__).resolve().parent.parent   # outside of program/docs
 ROOT = DOCS_DIR.parents[1]                          # akar aplikasi
 MASTER = DOCS_DIR / "MANUAL_BOOK.md"
-
-ACCENT = RGBColor(0x0B, 0x5C, 0xAD)
-INK = RGBColor(0x13, 0x14, 0x16)
-MUTED = RGBColor(0x5D, 0x5F, 0x60)
-WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-HEADER_FILL = "0B5CAD"
-CODE_FILL = "F2F3F4"
-QUOTE_FILL = "F4F7FB"
-BORDER = "D7DBDF"
+TEMPLATES_DIR = DOCS_DIR / "templates"
 
 BOOKS = [
     {
@@ -46,8 +38,6 @@ BOOKS = [
         "md": "MANUAL_ADMIN.md",
         "docx": "docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx",
         "title": "Buku Panduan Admin ATLAS 3SIXTY",
-        "subtitle": "Panduan lengkap untuk Admin: seluruh fitur, akun, pengaturan, dan pelaporan",
-        "header": "ATLAS 3SIXTY · Buku Panduan Admin",
         "untuk": "Admin ATLAS 3SIXTY",
         "isi": "Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan",
         "sasaran": "Admin",
@@ -58,8 +48,6 @@ BOOKS = [
         "md": "MANUAL_KONTRIBUTOR.md",
         "docx": "docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx",
         "title": "Buku Panduan Kontributor ATLAS 3SIXTY",
-        "subtitle": "Panduan mencatat dan merawat data lapangan",
-        "header": "ATLAS 3SIXTY · Buku Panduan Kontributor",
         "untuk": "Kontributor ATLAS 3SIXTY",
         "isi": "Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene",
         "sasaran": "Kontributor",
@@ -70,8 +58,6 @@ BOOKS = [
         "md": "MANUAL_PENGGUNJUNG.md",
         "docx": "docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx",
         "title": "Buku Panduan Pengunjung ATLAS 3SIXTY",
-        "subtitle": "Panduan melihat panorama dan nilai proses, membaca temuan dan laporan, serta menjalankan simulasi",
-        "header": "ATLAS 3SIXTY · Buku Panduan Pengunjung",
         "untuk": "Pengunjung ATLAS 3SIXTY",
         "isi": "Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi",
         "sasaran": "Pengunjung",
@@ -408,693 +394,395 @@ def compose(lines, book):
 
 
 def master_meta(lines):
-    version = date = ""
+    version = date = manual = ""
     for line in lines:
         if line.startswith("| Versi aplikasi |"):
             version = line.split("|")[2].strip()
         elif line.startswith("| Tanggal dokumen |"):
             date = line.split("|")[2].strip()
-    return version, date
+        elif line.startswith("| Versi manual |"):
+            manual = line.split("|")[2].strip()
+    return version, date, manual
 
 
 # ---------------------------------------------------------------------- DOCX
-def add_field(paragraph, instruction: str, placeholder: str = "1"):
-    run = paragraph.add_run()
-    begin = OxmlElement("w:fldChar")
-    begin.set(qn("w:fldCharType"), "begin")
-    instr = OxmlElement("w:instrText")
-    instr.set(qn("xml:space"), "preserve")
-    instr.text = f" {instruction} "
-    separate = OxmlElement("w:fldChar")
-    separate.set(qn("w:fldCharType"), "separate")
-    text = OxmlElement("w:t")
-    text.text = placeholder
-    end = OxmlElement("w:fldChar")
-    end.set(qn("w:fldCharType"), "end")
-    for el in (begin, instr, separate, text, end):
-        run._r.append(el)
+# Templat Word di templates/ (sampul, tabel informasi, gaya, header/footer) dipakai
+# apa adanya; skrip hanya mengisi versi, daftar isi, dan isi bab.
+
+TEXT_WIDTH = 9026
+FONT = '<w:rFonts w:ascii="Arial" w:cs="Arial" w:eastAsia="Arial" w:hAnsi="Arial"/>'
+MONO = '<w:rFonts w:ascii="Consolas" w:cs="Consolas" w:eastAsia="Consolas" w:hAnsi="Consolas"/>'
+BODY_P = '<w:keepNext w:val="false"/><w:spacing w:after="140" w:line="300"/>'
+CELL_P = '<w:keepNext/><w:spacing w:after="0" w:line="260"/>'
+CALLOUTS = {
+    "Perlu diingat": ("D9822B", "FFF8EE"),
+    "Catatan": ("5B6B82", "EEF2F7"),
+    "Saran": ("5B6B82", "EEF2F7"),
+}
+NO_BORDER = [("none", "FFFFFF", 0)] * 4
+GRID_BORDER = [("single", "C9D1DC", 4)] * 4
+SIDES = ("top", "left", "bottom", "right")
+INLINE_RE = re.compile(r"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)")
+ITEM_RE = re.compile(r"^(\s*)(?:[-*]|(\d+)\.)\s+(.*)$")
 
 
-PPR_AFTER_SHD = (
-    "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap",
-    "w:overflowPunct", "w:topLinePunct", "w:autoSpaceDE", "w:autoSpaceDN",
-    "w:bidi", "w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind",
-    "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap", "w:jc",
-    "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
-    "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr",
-    "w:pPrChange",
-)
-
-RPR_AFTER_SHD = (
-    "w:fitText", "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang",
-    "w:eastAsianLayout", "w:specVanish", "w:oMath",
-)
-
-TCPR_AFTER_SHD = (
-    "w:noWrap", "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign",
-    "w:hideMark", "w:headers", "w:cellIns", "w:cellDel", "w:cellMerge",
-    "w:tcPrChange",
-)
-
-TBLPR_AFTER_W = (
-    "w:jc", "w:tblCellSpacing", "w:tblInd", "w:tblBorders", "w:shd",
-    "w:tblLayout", "w:tblCellMar", "w:tblLook", "w:tblCaption",
-    "w:tblDescription", "w:tblPrChange",
-)
-
-TRPR_AFTER_CANTSPLIT = (
-    "w:trHeight", "w:tblHeader", "w:tblCellSpacing", "w:jc", "w:hidden",
-    "w:ins", "w:del", "w:trPrChange",
-)
+def run(text, bold=False, italic=False, color=None, size=None, shade=None, mono=False, underline=False):
+    rpr = MONO if mono else FONT
+    if bold:
+        rpr += "<w:b/><w:bCs/>"
+    if italic:
+        rpr += "<w:i/><w:iCs/>"
+    if color:
+        rpr += f'<w:color w:val="{color}"/>'
+    if size:
+        rpr += f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
+    if underline:
+        rpr += '<w:u w:val="single"/>'
+    if shade:
+        rpr += f'<w:shd w:fill="{shade}" w:color="auto" w:val="clear"/>'
+    return f'<w:r><w:rPr>{rpr}</w:rPr><w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
 
 
-def set_cell_shading(cell, fill: str):
-    tc_pr = cell._tc.get_or_add_tcPr()
-    for old in tc_pr.findall(qn("w:shd")):
-        tc_pr.remove(old)
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"), "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"), fill)
-    tc_pr.insert_element_before(shd, *TCPR_AFTER_SHD)
-
-
-def set_paragraph_border(paragraph, edge: str, color: str, size: int, space: int = 1):
-    p_pr = paragraph._p.get_or_add_pPr()
-    p_bdr = p_pr.find(qn("w:pBdr"))
-    if p_bdr is None:
-        p_bdr = OxmlElement("w:pBdr")
-        p_pr.insert_element_before(p_bdr, "w:shd", *PPR_AFTER_SHD)
-    border = OxmlElement(f"w:{edge}")
-    border.set(qn("w:val"), "single")
-    border.set(qn("w:sz"), str(size))
-    border.set(qn("w:space"), str(space))
-    border.set(qn("w:color"), color)
-    p_bdr.append(border)
-
-
-def set_paragraph_shading(paragraph, fill: str):
-    p_pr = paragraph._p.get_or_add_pPr()
-    for old in p_pr.findall(qn("w:shd")):
-        p_pr.remove(old)
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"), "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"), fill)
-    p_pr.insert_element_before(shd, *PPR_AFTER_SHD)
-
-
-def set_run_shading(run, fill: str):
-    r_pr = run._r.get_or_add_rPr()
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"), "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"), fill)
-    r_pr.insert_element_before(shd, *RPR_AFTER_SHD)
-
-
-def iter_runs(paragraph):
-    from docx.text.run import Run
-    for r in paragraph._p.iter(qn("w:r")):
-        yield Run(r, paragraph)
-
-
-class Converter:
-    def __init__(self, lines, target, book, footer):
-        self.lines = lines
-        self.target = target
-        self.book = book
-        self.footer = footer
-        self.doc = Document()
-        self.anchor_map = {}
-        self.current_ordered_num = None
-        self.current_list_kind = None
-        self.bullet_num = None
-        self.link_count = 0
-        self.missing_links = []
-        self._setup_document()
-        self._scan_headings()
-
-    def _setup_document(self):
-        doc = self.doc
-        sec = doc.sections[0]
-        sec.page_width = Cm(21)
-        sec.page_height = Cm(29.7)
-        sec.top_margin = Cm(1.9)
-        sec.bottom_margin = Cm(1.9)
-        sec.left_margin = Cm(2.0)
-        sec.right_margin = Cm(2.0)
-        sec.header_distance = Cm(0.9)
-        sec.footer_distance = Cm(0.9)
-        sec.different_first_page_header_footer = True
-
-        styles = doc.styles
-        normal = styles["Normal"]
-        normal.font.name = "Calibri"
-        normal.font.size = Pt(10.5)
-        normal.font.color.rgb = INK
-        normal.paragraph_format.space_after = Pt(5)
-        normal.paragraph_format.line_spacing = 1.12
-        r_pr = normal.element.get_or_add_rPr()
-        r_fonts = r_pr.find(qn("w:rFonts"))
-        if r_fonts is None:
-            r_fonts = OxmlElement("w:rFonts")
-            r_pr.append(r_fonts)
-        r_fonts.set(qn("w:ascii"), "Calibri")
-        r_fonts.set(qn("w:hAnsi"), "Calibri")
-        r_fonts.set(qn("w:eastAsia"), "Calibri")
-        lang = OxmlElement("w:lang")
-        lang.set(qn("w:val"), "id-ID")
-        r_pr.append(lang)
-
-        title = styles["Title"]
-        title.font.name = "Calibri"
-        title.font.size = Pt(27)
-        title.font.bold = True
-        title.font.color.rgb = ACCENT
-        title.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        title.paragraph_format.space_before = Pt(90)
-        title.paragraph_format.space_after = Pt(10)
-        t_pr = title.element.get_or_add_pPr()
-        for p_bdr in t_pr.findall(qn("w:pBdr")):
-            t_pr.remove(p_bdr)
-
-        h1 = styles["Heading 1"]
-        h1.font.name = "Calibri"
-        h1.font.size = Pt(17.5)
-        h1.font.bold = True
-        h1.font.color.rgb = ACCENT
-        h1.paragraph_format.space_before = Pt(6)
-        h1.paragraph_format.space_after = Pt(8)
-        h1.paragraph_format.keep_with_next = True
-        h1.paragraph_format.page_break_before = True
-
-        h2 = styles["Heading 2"]
-        h2.font.name = "Calibri"
-        h2.font.size = Pt(13)
-        h2.font.bold = True
-        h2.font.color.rgb = INK
-        h2.paragraph_format.space_before = Pt(13)
-        h2.paragraph_format.space_after = Pt(4)
-        h2.paragraph_format.keep_with_next = True
-
-        self._build_header_footer(sec)
-        cp = doc.core_properties
-        cp.title = self.book["title"]
-        cp.subject = self.book["subtitle"]
-        cp.author = "ATLAS 3SIXTY"
-        cp.category = "Panduan pengguna"
-        cp.language = "id-ID"
-        cp.comments = "Disusun untuk " + (self.book["sasaran"] or "semua peran") + " ATLAS 3SIXTY."
-
-    def _build_header_footer(self, sec):
-        header = sec.header
-        hp = header.paragraphs[0]
-        hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        hr = hp.add_run(self.book["header"])
-        hr.font.name = "Calibri"
-        hr.font.size = Pt(8.5)
-        hr.font.color.rgb = MUTED
-        set_paragraph_border(hp, "bottom", BORDER, 4, 4)
-
-        footer = sec.footer
-        fp = footer.paragraphs[0]
-        fp.paragraph_format.tab_stops.add_tab_stop(Cm(17.0), WD_TAB_ALIGNMENT.RIGHT)
-        left = fp.add_run(self.footer + "\t")
-        left.font.name = "Calibri"
-        left.font.size = Pt(8.5)
-        left.font.color.rgb = MUTED
-        r = fp.add_run("Halaman ")
-        r.font.size = Pt(8.5)
-        r.font.color.rgb = MUTED
-        add_field(fp, "PAGE")
-        r = fp.add_run(" dari ")
-        r.font.size = Pt(8.5)
-        r.font.color.rgb = MUTED
-        add_field(fp, "NUMPAGES")
-        for run in fp.runs:
-            run.font.size = Pt(8.5)
-            run.font.color.rgb = MUTED
-
-    def _scan_headings(self):
-        for line in self.lines:
-            m = re.match(r"^(#{2,3})\s+(.*)$", line)
-            if m:
-                self.anchor_map[slugify(m.group(2))] = bookmark_name(slugify(m.group(2)))
-
-    def _add_hyperlink(self, paragraph, label: str, url: str, bold: bool = False):
-        self.link_count += 1
-        if url.startswith("#"):
-            anchor = url[1:]
-            target = self.anchor_map.get(anchor)
-            if not target:
-                self.missing_links.append(url)
-                self._add_plain(paragraph, label, bold)
-                return
-            hyperlink = OxmlElement("w:hyperlink")
-            hyperlink.set(qn("w:anchor"), target)
-            hyperlink.set(qn("w:history"), "1")
+def inline(text, links, **style):
+    out, pos = [], 0
+    for m in INLINE_RE.finditer(text):
+        if m.start() > pos:
+            out.append(run(text[pos:m.start()], **style))
+        bold, code, label, target = m.groups()
+        if bold is not None:
+            out.append(inline(bold, links, **{**style, "bold": True}))
+        elif code is not None:
+            if code.startswith("["):   # isian yang masih harus diisi pemilik aplikasi
+                out.append(run(code, **{**style, "italic": True, "color": "8A6D3B", "shade": "FFF4E0"}))
+            else:
+                out.append(run(code, **{**style, "mono": True}))
         else:
-            r_id = paragraph.part.relate_to(url, RT.HYPERLINK, is_external=True)
-            hyperlink = OxmlElement("w:hyperlink")
-            hyperlink.set(qn("r:id"), r_id)
-            hyperlink.set(qn("w:history"), "1")
-        run = paragraph.add_run(label)
-        run.bold = bold
-        run.font.color.rgb = ACCENT
-        run.font.underline = True
-        hyperlink.append(run._r)
-        paragraph._p.append(hyperlink)
+            name = links.get(target[1:]) if target.startswith("#") else None
+            if not name:
+                raise ValueError("Tautan tanpa tujuan: " + target)
+            inner = inline(label, links, **{**style, "color": "0563C1", "underline": True})
+            out.append(f'<w:hyperlink w:anchor="{name}" w:history="1">{inner}</w:hyperlink>')
+        pos = m.end()
+    if pos < len(text):
+        out.append(run(text[pos:], **style))
+    return "".join(out)
 
-    def _add_plain(self, paragraph, text: str, bold: bool = False):
-        if text:
-            run = paragraph.add_run(text)
-            run.bold = bold
 
-    def _add_inline(self, paragraph, text: str, bold: bool = False, size=None, color=None):
-        i, n = 0, len(text)
-        buffer = []
-        while i < n:
-            ch = text[i]
-            if ch == "`":
-                end = text.find("`", i + 1)
-                if end != -1:
-                    self._add_plain(paragraph, "".join(buffer), bold)
-                    buffer = []
-                    run = paragraph.add_run(text[i + 1:end])
-                    run.bold = bold
-                    run.font.name = "Consolas"
-                    run.font.size = Pt((size or 10.5) - 1)
-                    if color:
-                        run.font.color.rgb = color
-                    set_run_shading(run, CODE_FILL)
-                    i = end + 1
-                    continue
-            if text.startswith("**", i):
-                end = text.find("**", i + 2)
-                if end != -1:
-                    self._add_plain(paragraph, "".join(buffer), bold)
-                    buffer = []
-                    self._add_inline(paragraph, text[i + 2:end], True, size, color)
-                    i = end + 2
-                    continue
-            if ch == "[":
-                match = re.match(r"\[([^\]]+)\]\(([^)]+)\)", text[i:])
-                if match:
-                    self._add_plain(paragraph, "".join(buffer), bold)
-                    buffer = []
-                    self._add_hyperlink(paragraph, match.group(1), match.group(2), bold)
-                    i += match.end()
-                    continue
-            buffer.append(ch)
-            i += 1
-        self._add_plain(paragraph, "".join(buffer), bold)
-        if size or color:
-            for run in iter_runs(paragraph):
-                if size and not run.font.size:
-                    run.font.size = Pt(size)
-                if color and not run.font.color.rgb:
-                    run.font.color.rgb = color
+def para(content, ppr=BODY_P):
+    return f"<w:p><w:pPr>{ppr}</w:pPr>{content}</w:p>"
 
-    def _next_ids(self):
-        numbering = self.doc.part.numbering_part.element
-        abstract_ids = [int(el.get(qn("w:abstractNumId"))) for el in numbering.findall(qn("w:abstractNum"))]
-        num_ids = [int(el.get(qn("w:numId"))) for el in numbering.findall(qn("w:num"))]
-        return (max(abstract_ids, default=0) + 1, max(num_ids, default=0) + 1)
 
-    def _append_numbering(self, abstract_xml: str, num_id: int, abstract_id: int):
-        numbering = self.doc.part.numbering_part.element
-        from docx.oxml import parse_xml
-        from docx.oxml.ns import nsdecls
-        abstract = parse_xml(abstract_xml)
-        first_num = numbering.find(qn("w:num"))
-        if first_num is not None:
-            first_num.addprevious(abstract)
-        else:
-            numbering.append(abstract)
-        num = parse_xml(
-            f'<w:num {nsdecls("w")} w:numId="{num_id}"><w:abstractNumId w:val="{abstract_id}"/></w:num>'
+def spacer(after):
+    return para("", f'<w:spacing w:after="{after}" w:line="120" w:lineRule="exact"/>')
+
+
+def cell(width, content, borders, fill=None, margin=(70, 110, 70, 110), valign="top"):
+    edges = "".join(
+        f'<w:{side} w:val="{val}" w:color="{color}" w:sz="{size}"/>'
+        for side, (val, color, size) in zip(SIDES, borders)
+    )
+    shading = f'<w:shd w:fill="{fill}" w:color="auto" w:val="clear"/>' if fill else ""
+    margins = "".join(f'<w:{side} w:type="dxa" w:w="{w}"/>' for side, w in zip(SIDES, margin))
+    return (
+        f'<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="{width}"/><w:tcBorders>{edges}</w:tcBorders>'
+        f'{shading}<w:tcMar>{margins}</w:tcMar><w:vAlign w:val="{valign}"/></w:tcPr>{content}</w:tc>'
+    )
+
+
+def table(widths, rows):
+    grid = "".join(f'<w:gridCol w:w="{w}"/>' for w in widths)
+    borders = "".join(
+        f'<w:{side} w:val="single" w:color="auto" w:sz="4"/>'
+        for side in (*SIDES, "insideH", "insideV")
+    )
+    return (
+        f'<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="{TEXT_WIDTH}"/><w:tblBorders>{borders}</w:tblBorders>'
+        f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{"".join(rows)}</w:tbl>'
+    )
+
+
+def plain(text):
+    return re.sub(r"[*`]|\]\([^)]*\)|\[", "", text)
+
+
+def column_widths(rows):
+    """Tiap kolom cukup untuk kata terpanjangnya; sisanya dibagi menurut panjang teks."""
+    columns = range(len(rows[0]))
+    lowest = [
+        max(1200, 115 * max((len(w) for r in rows for w in plain(r[i]).split()), default=0) + 250)
+        for i in columns
+    ]
+    weight = [min(max(max(len(plain(r[i])) for r in rows), 5), 60) for i in columns]
+    rest = TEXT_WIDTH - sum(lowest)
+    widths = [low + rest * w // sum(weight) for low, w in zip(lowest, weight)]
+    widths[-1] += TEXT_WIDTH - sum(widths)
+    return widths
+
+
+def data_table(chunk, links):
+    rows = [[c.strip() for c in line.strip().strip("|").split("|")] for line in chunk]
+    del rows[1]   # baris pemisah | --- |
+    if any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError("Jumlah kolom tabel tidak sama: " + chunk[0])
+    widths = column_widths(rows)
+    out = []
+    for n, row in enumerate(rows):
+        head = n == 0
+        fill = "1F2A44" if head else ("F7F9FB" if n % 2 == 0 else None)
+        style = {"size": 19, **({"bold": True, "color": "FFFFFF"} if head else {})}
+        # Tabel pendek dijaga utuh; tabel panjang boleh pecah agar judulnya tidak tertinggal sendirian.
+        keep = n == 0 or (len(rows) <= 12 and n < len(rows) - 1)
+        ppr = CELL_P if keep else CELL_P.replace("<w:keepNext/>", "")
+        cells = "".join(
+            cell(w, para(inline(text, links, **style), ppr), GRID_BORDER, fill)
+            for w, text in zip(widths, row)
         )
-        numbering.append(num)
+        repeat = "<w:tblHeader/>" if head else ""
+        out.append(f"<w:tr><w:trPr><w:cantSplit/>{repeat}</w:trPr>{cells}</w:tr>")
+    return table(widths, out)
 
-    def _new_ordered_num(self):
-        from docx.oxml.ns import nsdecls
-        abstract_id, num_id = self._next_ids()
-        levels = ""
-        for level in range(3):
-            left = 567 + level * 454
-            levels += (
-                f'<w:lvl w:ilvl="{level}"><w:start w:val="1"/>'
-                '<w:numFmt w:val="decimal"/>'
-                f'<w:lvlText w:val="%{level + 1}."/>'
-                '<w:lvlJc w:val="left"/>'
-                f'<w:pPr><w:ind w:left="{left}" w:hanging="284"/></w:pPr></w:lvl>'
+
+def box(content, color, fill):
+    borders = [("none", "FFFFFF", 0), ("single", color, 24), ("none", "FFFFFF", 0), ("none", "FFFFFF", 0)]
+    inner = cell(TEXT_WIDTH, content, borders, fill, (110, 200, 110, 160))
+    return table([TEXT_WIDTH], [f"<w:tr><w:trPr><w:cantSplit/></w:trPr>{inner}</w:tr>"])
+
+
+def prerequisite(text, links):
+    label = cell(1700, para(run("Prasyarat", bold=True, color="FFFFFF", size=19), CELL_P),
+                 NO_BORDER, "1F2A44", (90, 140, 90, 100), "center")
+    value = cell(TEXT_WIDTH - 1700, para(inline(text, links, size=19), CELL_P),
+                 NO_BORDER, "EEF2F7", (90, 140, 90, 140), "center")
+    return table([1700, TEXT_WIDTH - 1700], [f"<w:tr><w:trPr><w:cantSplit/></w:trPr>{label}{value}</w:tr>"])
+
+
+def list_items(chunk):
+    items = []
+    for line in chunk:
+        m = ITEM_RE.match(line)
+        if m:
+            items.append([1 if len(m[1]) >= 2 else 0, m[2], m[3].strip()])
+        else:   # sambungan butir sebelumnya
+            items[-1][2] += " " + line.strip()
+    return items
+
+
+def render_body(lines):
+    """Ubah markdown bab (mulai "## 1.") menjadi XML. Kembalikan xml, daftar judul, awal nomor."""
+    blocks = split_blocks(lines)
+    first = next(i for i, (kind, chunk) in enumerate(blocks)
+                 if kind == "heading" and re.match(r"^## \d+\. ", chunk[0]))
+    headings, links = [], {}
+    for kind, chunk in blocks[first:]:
+        if kind == "heading":
+            text = heading_text(chunk)
+            name = f"sec{len(headings) + 1}"
+            headings.append((len(chunk[0].split()[0]), text, name))
+            links[slugify(text)] = name
+
+    out, starts, number = [], [], 0
+    for kind, chunk in blocks[first:]:
+        joined = " ".join(line.strip() for line in chunk)
+        if kind == "heading":
+            level, text, name = headings[number]
+            number += 1
+            extra = "<w:pageBreakBefore/>" if level == 2 else ""
+            out.append(
+                f'<w:p><w:pPr><w:pStyle w:val="Heading{level - 1}"/>{extra}</w:pPr>'
+                f'<w:bookmarkStart w:id="{number}" w:name="{name}"/>{run_plain(text)}'
+                f'<w:bookmarkEnd w:id="{number}"/></w:p>'
             )
-        xml = (
-            f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{abstract_id}">'
-            '<w:multiLevelType w:val="hybridMultilevel"/>' + levels +
-            '</w:abstractNum>'
-        )
-        self._append_numbering(xml, num_id, abstract_id)
-        return num_id
-
-    def _get_bullet_num(self):
-        from docx.oxml.ns import nsdecls
-        if self.bullet_num is not None:
-            return self.bullet_num
-        abstract_id, num_id = self._next_ids()
-        chars = ["•", "–", "◦"]
-        levels = ""
-        for level, char in enumerate(chars):
-            left = 567 + level * 454
-            levels += (
-                f'<w:lvl w:ilvl="{level}"><w:start w:val="1"/>'
-                '<w:numFmt w:val="bullet"/>'
-                f'<w:lvlText w:val="{char}"/>'
-                '<w:lvlJc w:val="left"/>'
-                '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>'
-                f'<w:pPr><w:ind w:left="{left}" w:hanging="284"/></w:pPr></w:lvl>'
+        elif kind == "rule":
+            continue
+        elif kind == "table":
+            out += [data_table(chunk, links), spacer(200)]
+        elif kind == "code":
+            content = "".join(
+                para(run(line.rstrip(), mono=True, size=18), '<w:spacing w:after="50" w:line="260"/>')
+                for line in chunk[1:-1]
             )
-        xml = (
-            f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{abstract_id}">'
-            '<w:multiLevelType w:val="hybridMultilevel"/>' + levels +
-            '</w:abstractNum>'
-        )
-        self._append_numbering(xml, num_id, abstract_id)
-        self.bullet_num = num_id
-        return num_id
-
-    def _apply_numbering(self, paragraph, num_id: int, level: int):
-        p_pr = paragraph._p.get_or_add_pPr()
-        num_pr = OxmlElement("w:numPr")
-        ilvl = OxmlElement("w:ilvl")
-        ilvl.set(qn("w:val"), str(level))
-        nid = OxmlElement("w:numId")
-        nid.set(qn("w:val"), str(num_id))
-        num_pr.append(ilvl)
-        num_pr.append(nid)
-        p_pr.insert_element_before(
-            num_pr, "w:suppressLineNumbers", "w:pBdr", "w:shd", "w:tabs",
-            "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:overflowPunct",
-            "w:topLinePunct", "w:autoSpaceDE", "w:autoSpaceDN", "w:bidi",
-            "w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind",
-            "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap", "w:jc",
-            "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
-            "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr",
-            "w:pPrChange",
-        )
-
-    def _add_heading(self, level: int, text: str):
-        if level == 1:
-            p = self.doc.add_paragraph(style="Title")
-            self._add_inline(p, text)
-            sub = self.doc.add_paragraph()
-            sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            sub.paragraph_format.space_after = Pt(28)
-            r = sub.add_run(self.book["subtitle"])
-            r.font.size = Pt(12)
-            r.font.color.rgb = MUTED
-            return
-        style = "Heading 1" if level == 2 else "Heading 2"
-        p = self.doc.add_paragraph(style=style)
-        if level == 2:
-            set_paragraph_border(p, "bottom", BORDER, 6, 3)
-        name = bookmark_name(slugify(text))
-        start = OxmlElement("w:bookmarkStart")
-        start.set(qn("w:id"), str(len(self.doc.paragraphs) + 1000))
-        start.set(qn("w:name"), name)
-        p._p.append(start)
-        self._add_inline(p, text)
-        end = OxmlElement("w:bookmarkEnd")
-        end.set(qn("w:id"), start.get(qn("w:id")))
-        p._p.append(end)
-
-    def _add_paragraph(self, text: str):
-        p = self.doc.add_paragraph()
-        self._add_inline(p, text)
-        return p
-
-    def _add_list_item(self, kind: str, level: int, text: str):
-        if kind == "ol" and (self.current_list_kind != "ol" or self.current_ordered_num is None):
-            self.current_ordered_num = self._new_ordered_num()
-        self.current_list_kind = "ol" if kind == "ol" else "ul"
-        p = self.doc.add_paragraph()
-        p.paragraph_format.space_after = Pt(3)
-        p.paragraph_format.line_spacing = 1.08
-        self._add_inline(p, text)
-        if kind == "ol":
-            self._apply_numbering(p, self.current_ordered_num, level)
+            out += [spacer(60), box(content, "5B6B82", "EEF2F7"), spacer(200)]
+        elif kind == "list":
+            num_id = None
+            for level, start, text in list_items(chunk):
+                if start and num_id is None:
+                    num_id = 3 + len(starts)
+                    starts.append(int(start))
+                use = num_id if start else 2   # 2 = bulatan milik templat
+                ppr = (f'<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="{0 if start else level}"/>'
+                       f'<w:numId w:val="{use}"/></w:numPr><w:spacing w:after="70" w:line="288"/>')
+                out.append(para(inline(text, links), ppr))
+            out.append(spacer(80))
+        elif kind == "paragraph":
+            sub = re.fullmatch(r"\*\*([^*]+?):?\*\*", joined)
+            lead = re.match(r"^\*\*(Prasyarat|Perlu diingat|Catatan|Saran):\*\*\s*(.+)$", joined)
+            if sub:
+                out.append(f'<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr>{run_plain(sub[1])}</w:p>')
+            elif lead and lead[1] == "Prasyarat":
+                out += [prerequisite(lead[2], links), spacer(200)]
+            elif lead:
+                color, fill = CALLOUTS[lead[1]]
+                content = para(run(lead[1] + "  ", bold=True, color=color, size=20)
+                               + inline(lead[2], links, size=20),
+                               '<w:spacing w:after="0" w:line="280"/>')
+                out += [spacer(60), box(content, color, fill), spacer(200)]
+            elif re.fullmatch(r"\*[^*].*[^*]\*", joined):
+                out.append(para(
+                    run(joined[1:-1], italic=True, color="5B6B82", size=20),
+                    '<w:pBdr><w:top w:val="single" w:color="D9822B" w:sz="8" w:space="8"/></w:pBdr>'
+                    '<w:spacing w:before="480"/>'))
+            else:
+                out.append(para(inline(joined, links)))
         else:
-            self._apply_numbering(p, self._get_bullet_num(), level)
+            raise ValueError(f"Blok markdown belum didukung ({kind}): {chunk[0]}")
+    return "".join(out), headings, starts
 
-    def _add_rule(self):
-        p = self.doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(2)
-        p.paragraph_format.space_after = Pt(6)
-        set_paragraph_border(p, "bottom", BORDER, 6, 1)
 
-    def _add_quote(self, lines):
-        p = self.doc.add_paragraph()
-        p.paragraph_format.left_indent = Cm(0.6)
-        p.paragraph_format.right_indent = Cm(0.3)
-        p.paragraph_format.space_before = Pt(6)
-        p.paragraph_format.space_after = Pt(8)
-        p.paragraph_format.line_spacing = 1.1
-        set_paragraph_border(p, "left", "0B5CAD", 18, 8)
-        set_paragraph_shading(p, QUOTE_FILL)
-        text = " ".join(line.lstrip(">").strip() for line in lines)
-        self._add_inline(p, text)
-        for run in iter_runs(p):
-            run.italic = True
-            run.font.color.rgb = RGBColor(0x33, 0x38, 0x3D)
+def run_plain(text):
+    """Judul: gaya Heading mengatur warna dan ukuran."""
+    return f'<w:r><w:rPr>{FONT}</w:rPr><w:t xml:space="preserve">{escape(plain(text))}</w:t></w:r>'
 
-    def _add_code(self, code_lines):
-        for idx, line in enumerate(code_lines):
-            p = self.doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(0)
-            p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = 1.0
-            p.paragraph_format.left_indent = Cm(0.25)
-            p.paragraph_format.keep_with_next = idx < len(code_lines) - 1
-            set_paragraph_shading(p, CODE_FILL)
-            run = p.add_run(line if line else " ")
-            run.font.name = "Consolas"
-            run.font.size = Pt(8.5)
-            run.font.color.rgb = INK
-        spacer = self.doc.add_paragraph()
-        spacer.paragraph_format.space_after = Pt(4)
-        spacer.paragraph_format.line_spacing = 1.0
 
-    def _configure_table(self, table, rows, header=True):
-        table.alignment = WD_TABLE_ALIGNMENT.CENTER
-        table.autofit = True
-        tbl_pr = table._tbl.tblPr
-        for old in tbl_pr.findall(qn("w:tblW")):
-            tbl_pr.remove(old)
-        tbl_w = OxmlElement("w:tblW")
-        tbl_w.set(qn("w:w"), "5000")
-        tbl_w.set(qn("w:type"), "pct")
-        tbl_pr.insert_element_before(tbl_w, *TBLPR_AFTER_W)
-        for old in tbl_pr.findall(qn("w:tblCellMar")):
-            tbl_pr.remove(old)
-        mar = OxmlElement("w:tblCellMar")
-        for side in ("top", "left", "bottom", "right"):
-            el = OxmlElement(f"w:{side}")
-            el.set(qn("w:w"), "70")
-            el.set(qn("w:type"), "dxa")
-            mar.append(el)
-        tbl_pr.insert_element_before(
-            mar, "w:tblLook", "w:tblCaption", "w:tblDescription", "w:tblPrChange"
+def toc_xml(headings, pages):
+    dirty = ' w:dirty="true"' if pages is None else ""
+    begin = (
+        f'<w:r><w:fldChar w:fldCharType="begin"{dirty}/></w:r>'
+        '<w:r><w:instrText xml:space="preserve">TOC \\h \\o &quot;1-2&quot;</w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+    )
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    entries = "".join(
+        f'<w:p><w:pPr><w:pStyle w:val="TOC{level - 1}"/><w:tabs>'
+        f'<w:tab w:val="right" w:leader="dot" w:pos="{TEXT_WIDTH}"/></w:tabs></w:pPr>'
+        f'{begin if i == 0 else ""}<w:hyperlink w:anchor="{name}" w:history="1">'
+        f'<w:r><w:t xml:space="preserve">{escape(plain(text))}</w:t></w:r><w:r><w:tab/></w:r>'
+        f'<w:r><w:t>{(pages or {}).get(name, "")}</w:t></w:r></w:hyperlink>'
+        f'{end if i == len(headings) - 1 else ""}</w:p>'
+        for i, (level, text, name) in enumerate(headings)
+    )
+    return f'<w:sdt><w:sdtPr><w:alias w:val="Daftar Isi"/></w:sdtPr><w:sdtContent>{entries}</w:sdtContent></w:sdt>'
+
+
+def set_values(xml, values):
+    """Ganti teks tepat sesudah label (kotak sampul dan tabel Informasi Dokumen)."""
+    label, seen = None, set()
+
+    def replace(m):
+        nonlocal label
+        if label:
+            seen.add(label)
+            new, label = escape(values[label]), None
+            return m[1] + new + m[3]
+        if m[2] in values:
+            label = m[2]
+        return m[0]
+
+    xml = re.sub(r"(<w:t(?: [^>]*)?>)([^<]*)(</w:t>)", replace, xml)
+    if seen != set(values):
+        raise ValueError("Label tidak ada di templat: " + ", ".join(set(values) - seen))
+    return xml
+
+
+def numbering_xml(xml, starts):
+    """Satu w:num per daftar bernomor, supaya tiap daftar mulai di angkanya sendiri."""
+    abstract = re.search(r'<w:num w:numId="3"[^>]*>\s*<w:abstractNumId w:val="(\d+)"/>', xml)[1]
+    xml = re.sub(r'<w:num w:numId="(?:[3-9]|\d\d+)"[^>]*>.*?</w:num>', "", xml, flags=re.S)
+    nums = "".join(
+        f'<w:num w:numId="{3 + i}"><w:abstractNumId w:val="{abstract}"/>'
+        f'<w:lvlOverride w:ilvl="0"><w:startOverride w:val="{start}"/></w:lvlOverride></w:num>'
+        for i, start in enumerate(starts)
+    )
+    return xml.replace("</w:numbering>", nums + "</w:numbering>")
+
+
+PAGE_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$word = New-Object -ComObject Word.Application
+try {
+  $word.Visible = $false; $word.DisplayAlerts = 0
+  $doc = $word.Documents.Open($env:ATLAS_DOCX, $false, $true)
+  $doc.Repaginate()
+  foreach ($b in $doc.Bookmarks) { '{0}={1}' -f $b.Name, $b.Range.Information(1) }
+  $doc.Close($false)
+} finally { $word.Quit() }
+"""
+
+
+def word_pages(path):
+    """Nomor halaman tiap judul menurut Microsoft Word (dibuka baca-saja). {} bila Word tidak ada."""
+    try:
+        done = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", PAGE_SCRIPT],
+            env={**os.environ, "ATLAS_DOCX": str(path)},
+            capture_output=True, text=True, errors="replace", timeout=300,
         )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print("  PERINGATAN: Word tidak dapat dijalankan:", error)
+        return {}
+    if done.returncode:
+        print("  PERINGATAN: Word gagal:", done.stderr.strip()[:300])
+    return {name: int(page) for name, page in re.findall(r"^(sec\d+)=(\d+)\s*$", done.stdout, re.M)}
 
-        for r_idx, row in enumerate(table.rows):
-            tr_pr = row._tr.get_or_add_trPr()
-            for old in tr_pr.findall(qn("w:cantSplit")):
-                tr_pr.remove(old)
-            cant = OxmlElement("w:cantSplit")
-            tr_pr.insert_element_before(cant, *TRPR_AFTER_CANTSPLIT)
-            if header and r_idx == 0:
-                for old in tr_pr.findall(qn("w:tblHeader")):
-                    tr_pr.remove(old)
-                repeat = OxmlElement("w:tblHeader")
-                repeat.set(qn("w:val"), "true")
-                tr_pr.insert_element_before(
-                    repeat, "w:tblCellSpacing", "w:jc", "w:hidden", "w:ins",
-                    "w:del", "w:trPrChange",
-                )
-            for cell in row.cells:
-                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
-                if header and r_idx == 0:
-                    set_cell_shading(cell, HEADER_FILL)
-                for p in cell.paragraphs:
-                    p.paragraph_format.space_before = Pt(0)
-                    p.paragraph_format.space_after = Pt(0)
-                    p.paragraph_format.line_spacing = 1.0
-                    for run in iter_runs(p):
-                        run.font.size = Pt(8.8)
-                        if header and r_idx == 0:
-                            run.font.color.rgb = WHITE
-                            run.bold = True
 
-    def _add_table(self, block):
-        data = []
-        for line in block:
-            line = line.strip()
-            if re.match(r"^\|?\s*:?-{2,}", line):
-                continue
-            if line.startswith("|"):
-                line = line[1:]
-            if line.endswith("|"):
-                line = line[:-1]
-            data.append([cell.strip() for cell in line.split("|")])
-        if not data:
-            return
-        cols = max(len(r) for r in data)
-        table = self.doc.add_table(rows=len(data), cols=cols)
-        table.style = "Table Grid"
-        for r_idx, row in enumerate(data):
-            for c_idx in range(cols):
-                text = row[c_idx] if c_idx < len(row) else ""
-                cell = table.cell(r_idx, c_idx)
-                p = cell.paragraphs[0]
-                self._add_inline(p, text, bold=(r_idx == 0), size=8.8,
-                                 color=WHITE if r_idx == 0 else INK)
-        self._configure_table(table, data, header=True)
-        spacer = self.doc.add_paragraph()
-        spacer.paragraph_format.space_after = Pt(2)
-        spacer.paragraph_format.line_spacing = 1.0
+def write_package(template, target, parts):
+    with zipfile.ZipFile(template) as source, zipfile.ZipFile(target, "w") as out:
+        for info in source.infolist():
+            if not info.is_dir():
+                data = parts[info.filename].encode("utf-8") if info.filename in parts else source.read(info)
+                out.writestr(info, data, zipfile.ZIP_DEFLATED)
 
-    def _is_block_start(self, line: str) -> bool:
-        stripped = line.strip()
-        if stripped == "":
-            return True
-        if re.match(r"^#{1,3}\s+", line):
-            return True
-        if re.match(r"^---+\s*$", line):
-            return True
-        if stripped.startswith("```") or line.startswith(">"):
-            return True
-        if line.lstrip().startswith("|"):
-            return True
-        if re.match(r"^\s*\d+\.\s+", line):
-            return True
-        if re.match(r"^\s*[-*]\s+", line):
-            return True
-        return False
 
-    def _collect_continuation(self, start: int, text: str):
-        j = start
-        parts = [text.rstrip()]
-        while j < len(self.lines):
-            nxt = self.lines[j]
-            if not nxt[:1].isspace() or self._is_block_start(nxt):
-                break
-            parts.append(nxt.strip())
-            j += 1
-        return " ".join(p for p in parts if p), j
+def build_docx(lines, book, version, date, manual, target):
+    template = TEMPLATES_DIR / f"template_{book['key']}.docx"
+    with zipfile.ZipFile(template) as source:
+        read = lambda name: source.read(name).decode("utf-8")
+        document, numbering = read("word/document.xml"), read("word/numbering.xml")
+        header, settings = read("word/header1.xml"), read("word/settings.xml")
+        styles = read("word/styles.xml")
 
-    def convert(self):
-        i = 0
-        para_lines = []
+    head = document[:document.index("<w:sdt>")]
+    tail = document[document.rindex("<w:sectPr"):]
+    head = set_values(head, {
+        "Versi manual": manual, "Versi aplikasi": version, "Tanggal dokumen": date,
+        "Untuk": book["untuk"], "Isi": book["isi"],
+    })
+    # Label kotak sampul tertutup tepi gelap gambar bila jaraknya 964.
+    head = head.replace('w:before="964"', 'w:before="1360"', 1)
+    body, headings, starts = render_body(lines)
 
-        def flush_para():
-            nonlocal para_lines
-            if para_lines:
-                self._add_paragraph(" ".join(x.strip() for x in para_lines))
-                para_lines = []
+    parts = {
+        "word/numbering.xml": numbering_xml(numbering, starts),
+        "word/header1.xml": re.sub(r"(Versi manual )\d+(?:\.\d+)*", r"\g<1>" + manual, header),
+        # Jarak daftar isi dirapatkan sedikit supaya daftar isi Admin muat satu halaman.
+        "word/styles.xml": styles.replace('w:after="20" w:before="110"', 'w:after="20" w:before="60"')
+                                 .replace('w:after="10" w:before="0"', 'w:after="0" w:before="0"'),
+    }
 
-        def close_list():
-            self.current_list_kind = None
-            self.current_ordered_num = None
+    def write(pages):
+        parts["word/document.xml"] = head + toc_xml(headings, pages) + body + tail
+        # Nomor halaman sudah terisi: Word tidak perlu meminta "update fields" saat dibuka.
+        parts["word/settings.xml"] = (
+            settings if pages is None else re.sub(r"<w:updateFields[^>]*/>", "", settings))
+        for xml in parts.values():
+            # Hanya memeriksa XML buatan skrip ini sendiri (dari templat lokal), bukan masukan luar.
+            ElementTree.fromstring(xml.encode("utf-8"))   # XML rusak gagal di sini, bukan di Word
+        write_package(template, target, parts)
 
-        while i < len(self.lines):
-            line = self.lines[i]
+    shown = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", body))
+    if "**" in shown or "{{" in shown:
+        raise ValueError("Sisa markup markdown di DOCX " + book["key"])
 
-            if line.strip() == "":
-                flush_para()
-                close_list()
-                i += 1
-                continue
-
-            m = re.match(r"^(#{1,3})\s+(.*)$", line)
-            if m:
-                flush_para()
-                close_list()
-                self._add_heading(len(m.group(1)), m.group(2).strip())
-                i += 1
-                continue
-
-            if re.match(r"^---+\s*$", line):
-                flush_para()
-                close_list()
-                self._add_rule()
-                i += 1
-                continue
-
-            if line.lstrip().startswith("```"):
-                flush_para()
-                close_list()
-                i += 1
-                code = []
-                while i < len(self.lines) and not self.lines[i].lstrip().startswith("```"):
-                    code.append(self.lines[i])
-                    i += 1
-                i += 1
-                self._add_code(code)
-                continue
-
-            if line.startswith(">"):
-                flush_para()
-                close_list()
-                quote = []
-                while i < len(self.lines) and self.lines[i].startswith(">"):
-                    quote.append(self.lines[i])
-                    i += 1
-                self._add_quote(quote)
-                continue
-
-            if line.lstrip().startswith("|"):
-                flush_para()
-                close_list()
-                block = []
-                while i < len(self.lines) and self.lines[i].lstrip().startswith("|"):
-                    block.append(self.lines[i])
-                    i += 1
-                self._add_table(block)
-                continue
-
-            m_ol = re.match(r"^(\s*)\d+\.\s+(.*)$", line)
-            if m_ol:
-                flush_para()
-                indent = len(m_ol.group(1))
-                level = 0 if indent < 2 else 1
-                text, j = self._collect_continuation(i + 1, m_ol.group(2))
-                self._add_list_item("ol", level, text)
-                i = j
-                continue
-
-            m_ul = re.match(r"^(\s*)[-*]\s+(.*)$", line)
-            if m_ul:
-                flush_para()
-                indent = len(m_ul.group(1))
-                level = 0 if indent < 2 else 1
-                text, j = self._collect_continuation(i + 1, m_ul.group(2))
-                self._add_list_item("ul", level, text)
-                i = j
-                continue
-
-            para_lines.append(line)
-            i += 1
-
-        flush_para()
-        self.doc.save(self.target)
+    write({})   # sementara tanpa nomor halaman, untuk diukur Word
+    pages = word_pages(target)
+    missing = [name for _, _, name in headings if name not in pages]
+    write(None if missing else pages)
+    return len(headings), starts, not missing
 
 
 def main():
     wanted = set(sys.argv[1:])
     master_lines = MASTER.read_text(encoding="utf-8").splitlines()
-    version, date = master_meta(master_lines)
-    footer = f"Versi {version} · {date}"
+    version, date, manual = master_meta(master_lines)
 
     fill_ref_fallback(compose(master_lines, BOOKS[0]))
 
@@ -1102,19 +790,16 @@ def main():
         if wanted and book["key"] not in wanted:
             continue
         lines = compose(master_lines, book)
-        if book["md"]:
-            target_md = DOCS_DIR / book["md"]
-            target_md.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
-            print(f"MD   {book['md']} ({len(lines)} baris)")
+        target_md = DOCS_DIR / book["md"]
+        target_md.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+        print(f"MD   {book['md']} ({len(lines)} baris)")
         target_docx = ROOT / book["docx"]
-        conv = Converter(lines, target_docx, book, footer)
-        conv.convert()
-        print(
-            f"DOCX {book['docx']} ({target_docx.stat().st_size} bytes) "
-            f"tautan={conv.link_count} hilang={len(conv.missing_links)}"
-        )
-        for url in conv.missing_links:
-            print("  MISSING", url)
+        headings, starts, paged = build_docx(lines, book, version, date, manual, target_docx)
+        print(f"DOCX {book['docx']} ({target_docx.stat().st_size} bytes) "
+              f"judul={headings} daftar bernomor={len(starts)}")
+        if not paged:
+            print("  PERINGATAN: nomor halaman daftar isi belum terisi; "
+                  "buka di Word lalu setujui pembaruan field.")
 
 
 if __name__ == "__main__":

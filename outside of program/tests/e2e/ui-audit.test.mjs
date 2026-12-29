@@ -761,3 +761,225 @@ test('R2: tabel tidak lebih lebar dari regionnya di 641-1280 px, IP log tetap te
   }
   assert.deepEqual(errors(), []);
 });
+
+test('R3: daftar temuan yang panjang di Viewer tidak menimpa Position in area', async () => {
+  const setSize = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  try {
+    for (const [width, height] of [[1440, 800], [1024, 600], [390, 844]]) {
+      await setSize(width, height);
+      await viewer();
+      const m = await page.eval(async () => {
+        const obs = AtlasViewer.state.obs;
+        while (obs.length < 12) obs.push({ ...obs[0], id: 90000 + obs.length, title: `Temuan uji ${obs.length}` });
+        AtlasViewer.renderInspector();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const inspector = document.querySelector('#inspector'), sheet = document.querySelector('#appSheet');
+        const result = {
+          rows: document.querySelectorAll('.obs-mini li').length, listBottom: box('.obs-mini li:last-child').bottom, mapTop: box('#h-map').top,
+          inspectorScrolls: inspector.scrollHeight > inspector.clientHeight, sheetScrolls: sheet.scrollHeight > sheet.clientHeight,
+        };
+        document.querySelector('#minimap').scrollIntoView({ block: 'end' });
+        result.mapReachable = box('#minimap').bottom <= innerHeight + 1 && box('#minimap').height > 0;
+        return result;
+      });
+      const at = `${width}x${height}`;
+      assert.equal(m.rows, 12, at);
+      assert.ok(m.listBottom <= m.mapTop, `${at}: temuan terakhir (${m.listBottom}) melewati judul peta (${m.mapTop})`);
+      assert.ok(m.mapReachable, `${at}: peta harus tetap bisa dicapai dengan menggulir`);
+      // Desktop: hanya panel kanan yang bergulir, panorama tetap di tempat.
+      if (width === 1440) assert.deepEqual([m.inspectorScrolls, m.sheetScrolls], [true, false], at);
+      await route('ringkasan');
+    }
+  } finally {
+    await setSize(1440, 900);
+  }
+  assert.deepEqual(errors(), []);
+});
+
+test('R4: memilih temuan menampilkan detailnya dan menjaga fokus keyboard, tanpa melompatkan panel saat foto menyusul', async () => {
+  const setSize = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  // Temuan pertama asli (detailnya dimuat menyusul), sisanya salinan yang sudah punya media.
+  const fill = (count) => page.eval((n) => {
+    const obs = AtlasViewer.state.obs;
+    delete obs[0].media;
+    while (obs.length < n) obs.push({ ...obs[0], id: 90000 + obs.length, title: `Temuan uji ${obs.length}`, media: [] });
+    AtlasViewer.select(null);
+    return obs.map((o) => o.id);
+  }, count);
+  const look = () => page.eval(() => {
+    const title = document.querySelector('.sel-title').getBoundingClientRect(), inspector = document.querySelector('#inspector'), sheet = document.querySelector('#appSheet');
+    const top = Math.max(sheet.getBoundingClientRect().top, inspector.getBoundingClientRect().top);
+    return {
+      title: document.querySelector('.sel-title').textContent, visible: title.top >= top && title.bottom <= innerHeight,
+      focus: Number(document.activeElement?.dataset.pickObs) || null, ring: document.activeElement.matches(':focus-visible'), scroll: inspector.scrollTop, sheet: sheet.scrollTop,
+    };
+  });
+  const focusRow = (id) => page.eval((x) => document.querySelector(`[data-pick-obs="${x}"]`).focus(), id);
+  const enter = () => page.key('Enter', 'Enter', 13), tab = () => page.key('Tab', 'Tab', 9);
+  try {
+    await setSize(1440, 800);
+    await viewer();
+    const ids = await fill(12);
+
+    // Keyboard, dekat ujung daftar: detail terlihat, Tab melanjutkan ke temuan berikutnya.
+    await page.eval(() => AtlasViewer.select('obs', AtlasViewer.state.obs[1].id));
+    await focusRow(ids[10]);
+    assert.ok(await page.eval(() => document.querySelector('#inspector').scrollTop) > 0, 'panel harus tergulir dulu agar tes ini berarti');
+    await enter();
+    let now = await look();
+    assert.deepEqual([now.title, now.visible, now.focus, now.ring], ['Temuan uji 10', true, ids[10], true]);
+    await tab();
+    assert.equal((await look()).focus, ids[11]);
+
+    // Detail asli menyusul: fokus yang sudah pindah dan guliran pengguna tidak terganggu.
+    await page.eval(() => {
+      const original = window.atlasApi;
+      window.atlasApi = async (...args) => {
+        if (/observationController\.php\?id=/.test(String(args[0]))) await new Promise((resolve) => { window.releaseDetail = resolve; });
+        return original(...args);
+      };
+    });
+    await focusRow(ids[0]);
+    await enter();
+    await tab();
+    await page.eval(() => { document.querySelector('#inspector').scrollTop = 120; });
+    await page.eval(() => releaseDetail());
+    await page.waitFor(() => Array.isArray(AtlasViewer.state.obs[0].media), { timeout: 10000 });
+    now = await look();
+    assert.deepEqual([now.focus, now.scroll], [ids[1], 120]);
+
+    // Mouse: detail terlihat tanpa cincin fokus; penanda di panorama juga membawa panel ke detail.
+    await page.eval(() => { document.querySelector('#inspector').scrollTop = 9999; });
+    await page.click(`[data-pick-obs="${ids[11]}"]`);
+    now = await look();
+    assert.deepEqual([now.title, now.visible, now.ring], ['Temuan uji 11', true, false]);
+    await page.eval(() => { document.querySelector('#inspector').scrollTop = 9999; document.querySelector('#panoView .hs-tag .hot').click(); });
+    assert.equal((await look()).visible, true, 'klik penanda tag');
+
+    // Ponsel: daftar membawa halaman ke detail, penanda panorama tidak menggeser halaman.
+    await setSize(390, 844);
+    await fill(40);
+    await page.eval(() => { const rows = document.querySelectorAll('[data-pick-obs]'), last = rows[rows.length - 1]; last.scrollIntoView({ block: 'center' }); last.click(); });
+    now = await look();
+    assert.deepEqual([now.title, now.visible], ['Temuan uji 39', true]);
+    await page.eval(() => { document.querySelector('#appSheet').scrollTop = 0; document.querySelector('#panoView .hs-tag .hot').click(); });
+    assert.equal((await look()).sheet, 0, 'panorama tetap di layar');
+  } finally {
+    await setSize(1440, 900);
+  }
+  assert.deepEqual(errors(), []);
+});
+
+test('R5: ganti status di panel Viewer menjaga fokus dan guliran, tanpa membuka papan ketik di layar sentuh', async () => {
+  const keys = { Enter: 13, Tab: 9, ArrowDown: 40, ArrowUp: 38 };
+  const press = async (...names) => { for (const k of names) await page.key(k, k, keys[k]); };
+  // Fokus di isian combobox dilaporkan sebagai id <select>-nya.
+  const look = () => page.eval(() => {
+    const a = document.activeElement, combo = a.closest('.combo');
+    return { focus: combo ? combo.previousElementSibling.id : a.id, open: combo ? combo.querySelector('input').getAttribute('aria-expanded') : null, text: document.querySelector('#selStatus').nextElementSibling.querySelector('input').value, scroll: document.querySelector('#inspector').scrollTop };
+  });
+  const onStatus = () => page.eval(() => document.querySelector('#selStatus').nextElementSibling.querySelector('input').focus({ preventScroll: true }));
+  const saved = (id, status) => page.waitFor((x, s) => {
+    const o = AtlasViewer.state.obs.find((y) => y.id === x);
+    return o.status === s && Array.isArray(o.media) && AtlasViewer.skipNextDataChanged === false;
+  }, { timeout: 10000 }, id, status);
+  try {
+    // Layar pendek supaya panel punya guliran.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 560, deviceScaleFactor: 1, mobile: false });
+    await viewer();
+    const id = await page.eval(() => { const o = AtlasViewer.state.obs.find((x) => x.status === 'Open'); AtlasViewer.select('obs', o.id); return o.id; });
+    await page.waitFor((x) => Array.isArray(AtlasViewer.state.obs.find((y) => y.id === x).media), {}, id);
+    await page.eval(() => { document.querySelector('#inspector').scrollTop = 60; });
+
+    await onStatus();
+    await press('ArrowDown', 'ArrowDown', 'Enter');
+    await saved(id, 'In Progress');
+    assert.deepEqual(await look(), { focus: 'selStatus', open: 'false', text: 'In progress', scroll: 60 });
+
+    // Tab menyimpan pilihan lalu pindah ke Edit; fokus itu juga harus bertahan.
+    await press('ArrowDown', 'ArrowDown', 'Tab');
+    await saved(id, 'Closed');
+    const now = await look();
+    assert.deepEqual([now.focus, now.text, now.scroll], ['selEdit', 'Closed', 60]);
+
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    assert.equal(await page.eval(() => matchMedia('(pointer: coarse)').matches), true);
+    await onStatus();
+    await press('ArrowUp', 'ArrowUp', 'Enter');
+    await saved(id, 'In Progress');
+    assert.equal((await look()).focus === 'selStatus', false, 'layar sentuh: isian tidak difokuskan lagi');
+  } finally {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  assert.deepEqual(errors(), []);
+});
+
+test('R6: Save status di Observations mengembalikan fokus ke tombolnya, tanpa merebut fokus yang sudah pindah', async () => {
+  await route('temuan');
+  await page.waitFor(() => !!document.querySelector('#detSaveStatus'));
+  const pick = (status) => page.eval((v) => {
+    window.oldSave = document.querySelector('#detSaveStatus');
+    document.querySelector('#detStatus').value = v; oldSave.focus();
+  }, status);
+  // Riwayat adalah bagian terakhir yang dimuat setelah halaman digambar ulang.
+  const redrawn = () => page.waitFor(() => !oldSave.isConnected && !!document.querySelector('#detSaveStatus') && !document.querySelector('[data-det="history"][aria-busy]'));
+  const look = () => page.eval(() => ({ focus: document.activeElement.id, ring: document.activeElement.matches(':focus-visible'), value: document.querySelector('#detStatus').value }));
+
+  await pick('Closed');
+  await page.key('Enter', 'Enter', 13);
+  await redrawn();
+  await page.waitFor(() => document.activeElement !== document.body, { timeout: 2000 }).catch(() => {});
+  assert.deepEqual(await look(), { focus: 'detSaveStatus', ring: true, value: 'Closed' });
+
+  // Pengguna sudah pindah ke pencarian sebelum riwayat selesai dimuat.
+  await page.eval(() => {
+    const original = window.atlasApi;
+    window.atlasApi = async (...args) => {
+      if (/observationController\.php\?id=/.test(String(args[0]))) await new Promise((resolve) => { window.releaseDetail = resolve; });
+      return original(...args);
+    };
+  });
+  await pick('Open');
+  await page.key('Enter', 'Enter', 13);
+  await page.waitFor(() => !!window.releaseDetail && !oldSave.isConnected);
+  await page.eval(() => { document.querySelector('#obsQ').focus(); releaseDetail(); });
+  await redrawn();
+  await page.eval(() => new Promise((r) => setTimeout(r, 100)));
+  assert.deepEqual([(await look()).focus, (await look()).value], ['obsQ', 'Open']);
+  assert.deepEqual(errors(), []);
+});
+
+test('R7: status yang gagal disimpan di panel Viewer kembali ke status lama dan bisa dicoba lagi', async () => {
+  await viewer();
+  const id = await page.eval(() => { const o = AtlasViewer.state.obs.find((x) => x.status === 'Open'); AtlasViewer.select('obs', o.id); return o.id; });
+  await page.waitFor((x) => Array.isArray(AtlasViewer.state.obs.find((y) => y.id === x).media), {}, id);
+  // Hanya penyimpanan pertama yang gagal.
+  await page.eval(() => {
+    const original = window.atlasApi;
+    window.sent = [];
+    window.atlasApi = async (url, options) => {
+      if (options?.form?.action !== 'set_status') return original(url, options);
+      sent.push(options.form.status);
+      return sent.length === 1 ? { status: 'error', message: 'Uji gagal simpan' } : original(url, options);
+    };
+  });
+  const choose = async () => {
+    await page.eval(() => document.querySelector('#selStatus').nextElementSibling.querySelector('input').focus());
+    for (const [k, code] of [['ArrowDown', 40], ['ArrowDown', 40], ['Enter', 13]]) await page.key(k, k, code);
+  };
+  const look = () => page.eval(() => {
+    const s = document.querySelector('#selStatus'), input = s.nextElementSibling.querySelector('input');
+    return { value: s.value, text: input.value, label: document.querySelector('.sel-kind .status').textContent, focused: document.activeElement === input, sent };
+  });
+
+  await choose();
+  await page.waitFor(() => /Uji gagal simpan/.test(document.body.textContent));
+  assert.deepEqual(await look(), { value: 'Open', text: 'Open', label: 'Open', focused: true, sent: ['In Progress'] });
+
+  await choose();
+  await page.waitFor((x) => AtlasViewer.state.obs.find((y) => y.id === x).status === 'In Progress' && document.querySelector('#selStatus')?.value === 'In Progress', {}, id);
+  assert.deepEqual((await look()).sent, ['In Progress', 'In Progress']);
+  assert.deepEqual(errors(), []);
+});

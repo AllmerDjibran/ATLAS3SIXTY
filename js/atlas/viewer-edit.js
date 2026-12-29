@@ -226,7 +226,8 @@
         const ss = acts.querySelector('#selStatus');
         if (ss) ss.addEventListener('change', async () => {
           const r = await atlasApi('observationController.php', { method: 'POST', form: { action: 'set_status', id: String(item.id), status: ss.value } });
-          await after(r, { kind: 'obs', id: item.id }, item.scene_id);
+          // Gagal simpan: kotak kembali ke status yang tersimpan, supaya pilihan yang sama bisa dicoba lagi.
+          if (!await after(r, { kind: 'obs', id: item.id }, item.scene_id)) ss.value = item.status;
         });
       }
     }

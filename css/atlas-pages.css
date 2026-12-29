@@ -631,11 +631,6 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .timeline .tl-main { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 20px; }
 .timeline .tl-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Daftar panjang: hanya lima baris yang tampil, sisanya digulir di dalam panel
-   sendiri agar panel induk (detail Temuan, inspector Viewer, detail tautan)
-   tidak ikut memanjang. */
-.scroll-5 { max-height: calc(5 * 32px); overflow-y: auto; }
-.obs-mini.scroll-5 { max-height: calc(5 * 26px + 4 * 6px); }
 /* Kepala tabel di bawah ini menempel pada kotak gulirnya sendiri
    (.scroll-5-table, .page-table, .te-table-wrap semuanya overflow: auto),
    bukan pada viewport, jadi top: 0 memang benar dan tidak pernah bertabrakan
@@ -947,7 +942,7 @@ html.is-file #root, html.is-file .narrow-note { display: none !important; }
 .hz-nonorth { position: absolute; left: 0; bottom: 14px; font-size: 13px; color: var(--muted); }
 .hz.dark .hz-nonorth { color: var(--media-ink-dim); }
 .hz-fovs { position: absolute; inset: 0; pointer-events: none; }
-.sel-kind { display: flex; gap: var(--space-xs); align-items: center; }
+.sel-kind { display: flex; gap: var(--space-xs); align-items: center; scroll-margin-top: var(--space-md); }
 .sel-title { font-size: 18px; line-height: 24px; font-weight: 500; margin: var(--space-xs) 0 14px; }
 .sel-desc { margin-top: 14px; }
 .sel-actions { display: flex; gap: var(--space-xs); flex-wrap: wrap; margin-top: 14px; }
@@ -960,7 +955,7 @@ html.is-file #root, html.is-file .narrow-note { display: none !important; }
 .obs-mini .status { line-height: 20px; }
 .obs-mini .link { display: flex; align-items: center; gap: 6px; text-align: left; line-height: 20px; min-width: 0; }
 .obs-mini .link .obs-type { flex: none; }
-/* Judul panjang dipotong satu baris agar lima baris tetap muat sebelum digulir. */
+/* Judul panjang dipotong satu baris. */
 .obs-mini .link .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-row { display: flex; gap: var(--space-xs); flex-wrap: wrap; margin-top: var(--space-sm); }
 .media-thumb { width: 88px; height: 66px; object-fit: cover; border-radius: var(--radius-control); background: var(--raised); display: grid; place-items: center; font-size: 13px; color: var(--muted); border: 1px solid var(--border); }
@@ -1537,7 +1532,6 @@ table.data td .btn.sm:not(.primary):not(.text):hover { background: var(--surface
 .detail > .head .muted, .detail > .head .id, .detail > .head .crumb { color: var(--muted); }
 .detail > .head a { color: var(--text); }
 .scroll-5-table { max-height: none; overflow: visible; }
-.scroll-5 { max-height: none; overflow: visible; }
 
 /* ---------- bagian: region bernada, judul dipisah ruang (bukan garis) ---------- */
 .panel { background: var(--surface); border: 0; box-shadow: none; border-radius: var(--radius-card); }

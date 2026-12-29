@@ -165,7 +165,12 @@ const AtlasObservations = (() => {
       if (v === o.status) { atlasToast.info('No changes to save'); return; }
       const r = await atlasApi('observationController.php', { method: 'POST', form: { action: 'set_status', id: String(o.id), status: v } });
       // Temuan yang berpindah status tetap terpilih: pindah ke tab Semua supaya tidak hilang dari daftar.
-      if (atlasToast.respond(r)) { sel = o.id; if (tab !== 'semua') tab = 'semua'; await AtlasShell.dataChanged(); AtlasShell.refresh(); }
+      if (!atlasToast.respond(r)) return;
+      sel = o.id; tab = 'semua';
+      await AtlasShell.dataChanged();
+      await AtlasShell.refresh();
+      // Halaman digambar ulang; fokus kembali ke tombolnya selama pengguna belum pindah ke tempat lain.
+      if (sel === o.id && document.activeElement === document.body) document.getElementById('detSaveStatus')?.focus();
     });
     el.querySelector('#detEdit').addEventListener('click', () => { AtlasViewer.queue({ sceneId: o.scene_id, select: { kind: 'obs', id: o.id }, edit: true }); location.hash = '#viewer'; });
     el.querySelector('#detDelete').addEventListener('click', async () => {

@@ -36,7 +36,11 @@ const AtlasViewer = (() => {
     select(kind, id) {
       state.selected = kind ? { kind, id: Number(id) } : null;
       if (kind === 'obs') hydrateObs(Number(id));
-      markSelected(); renderInspector(); api.emit('selected', state.selected);
+      markSelected(); renderInspector();
+      // Detail ada di puncak panel. Tidak digeser bila formulir terbuka atau pengguna sedang bekerja di detail (ganti status).
+      const el = document.getElementById('inspector');
+      if (kind && el && !inspectorOverride && !document.activeElement.closest('.sel-panel')) el.scrollTop = 0;
+      api.emit('selected', state.selected);
     },
     reload: () => reloadData(),
     renderInspector: () => renderInspector(),
@@ -210,6 +214,17 @@ const AtlasViewer = (() => {
     return h === null ? `Yaw ${Math.round(n180(yaw))}°` : `Heading ${Math.round(h)}°`;
   }
 
+  // Selector elemen panel yang terfokus, untuk mengembalikan fokus setelah panel digambar ulang.
+  // Combobox (combo.js): fokus ada di isian, id ada di <select> sebelumnya; di layar sentuh dilewati
+  // supaya papan ketik tidak terbuka lagi.
+  function focusedIn(el) {
+    const a = document.activeElement;
+    if (!el.contains(a)) return null;
+    const combo = a.closest('.combo');
+    if (combo && matchMedia('(pointer: coarse)').matches) return null;
+    const t = combo ? combo.previousElementSibling : a;
+    return t.dataset.pickObs ? `[data-pick-obs="${t.dataset.pickObs}"]` : t.id ? `#${t.id}` : null;
+  }
   async function renderInspector() {
     if (holdInspector) return;
     const el = document.getElementById('inspector'); if (!el || !state.scene) return;
@@ -219,9 +234,11 @@ const AtlasViewer = (() => {
     if (sel && state.selected.kind === 'tag') top = tagPanel(sel);
     if (sel && state.selected.kind === 'obs') top = obsPanel(sel);
     const all = state.obs;
+    // Menggambar ulang membuang tombol yang terfokus; fokusnya dikembalikan di akhir.
+    const focused = focusedIn(el);
     el.innerHTML = `${top}
       <section aria-labelledby="h-obs"><h2 class="section-title" id="h-obs">Observations in this scene</h2>
-        ${all.length ? `<ul class="obs-mini scroll-5">${all.map((o) => {
+        ${all.length ? `<ul class="obs-mini">${all.map((o) => {
           const icon = ATLAS_OBS_TYPE_ICON[o.type] || 'clipboard';
           return `<li><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><button type="button" class="link" data-pick-obs="${o.id}"><span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, 13)}</span><span class="t">${escapeHtml(o.title)}</span></button></li>`;
         }).join('')}</ul>` : '<p class="muted">No observations in this scene yet.</p>'}
@@ -230,6 +247,8 @@ const AtlasViewer = (() => {
     el.querySelectorAll('[data-pick-obs]').forEach((b) => b.addEventListener('click', () => {
       const o = state.obs.find((x) => x.id === Number(b.dataset.pickObs));
       api.select('obs', o.id); api.lookAt(Number(o.yaw), Number(o.pitch));
+      // Layar sempit: panel ikut gulir halaman, jadi halaman yang dibawa ke detail.
+      el.querySelector('.sel-kind')?.scrollIntoView({ block: 'nearest' });
     }));
     el.querySelectorAll('[data-file]').forEach(async (a) => { const url = await atlasFileUrl(a.dataset.file); if (url) a.href = url; });
     el.querySelectorAll('[data-media]').forEach(async (m) => { const url = await atlasFileUrl(m.dataset.media); if (url) m.src = url; });
@@ -244,6 +263,7 @@ const AtlasViewer = (() => {
     minimap.mount(el.querySelector('#minimapSlot'));
     if (sel && state.selected.kind === 'tag' && sel.pi_tag) paintPi();
     api.emit('inspector-rendered', el);
+    if (focused) el.querySelector(focused)?.focus({ preventScroll: true });
   }
   const STATUS_LABEL = { Open: 'Open', 'In Progress': 'In progress', Closed: 'Closed' };
   const STATUS_KEY = { Open: 'open', 'In Progress': 'progress', Closed: 'closed' };

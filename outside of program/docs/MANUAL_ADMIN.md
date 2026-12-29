@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | ATLAS 3SIXTY |
-| Versi aplikasi | 17.3.1 |
-| Tanggal dokumen | 25 Desember 2026 |
+| Versi aplikasi | 17.4.0 |
+| Tanggal dokumen | 29 Desember 2026 |
 | Untuk | Admin ATLAS 3SIXTY |
 | Isi | Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan |
-| Versi manual | 5.5 |
+| Versi manual | 5.6 |
 
 ---
 
@@ -33,7 +33,7 @@
    - [3.1 Masuk, keluar, dan mengenal Dashboard](#31-masuk-keluar-dan-mengenal-dashboard)
    - [3.2 Menjelajah panorama di 360° Viewer](#32-menjelajah-panorama-di-360-viewer)
    - [3.3 Mencari tag, scene, atau temuan](#33-mencari-tag-scene-atau-temuan)
-   - [3.4 Membaca dan menyaring Temuan](#34-membaca-dan-menyaring-temuan)
+   - [3.4 Membaca dan menyaring temuan](#34-membaca-dan-menyaring-temuan)
    - [3.5 Membaca nilai proses di panel tag](#35-membaca-nilai-proses-di-panel-tag)
    - [3.6 Membuka dokumen laporan yang tersimpan](#36-membuka-dokumen-laporan-yang-tersimpan)
    - [3.7 Mencatat dan memperbarui temuan](#37-mencatat-dan-memperbarui-temuan)
@@ -43,7 +43,7 @@
    - [3.11 Menyusun laporan, mencetak, dan mengunduh PDF](#311-menyusun-laporan-mencetak-dan-mengunduh-pdf)
    - [3.12 Mengirim laporan lewat email](#312-mengirim-laporan-lewat-email)
    - [3.13 Menyimpan laporan dan mengelola isinya](#313-menyimpan-laporan-dan-mengelola-isinya)
-   - [3.14 Menjalankan simulasi Prosedur](#314-menjalankan-simulasi-prosedur)
+   - [3.14 Menjalankan simulasi prosedur](#314-menjalankan-simulasi-prosedur)
    - [3.15 Membuat skenario simulasi](#315-membuat-skenario-simulasi)
    - [3.16 Mengelola akun pengguna](#316-mengelola-akun-pengguna)
    - [3.17 Mengatur nilai proses dan email laporan](#317-mengatur-nilai-proses-dan-email-laporan)
@@ -136,7 +136,7 @@ Pengunjung tetap dapat membuka tag dan tautan dari dalam Viewer, walaupun menuny
 1. **Akun yang sudah disetujui.** Akun baru harus disetujui Admin sebelum dapat dipakai.
 2. **Alamat ATLAS** dari Admin, misalnya alamat intranet perusahaan.
 3. **Browser terbaru:** Chrome, Edge, Firefox, atau Safari. Layar minimal selebar 360 piksel.
-4. **Koneksi ke server ATLAS.** Internet hanya diperlukan untuk peta di layar Scene dan Viewer.
+4. **Koneksi ke server ATLAS.** Internet hanya diperlukan untuk peta di layar **Scenes** dan **360° Viewer**.
 5. **Untuk Contributor dan Admin:** file foto panorama, datasheet, atau lampiran yang akan
    diunggah. Batas ukurannya ada di Bagian 2.6.
 
@@ -170,7 +170,7 @@ Setiap akun memiliki status. Status menentukan apakah Anda dapat masuk dan apa y
 | --- | --- | --- |
 | **Pending approval** | Pendaftaran belum disetujui Admin. | Halaman pemberitahuan, tanpa menu aplikasi. |
 | **Approved** | Akun sudah disetujui. | Seluruh menu sesuai peran. |
-| **Rejected** | Permintaan akses ditolak. | Halaman pemberitahuan; tidak dapat masuk. |
+| **Rejected** | Permintaan akses ditolak. | Halaman pemberitahuan penolakan, tanpa menu aplikasi. |
 
 Akun yang dibuat Admin lewat layar **Users** langsung aktif.
 
@@ -229,7 +229,7 @@ Setelah masuk, Anda berada di halaman **Dashboard**. Susunan layar selalu sama:
   berada di dalam menu yang dibuka lewat **☰**.
 - **Kotak pencarian** di atas untuk mencari tag, scene, atau temuan. Tekan **Ctrl + K** untuk
   langsung menuju kotak itu.
-- **Sakelar tema** di kanan atas untuk mengganti tampilan terang atau gelap. Kedua tema memakai aksen biru untuk tombol utama, menu aktif, dan tautan.
+- **Sakelar tema** di kanan atas untuk mengganti tampilan terang atau gelap. Di kedua tema, tombol utama berwarna oranye, sedangkan menu aktif dan tautan bernuansa biru keabuan.
 - **Tombol menu** di ponsel untuk membuka menu kiri yang tersembunyi.
 
 Hasil pencarian langsung membuka yang Anda cari: tag disorot di Viewer, scene dibuka di Viewer,
@@ -251,9 +251,7 @@ pilihan sebelumnya. Bila tidak ada yang cocok, daftar menampilkan **No matches**
 dan **Arrow direction** tautan, menampilkan gambar ikonnya di daftar dan di dalam kotak.
 
 Saat membuka halaman atau memuat ulang data, ATLAS menampilkan roda pemuat di tengah layar
-sampai data siap. Bilah judul di setiap kartu memakai latar abu-abu seperti navbar agar batas
-antarbagian mudah dikenali. Ukuran teks antarmuka terkecil 13 px (isi laporan A4 memakai ukuran
-kertas sendiri) dan warna teks sekunder dibuat cukup kontras agar nyaman dibaca dalam sesi panjang.
+sampai data siap.
 
 Di **Scene links**, **Scene**, **Reports**, dan **Procedures**, memilih data atau mengubah
 pencarian hanya memperbarui daftar, detail, atau pratinjau yang berkaitan. Setelah menyimpan
@@ -358,10 +356,12 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
    bentuk yang sama; tombol **Show** di dalam kolom kata sandi memperlihatkan isinya bila
    Anda perlu memeriksa ketikan.
 3. Bila akun aktif, aplikasi membuka halaman **Dashboard**.
-4. Perhatikan kotak angka di bagian atas: **Panorama scenes**, **Equipment tags**, **Observations**,
-   **Active users**, **Saved documents**, **Scenarios**, **Average simulation score**, dan **Report items**.
-   **Active users** menghitung akun yang disetujui dan memakai aplikasi dalam 15 menit terakhir.
-   Admin juga melihat pembandingnya, yaitu jumlah akun yang disetujui (sama dengan **Approved accounts** di **Users**).
+4. Perhatikan empat kartu angka di bagian atas: **Observations**, **Panorama scenes**, **Equipment
+   tags**, dan **Active users**. **Active users** menghitung akun yang disetujui dan memakai aplikasi
+   dalam 15 menit terakhir. Admin juga melihat pembandingnya, yaitu jumlah akun yang disetujui (sama
+   dengan **Approved accounts** di **Users**). Angka lain ada di bagian bawah halaman, pada tab **Tags
+   per scene**, **Simulation**, **Saved documents**, dan **Recent activity** (Admin juga mendapat tab
+   **Users by role**).
 5. Baca bagian **Needs action** untuk melihat temuan terdekat tenggat. Klik judul temuan pada
    salah satu baris untuk membuka temuan itu di Viewer, atau pilih **See all observations**.
 6. Pilih **Reload** bila data berubah dari perangkat lain.
@@ -406,14 +406,13 @@ memakai aplikasi selama permintaan masih menunggu.
    - **Tag** menampilkan nomor tag, keterangan alat, datasheet, dan nilai proses.
    - **Observations** menampilkan status, PIC, tenggat, deskripsi, serta foto dan video. Penanda temuan
      di panorama memakai ikon sesuai jenisnya. Warna titik status di daftar **Observations in this scene**:
-     biru untuk **Open**, kuning untuk **In progress**, dan hijau untuk **Closed**. Tanda
+     biru keabuan untuk **Open**, oranye untuk **In progress**, dan hijau untuk **Closed**. Tanda
      berbentuk belah ketupat pada pita horizon juga mengikuti warna status itu, sehingga arah
-     temuan **Open** tampak biru dan **In progress** kuning.
+     temuan **Open** tampak biru keabuan dan **In progress** oranye.
      Foto dan video tampil sebagai gambar kecil di bawah keterangan. Pilih salah satu untuk
      melihatnya berukuran besar; pada penampil besar tersedia **Previous**, **Next**,
      dan **Close**.
-     Daftar **Observations in this scene** menampilkan lima temuan sekaligus. Bila jumlahnya lebih,
-     daftar bergulir sendiri sehingga peta **Position in area** di bawahnya tidak terdorong.
+     Daftar **Observations in this scene** memuat semua temuan pada scene itu.
    - **Link** tampil sebagai lingkaran putih berisi panah yang menunjuk ke arah yang dipilih pada
      **Arrow direction** (maju, kiri, kanan, mundur, atau serong), dengan nama tautan di bawahnya.
      Klik lingkaran atau namanya untuk langsung pindah ke scene tujuan; panel tidak terbuka.
@@ -422,9 +421,14 @@ memakai aplikasi selama permintaan masih menunggu.
 Saat pertama dibuka, panorama diunduh lebih dulu dan muncul tulisan “Downloading panorama…”. Setelah
 pernah dibuka, pemuatan berikutnya lebih cepat karena salinan sementara disimpan di browser.
 
+**Mengubah data dari Viewer.** Contributor dan Admin melihat tombol **Tag**, **Observation**, dan
+**Link** di atas panorama untuk menambah item, serta **Set as initial view** dan **This direction is
+north**. Panel item yang dipilih menyediakan **Edit**, **Move** (memindahkan penanda), dan
+**Delete**; panel temuan juga menyediakan **Open in Observations**.
+
 ### 3.3 Mencari tag, scene, atau temuan
 
-**Prasyarat:** sudah masuk (3.1) dan sudah ada data yang dapat dicari; tag dan scene dibuka di Viewer (3.2), temuan di layar Temuan (3.4).
+**Prasyarat:** sudah masuk (3.1) dan sudah ada data yang dapat dicari; tag dan scene dibuka di Viewer (3.2), temuan di layar **Observations** (3.4).
 
 1. Tekan **Ctrl + K**, atau klik kotak pencarian di bagian atas.
 2. Ketik nomor tag, ID scene, judul scene, atau judul temuan.
@@ -434,7 +438,7 @@ pernah dibuka, pemuatan berikutnya lebih cepat karena salinan sementara disimpan
 Bila tidak ada hasil, periksa ejaan atau gunakan ID yang persis, misalnya `TK-04` atau nomor tag
 lengkap.
 
-### 3.4 Membaca dan menyaring Temuan
+### 3.4 Membaca dan menyaring temuan
 
 **Prasyarat:** sudah masuk (3.1) dan temuan sudah dicatat (3.7).
 
@@ -451,14 +455,12 @@ lengkap.
    kembali ke daftar lengkap.
 
 Di ponsel, panel detail tampil di atas tabel daftar temuan sehingga Anda tidak perlu menggulir
-melewati daftar untuk membaca detail. Di komputer, bila isi panel lebih tinggi daripada layar,
-panel detail bergulir sendiri tanpa menggeser daftar di sebelahnya. Roda mouse tetap menggeser
-panel meski penunjuk berada di atas lampiran atau **Status history**; daftar yang sudah mencapai
-ujung meneruskan gulir ke panel.
+melewati daftar untuk membaca detail. Di komputer, panel detail berada di samping daftar. Panel
+tidak punya gulir sendiri; yang bergulir adalah halaman.
 
 Temuan lewat tenggat ditandai merah dan muncul di **Needs action** pada **Dashboard**. Temuan
 **Closed** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
-yang sama di seluruh aplikasi: **Open** biru, **In progress** kuning, dan **Closed** hijau.
+yang sama di seluruh aplikasi: **Open** biru keabuan, **In progress** oranye, dan **Closed** hijau.
 Ikon di depan judul menunjukkan jenis temuan.
 
 Panel detail membedakan dua waktu: **Found** adalah tanggal dan jam temuan ditemukan di lapangan,
@@ -546,9 +548,8 @@ dapat diubah atau dihapus siapa pun.
    deskripsi, atau lampiran. Bila **Found** tidak diubah, waktu yang tersimpan tetap dipakai.
 4. Pilih **Delete** bila temuan memang tidak berlaku, lalu konfirmasi.
 
-Riwayat status mencatat siapa yang mengubah dan kapan dan menampilkan lima catatan sekaligus.
-Bila catatannya lebih, daftar bergulir sendiri di dalam panel. Gunakan riwayat untuk menelusuri
-kembali perubahan sebelum menyimpulkan sesuatu.
+Riwayat status mencatat siapa yang mengubah dan kapan. Gunakan riwayat untuk menelusuri kembali
+perubahan sebelum menyimpulkan sesuatu.
 
 **Saran:** ambil foto dari beberapa sudut dan sebutkan lokasi serta bagian alat yang bermasalah di
 deskripsi.
@@ -623,10 +624,8 @@ langsung tampil pada badge di **360° Viewer** dan tabel **Equipment tags**.
 Pilih **Edit** pada baris tautan untuk memperbaiki tujuan, label, atau arah. Pilih **Delete** lalu
 konfirmasi bila tautan tidak dipakai lagi.
 
-Detail scene menampilkan daftar **Out of this scene** dan **Into this scene**. Keduanya
-menampilkan lima baris sekaligus; bila lebih, daftar bergulir sendiri di dalam panel detail.
-Bila isi panel detail melebihi tinggi layar, panel bergulir sendiri; setelah daftar mencapai
-ujungnya, gulir diteruskan ke panel.
+Detail scene menampilkan daftar **Out of this scene** dan **Into this scene**. Keduanya memuat
+semua baris; yang bergulir adalah halaman.
 
 **Perlu diingat:** scene tidak dapat menjadi tujuan bagi dirinya sendiri. Menghapus scene juga
 menghapus semua tautan masuk dan keluar dari scene itu.
@@ -759,7 +758,7 @@ laporan yang sudah terkirim. Memperluas grup ke **All scenes, including scenes a
 - Tab **History** mencatat kegiatan **Sent**, **Failed to send**, **Saved**, serta **Printed or downloaded**, lengkap dengan pengguna dan waktu. Kolom **Recipients** hanya terlihat oleh Admin.
 - Riwayat dapat dicari dengan kotak **Search report, file, or user**, disaring dengan **Day**, **Month**, dan **Year**, lalu diurutkan **Newest first** atau **Oldest first**.
 
-### 3.14 Menjalankan simulasi Prosedur
+### 3.14 Menjalankan simulasi prosedur
 
 **Prasyarat:** sudah masuk (3.1) dan skenario sudah dibuat Admin (3.15); bila skenario terbatas, nama Anda harus terdaftar.
 
@@ -926,14 +925,14 @@ akun, scene, tautan, tag, temuan, laporan, prosedur, dan pengaturan.
    sebelahnya; klik ikon kalender atau ketik tanggal langsung. Pilih **Reset** untuk
    mengembalikan semua filter.
 4. Pilih **Details** pada sebuah baris untuk melihat tindakan asli, waktu UTC, ID pengguna,
-   perangkat yang dipakai, dan rincian tambahan. Pilih **Close** untuk melipatnya kembali.
+   perangkat yang dipakai, alamat IP, dan rincian tambahan. Pilih **Close** untuk melipatnya kembali.
 5. Gunakan **Previous** dan **Next** di bawah tabel untuk berpindah halaman.
 6. Untuk menyimpan catatan yang sedang tampil, pilih **Export CSV**. Berkas CSV mengikuti filter
    yang aktif, berisi paling banyak 10.000 catatan terbaru, dan dapat dibuka di Excel.
    **Time (UTC)** pada CSV dan **Details** memakai UTC, sedangkan kolom waktu di daftar memakai
    waktu setempat komputer Anda.
 
-**Category** berisi kelompok **Sign in & sessions**, **User accounts**, **Scenes**, **Scene links**,
+**Category** berisi kelompok **Sign-in & sessions**, **User accounts**, **Scenes**, **Scene links**,
 **Equipment tags**, **Observations**, **Reports**, **Procedures**, dan **Settings**. **Level** berisi
 **Information**, **Warning**, dan **Critical**; kegiatan berisiko seperti penghapusan, penggantian
 peran, reset kata sandi, atau percobaan masuk gagal diberi tingkat **Warning**. Pilihan
