@@ -627,6 +627,9 @@ konfirmasi bila tautan tidak dipakai lagi.
 Detail scene menampilkan daftar **Out of this scene** dan **Into this scene**. Keduanya memuat
 semua baris; yang bergulir adalah halaman.
 
+Klik kode scene yang berlatar biru, di tabel maupun di panel detail, untuk membuka scene itu di
+**360° Viewer**. Klik bagian lain pada baris tabel untuk memilih scene tanpa meninggalkan halaman.
+
 **Perlu diingat:** scene tidak dapat menjadi tujuan bagi dirinya sendiri. Menghapus scene juga
 menghapus semua tautan masuk dan keluar dari scene itu.
 

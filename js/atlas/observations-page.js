@@ -114,7 +114,7 @@ const AtlasObservations = (() => {
       </div>
       <div class="body">
         <dl class="kv cells">
-          <div class="cell wide"><dt>Scene</dt><dd><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)} <a class="link small" href="#viewer" id="detViewer">View in Viewer</a></dd></div>
+          <div class="cell wide"><dt>Scene</dt><dd class="with-btn"><span><span class="plate">${escapeHtml(o.scene_code)}</span> ${escapeHtml(o.scene_title)}</span><a class="btn sm" href="#viewer" id="detViewer">${atlasIcon('viewer', 14)}View in Viewer</a></dd></div>
           <div class="cell"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd></div>
           <div class="cell"><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd></div>
           <div class="cell"><dt>Due</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` <span class="meta-part ${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">No due date</span>'}</dd></div>

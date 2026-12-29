@@ -1585,6 +1585,7 @@ table.data tr[aria-current="true"] td, table.data tr[aria-current="true"]:hover 
 .kv.cells .cell:nth-child(-n+1), .kv.cells .wide { grid-column: 1 / -1; }
 .kv.cells dt { font-size: var(--fs-small); color: var(--muted); font-weight: 500; margin: 0 0 var(--space-3xs); }
 .kv.cells dd { margin: 0; }
+.kv.cells dd.with-btn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
 .det-desc { line-height: 1.55; }
 .det-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
 /* Pembungkus lampiran + riwayat (diisi setelah fetch): tidak ikut tata letak, jadi jarak antarbagian tetap gap .body. */

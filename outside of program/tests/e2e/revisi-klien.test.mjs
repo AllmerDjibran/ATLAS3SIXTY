@@ -123,10 +123,10 @@ test('REV-7: View in Viewer di Observations berupa tombol dan membuka temuannya'
   await route('temuan');
   await page.waitFor(() => !!document.querySelector('#detViewer'));
   const look = () => page.eval(() => {
-    const a = document.querySelector('#detViewer'), cs = getComputedStyle(a), r = a.getBoundingClientRect(), cell = a.closest('.cell').getBoundingClientRect();
-    return { btn: a.classList.contains('btn'), border: cs.borderTopWidth, underline: cs.textDecorationLine, tall: r.height >= 28, icon: !!a.querySelector('svg'), inside: r.left >= cell.left && r.right <= cell.right + 0.5 };
+    const a = document.querySelector('#detViewer'), cs = getComputedStyle(a), r = a.getBoundingClientRect(), cell = a.closest('.cell').getBoundingClientRect(), name = a.previousElementSibling.getBoundingClientRect();
+    return { btn: a.classList.contains('btn'), border: cs.borderTopWidth, underline: cs.textDecorationLine, tall: r.height >= 28, icon: !!a.querySelector('svg'), inside: r.left >= cell.left && r.right <= cell.right + 0.5, apart: r.left - name.right >= 8 || r.top - name.bottom >= 4 };
   });
-  const want = { btn: true, border: '1px', underline: 'none', tall: true, icon: true, inside: true };
+  const want = { btn: true, border: '1px', underline: 'none', tall: true, icon: true, inside: true, apart: true };
   assert.deepEqual(await look(), want);
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -169,8 +169,10 @@ test('REV-8: kode scene di Scene links membuka scene itu di Viewer', async () =>
   assert.equal(await current(), first);
   assert.equal(await page.eval(() => location.hash), '#tautan');
 
-  // Panel detail: scene ini, tujuan (keluar), dan asal (masuk) memakai kode yang sama.
-  const link = await page.eval(async () => (await atlasApi('navLinkController.php?all=1')).data[0]);
+  // Panel detail: scene ini, tujuan (keluar), dan asal (masuk). Tautan tanpa pasangan balik, supaya kodenya
+  // hanya ada di satu tabel dan klik tidak jatuh ke tabel yang lain.
+  const link = await page.eval(async () => (await atlasApi('navLinkController.php?all=1')).data
+    .find((l, _, all) => !all.some((m) => m.scene_id === l.target_scene_id && m.target_scene_id === l.scene_id)));
   const detail = async (sel, sceneId) => {
     await open();
     await page.eval((id) => document.querySelector(`#linkTable tr[data-sel="${id}"] td:nth-child(2)`).click(), sel);

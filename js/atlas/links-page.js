@@ -85,9 +85,11 @@
   }
 
   // ---------- potongan HTML ----------
+  // Kode scene membuka scene itu di Viewer; antrean diisi di onClick.
+  const sceneLink = (id, code) => `<a class="plate plate-link" href="#viewer" data-open-scene="${id}" title="Open in Viewer">${escapeHtml(code)}</a>`;
   function rowHtml(x, idx) {
     const { o, i, note } = rowCells(x, idx);
-    return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, areaName(x)].join(' '))}" data-area="${escapeHtml(areaName(x))}" aria-current="${x.id === sel}"><td><span class="plate">${escapeHtml(x.scene_id)}</span> <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`;
+    return `<tr class="row-link" tabindex="0" data-sel="${x.id}" data-q="${escapeHtml([x.scene_id, x.title, areaName(x)].join(' '))}" data-area="${escapeHtml(areaName(x))}" aria-current="${x.id === sel}"><td>${sceneLink(x.id, x.scene_id)} <span style="margin-left:8px">${escapeHtml(x.title)}</span></td><td class="num">${o}</td><td class="num">${i}</td><td>${note}</td></tr>`;
   }
   function subHtml(data) {
     const { scenes, links, idx } = data;
@@ -111,18 +113,18 @@
     const outs = outOf(idx, s.id), ins = inOf(idx, s.id);
     return `
           <div class="head">
-            <div class="sel-kind"><span class="plate">${escapeHtml(s.scene_id)}</span><span class="muted">${escapeHtml(areaName(s))}</span></div>
+            <div class="sel-kind">${sceneLink(s.id, s.scene_id)}<span class="muted">${escapeHtml(areaName(s))}</span></div>
             <h2 id="h-tl">${escapeHtml(s.title)}</h2>
           </div>
           <div class="body">
             <div id="tlHorizon"></div>
             <div><h3 class="section-title">Out of this scene</h3>
-              ${outs.length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Arrow label</th><th>Target</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${outs.map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td class="num">${Math.round(l.yaw)}°</td>
+              ${outs.length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>Arrow label</th><th>Target</th><th class="num">Yaw</th><th></th></tr></thead><tbody>${outs.map((l) => `<tr><td>${escapeHtml(l.label || '-')}</td><td>${sceneLink(l.target_scene_id, l.target_scene_name)}</td><td class="num">${Math.round(l.yaw)}°</td>
                 <td class="row-acts">${write ? `<button type="button" class="btn sm text" data-edit-link="${l.id}" data-requires="write">Edit</button><button type="button" class="btn sm text danger" data-del-link="${l.id}" data-requires="write">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
               : `<div class="empty"><span class="grow">No outgoing arrows yet. People who enter ${escapeHtml(s.scene_id)} must use the scene list to move on.</span></div>`}
             </div>
             <div><h3 class="section-title">Into this scene</h3>
-              ${ins.length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>From</th><th>Arrow label</th></tr></thead><tbody>${ins.map((l) => `<tr><td><span class="plate">${escapeHtml(l.scene_code)}</span></td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No scene links here yet.</p>'}
+              ${ins.length ? `<div class="scroll-5-table"><table class="data"><thead><tr><th>From</th><th>Arrow label</th></tr></thead><tbody>${ins.map((l) => `<tr><td>${sceneLink(l.scene_id, l.scene_code)}</td><td>${escapeHtml(l.label || '-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No scene links here yet.</p>'}
             </div>
           </div>
         `;
@@ -183,7 +185,8 @@
     table.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const tr = e.target.closest('tr[data-sel]');
-      if (!tr || !v.tbody.contains(tr)) return;
+      // Enter pada kode scene milik tautannya sendiri, bukan memilih baris.
+      if (!tr || !v.tbody.contains(tr) || e.target.closest('a')) return;
       e.preventDefault();
       select(v, Number(tr.dataset.sel));
     });
@@ -291,6 +294,9 @@
 
   function onClick(v, e) {
     const t = e.target;
+    // Tanpa preventDefault: href="#viewer" tetap membuka Viewer sesudah antrean diisi.
+    const open = t.closest('[data-open-scene]');
+    if (open) { AtlasViewer.queue({ sceneId: Number(open.dataset.openScene) }); return; }
     const tr = t.closest('tr[data-sel]');
     if (tr && v.tbody && v.tbody.contains(tr)) { select(v, Number(tr.dataset.sel)); return; }
     if (t.closest('#linkAdd')) { AtlasViewer.queue({ sceneId: sel, mode: 'link' }); location.hash = '#viewer'; return; }
