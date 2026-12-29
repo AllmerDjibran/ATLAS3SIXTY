@@ -191,6 +191,9 @@ test('pengunjung tanpa menu penyuntingan dan rute admin dialihkan', async () => 
   await fresh(page, server, { as: 'visitor' });
 
   assert.deepEqual(await routes(), ['ringkasan', 'viewer', 'temuan', 'laporan', 'prosedur']);
+  // Kartu Dashboard ke halaman yang tidak boleh dibuka tampil sebagai angka saja, bukan tautan.
+  await page.waitFor(() => document.querySelectorAll('.kpi').length === 4);
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('.kpi')].map((c) => c.getAttribute('href'))), ['#temuan', null, null, null]);
   for (const route of ['scene', 'tag', 'tautan', 'pengguna', 'pengaturan']) await visitBlocked(route);
   const loaded = await scripts();
   for (const name of ['tags-page.js', 'links-page.js', 'scene-page.js', 'exif.js', 'users-page.js', 'settings-page.js']) {

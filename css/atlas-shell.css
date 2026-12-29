@@ -397,8 +397,6 @@ html {
   .scene-editor > nav { position: static; max-height: none; }
   .scene-editor .scene-list { overflow: visible; }
   .kpi-row.figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .figures .kpi:nth-child(2n + 1) { padding-left: 0; border-left: 0; }
-  .figures .kpi:nth-child(n + 3) { border-top: 1px solid var(--border); }
   .dash-work { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {

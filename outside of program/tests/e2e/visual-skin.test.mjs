@@ -342,6 +342,35 @@ test('kartu metrik Dashboard: region bernada tanpa garis warna di atas, dengan m
   await setTheme('light');
 });
 
+test('kartu metrik Dashboard: keempat kartu berubah warna saat disorot', async () => {
+  await go('ringkasan', '.kpi');
+  for (const theme of ['light', 'dark']) {
+    await setTheme(theme);
+    for (const i of [1, 2, 3, 4]) {
+      const card = `.kpi:nth-child(${i})`;
+      const [x, y] = await page.eval((c) => { const b = document.querySelector(c).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, card);
+      await page.mouse('mouseMoved', x, y, 'none', 0);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.ok(await sameColor((await styleOf(card, ['backgroundColor'])).backgroundColor, await tokenOf('--surface-alt')), `kartu ${i}, tema ${theme}`);
+    }
+  }
+  await page.mouse('mouseMoved', 2, 2, 'none', 0);
+  await setTheme('light');
+});
+
+test('kartu metrik Dashboard di ponsel: jarak isi keempat kartu sama dan tanpa garis atas', async () => {
+  await go('ringkasan', '.kpi');
+  try {
+    await setWidth(390);
+    const cards = await page.eval(() => [...document.querySelectorAll('.kpi')].map((c) => {
+      const cs = getComputedStyle(c);
+      return { left: cs.paddingLeft, right: cs.paddingRight, border: cs.borderTopWidth, fits: c.scrollWidth <= c.clientWidth };
+    }));
+    assert.equal(cards.length, 4);
+    for (const c of cards) assert.deepEqual(c, { left: cards[1].right, right: cards[1].right, border: '0px', fits: true });
+  } finally { await setWidth(1440); }
+});
+
 test('tidak ada kartu di dalam kartu (Account settings)', async () => {
   await go('akun', '.account-main .panel');
   const outer = await styleOf('.account-main', ['boxShadow', 'backgroundColor']);

@@ -117,6 +117,72 @@ test('REV-5: nama di tabel Scene membuka Viewer', async () => {
   assert.deepEqual(errors(), []);
 });
 
+const inViewer = (sceneId) => page.waitFor((id) => document.querySelector('#appSheet')?.dataset.route === 'viewer' && AtlasViewer.loaded && AtlasViewer.state.scene?.id === id, { timeout: 20000 }, sceneId);
+
+test('REV-7: View in Viewer di Observations berupa tombol dan membuka temuannya', async () => {
+  await route('temuan');
+  await page.waitFor(() => !!document.querySelector('#detViewer'));
+  const look = () => page.eval(() => {
+    const a = document.querySelector('#detViewer'), cs = getComputedStyle(a), r = a.getBoundingClientRect(), cell = a.closest('.cell').getBoundingClientRect();
+    return { btn: a.classList.contains('btn'), border: cs.borderTopWidth, underline: cs.textDecorationLine, tall: r.height >= 28, icon: !!a.querySelector('svg'), inside: r.left >= cell.left && r.right <= cell.right + 0.5 };
+  });
+  const want = { btn: true, border: '1px', underline: 'none', tall: true, icon: true, inside: true };
+  assert.deepEqual(await look(), want);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    assert.deepEqual(await look(), want, 'ponsel');
+  } finally { await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); }
+
+  const o = await page.eval(async () => {
+    const id = Number(document.querySelector('#obsTable tr[aria-current="true"]').dataset.sel);
+    return { id, scene: (await atlasApi('observationController.php')).data.find((x) => x.id === id).scene_id };
+  });
+  await page.click('#detViewer');
+  await inViewer(o.scene);
+  await page.waitFor((id) => !!document.querySelector(`[data-sel="obs-${id}"]`), { timeout: 15000 }, o.id);
+  assert.deepEqual(errors(), []);
+});
+
+test('REV-8: kode scene di Scene links membuka scene itu di Viewer', async () => {
+  const open = async () => { await route('tautan'); await page.waitFor(() => !!document.querySelector('#linkTable tr[aria-current="true"]')); };
+  const current = () => page.eval(() => Number(document.querySelector('#linkTable tr[aria-current="true"]').dataset.sel));
+  await open();
+  const first = await current();
+  const [a, b] = await page.eval(() => [...document.querySelectorAll('#linkTable tr[data-sel]:not([aria-current="true"])')].slice(0, 2).map((tr) => Number(tr.dataset.sel)));
+
+  // Mouse pada kode scene baris yang tidak terpilih.
+  await page.click(`#linkTable tr[data-sel="${a}"] .plate`);
+  await inViewer(a);
+
+  // Keyboard: Enter pada kode scene membuka Viewer, bukan hanya memilih barisnya.
+  await open();
+  await page.eval((id) => document.querySelector(`#linkTable tr[data-sel="${id}"] .plate`).focus(), b);
+  await page.key('Enter', 'Enter', 13);
+  await inViewer(b);
+
+  // Bagian lain dari baris tetap memilih baris, dengan mouse maupun Enter.
+  await open();
+  await page.click(`#linkTable tr[data-sel="${a}"] td:nth-child(2)`);
+  assert.equal(await current(), a);
+  await page.eval((id) => document.querySelector(`#linkTable tr[data-sel="${id}"]`).focus(), first);
+  await page.key('Enter', 'Enter', 13);
+  assert.equal(await current(), first);
+  assert.equal(await page.eval(() => location.hash), '#tautan');
+
+  // Panel detail: scene ini, tujuan (keluar), dan asal (masuk) memakai kode yang sama.
+  const link = await page.eval(async () => (await atlasApi('navLinkController.php?all=1')).data[0]);
+  const detail = async (sel, sceneId) => {
+    await open();
+    await page.eval((id) => document.querySelector(`#linkTable tr[data-sel="${id}"] td:nth-child(2)`).click(), sel);
+    await page.click(`.links-split .detail .plate[data-open-scene="${sceneId}"]`);
+    await inViewer(sceneId);
+  };
+  await detail(link.scene_id, link.scene_id);
+  await detail(link.scene_id, link.target_scene_id);
+  await detail(link.target_scene_id, link.scene_id);
+  assert.deepEqual(errors(), []);
+});
+
 // ---------- dropdown yang bisa diketik (js/atlas/combo.js) ----------
 const ci = (sel) => `${sel} + .combo .combo-input`;
 const comboItems = (sel) => page.eval((s) => [...document.querySelectorAll(`${s} + .combo [role="option"]`)].map((li) => li.textContent.replace(/\s+/g, ' ').trim()), sel);

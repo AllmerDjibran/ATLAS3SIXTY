@@ -58,9 +58,10 @@
     const kpis = [
       card('#temuan', 'Observations', k.observations, meter(notClosed, k.observations, `${notClosed} of ${k.observations} not closed`),
         `${notClosed} not closed${k.overdueObs ? `, <span class="neg">${k.overdueObs} overdue</span>` : ''}`),
-      card('#scene', 'Panorama scenes', k.scenes, meter(k.scenesWithGps, k.scenes, `${k.scenesWithGps} of ${k.scenes} with GPS`),
+      // Scenes dan Equipment tags tertutup untuk pengunjung, jadi kartunya bukan tautan.
+      card(AtlasShell.canWrite() ? '#scene' : '', 'Panorama scenes', k.scenes, meter(k.scenesWithGps, k.scenes, `${k.scenesWithGps} of ${k.scenes} with GPS`),
         `${k.scenesWithGps} of ${k.scenes} with GPS, ${atlasPlural(k.areas, 'area', 'areas')}`),
-      card('#tag', 'Equipment tags', k.tags, meter(k.tagScenes, k.scenes, `Tags in ${k.tagScenes} of ${k.scenes} scenes`),
+      card(AtlasShell.canWrite() ? '#tag' : '', 'Equipment tags', k.tags, meter(k.tagScenes, k.scenes, `Tags in ${k.tagScenes} of ${k.scenes} scenes`),
         `in ${k.tagScenes} of ${atlasPlural(k.scenes, 'scene', 'scenes')}`),
       // Active users = akun disetujui yang aktif dalam idleMinutes terakhir; penyebutnya hanya akun disetujui
       // (sama dengan "Approved accounts" di Users), bukan akun pending atau ditolak.

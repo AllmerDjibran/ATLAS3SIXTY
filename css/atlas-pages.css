@@ -1819,7 +1819,8 @@ table.data td .cell-edit.sub { margin-top: var(--space-3xs); } /* dua kotak bert
   background: var(--surface); box-shadow: none; color: var(--text); text-decoration: none;
   transition: background-color var(--dur-fast, .12s) var(--ease);
 }
-a.kpi:hover { background: var(--surface-alt); }
+/* .figures ikut ditulis supaya menang dari `.figures .kpi + .kpi` di atas (kartu 2-4). */
+.figures a.kpi:hover { background: var(--surface-alt); }
 a.kpi:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .figures .kpi .l { order: 0; color: var(--muted); font-size: var(--fs-small); }
 .figures .kpi .v { order: 0; margin: 0; font: 600 var(--text-2xl)/34px var(--font-display); letter-spacing: var(--tracking-display); color: var(--text); }
