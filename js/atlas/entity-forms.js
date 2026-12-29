@@ -10,7 +10,7 @@
   // yang dipilih pengguna, bukan hiasan UI.
   // Nilai ikon tag (emoji tersimpan di DB); tampilannya lewat atlasTagIcon(), bukan emoji.
   const TAG_ICONS = ATLAS_TAG_ICONS.map(([v]) => v);
-  const SYMBOLS = [['up', 'Forward'], ['left', 'Left'], ['right', 'Right'], ['down', 'Back'], ['up-left', 'Forward left'], ['up-right', 'Forward right'], ['down-left', 'Back left'], ['down-right', 'Back right']];
+  const SYMBOLS = ATLAS_LINK_SYMBOLS;
   const NOUN = { tag: 'tag', obs: 'observation', link: 'link' };
   const OBS_STATUSES = ['Open', 'In Progress', 'Closed'];
   const r1 = (v) => Math.round(Number(v) * 10) / 10;
@@ -26,7 +26,8 @@
   };
   const obsData = (o, sceneId, over = {}) => ({
     action: 'save', id: o ? String(o.id) : '', scene_id: String(sceneId), title: o ? o.title : '', description: o ? o.description || '' : '',
-    pitch: String(o ? o.pitch : ''), yaw: String(o ? o.yaw : ''), status: o ? o.status : 'Open', type: o ? o.type : 'Other', pic: o ? o.pic || '' : '', due_date: o ? o.due_date || '' : '', ...over,
+    pitch: String(o ? o.pitch : ''), yaw: String(o ? o.yaw : ''), status: o ? o.status : 'Open', type: o ? o.type : 'Other', pic: o ? o.pic || '' : '', due_date: o ? o.due_date || '' : '',
+    found_at: o ? o.found_at || '' : '', ...over,
   });
   const linkData = (l, sceneId, over = {}) => ({
     nav_link_id: l ? String(l.id) : '', scene_id: String(sceneId), target_scene_id: l ? String(l.target_scene_id) : '', label: l ? l.label || '' : '',
@@ -37,7 +38,7 @@
   // ---------- isi formulir ----------
   function tagFields(t) {
     return `${field('tf-label', 'Tag number <span class="req" aria-hidden="true">*</span>', t ? t.label : '', 'required maxlength="200" autocomplete="off"')}
-        <div class="form-grid"><div class="field"><label for="tf-icon">Icon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${atlasTagIcon(i).label}</option>`).join('')}</select></div>
+        <div class="form-grid"><div class="field"><label for="tf-icon">Icon</label><select class="input" id="tf-icon">${TAG_ICONS.map((i) => `<option value="${i}" data-icon="${atlasTagIcon(i).icon}" ${(t && t.icon ? t.icon : ATLAS_TAG_ICON_DEFAULT) === i ? 'selected' : ''}>${atlasTagIcon(i).label}</option>`).join('')}</select></div>
           ${field('tf-link', 'Link', t ? t.link : '', 'inputmode="url" placeholder="https://…"')}</div>
         <div class="field"><label for="tf-description">Description</label><textarea class="input" id="tf-description" rows="2">${escapeHtml(t ? t.description || '' : '')}</textarea></div>
         <div class="form-grid">${field('tf-equipment_id', 'Equipment ID', t ? t.equipment_id : '')}${field('tf-install_date', 'Install date', t ? t.install_date : '', 'type="date"')}
@@ -50,13 +51,18 @@
         <div class="field"><label for="tf-ds-file">Datasheet (PDF)</label><input type="file" id="tf-ds-file" accept="application/pdf,.pdf" class="input sm" aria-describedby="tf-ds-h">
           <span class="hint" id="tf-ds-h">${t && t.datasheet_url ? 'A datasheet already exists. Choose a file to replace it.' : 'Up to 20 MB.'} If both a URL and a file are given, the file is used.</span></div>`;
   }
+  // Sekarang dalam format <input type="datetime-local"> (jam lokal, tanpa detik).
+  const localInputNow = () => { const d = AtlasClock.now(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
   function obsFields(o) {
+    const now = localInputNow();
     const types = Object.keys(ATLAS_OBS_TYPE_LABEL).map((x) => [x, ATLAS_OBS_TYPE_LABEL[x], ATLAS_OBS_TYPE_ICON[x]]);
     return `${field('of-title', 'Title <span class="req" aria-hidden="true">*</span>', o ? o.title : '', 'required maxlength="200" autocomplete="off"')}
         <div class="form-grid">
-          <div class="field"><label for="of-type-btn">Type</label>${atlasIconSelectHtml('of-type', types, o ? o.type : 'Other', { listLabel: 'Observation type' })}</div>
+          <div class="field"><label for="of-type">Type</label><select class="input sm" id="of-type" data-icon-tone="obs">${types.map(([v, l, ic]) => `<option value="${v}" data-icon="${ic}" ${(o ? o.type : 'Other') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
           <div class="field"><label for="of-status">Status</label><select class="input sm" id="of-status">${OBS_STATUSES.map((x) => `<option value="${x}" ${(o ? o.status : 'Open') === x ? 'selected' : ''}>${atlasStatusLabel[x]}</option>`).join('')}</select></div>
           ${field('of-pic', 'PIC', o ? o.pic : '', 'maxlength="100"')}${field('of-due', 'Due date', o ? o.due_date : '', 'type="date"')}
+          <div class="field full"><label for="of-found">Found</label><input class="input sm" type="datetime-local" id="of-found" value="${escapeHtml(o ? atlasUtcToLocalInput(o.found_at) : now)}" max="${now}" aria-describedby="of-found-h">
+            <span class="hint" id="of-found-h">When the problem was found. Defaults to now.</span></div>
         </div>
         <div class="field"><label for="of-description">Description</label><textarea class="input" id="of-description" rows="3" maxlength="5000">${escapeHtml(o ? o.description || '' : '')}</textarea></div>
         <div class="field"><label for="of-media">Photo or video attachments</label><input type="file" id="of-media" class="input sm" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.m4v" multiple aria-describedby="of-media-h">
@@ -67,7 +73,7 @@
   function linkFields(d, others, arrivalBtn) {
     return `<div class="field"><label for="lf-target">Target scene <span class="req" aria-hidden="true">*</span></label><select class="input sm" id="lf-target" required aria-required="true"><option value="">Choose scene</option>${others.map((s) => `<option value="${s.id}" ${String(d.target_scene_id) === String(s.id) ? 'selected' : ''}>${escapeHtml(s.scene_id)}  ${escapeHtml(s.title)}</option>`).join('')}</select></div>
         ${field('lf-label', 'Arrow label', d.label, 'maxlength="200" autocomplete="off" placeholder="e.g. To column T-101"')}
-        <div class="field"><label for="lf-symbol">Arrow direction</label><select class="input sm" id="lf-symbol">${SYMBOLS.map(([v, t]) => `<option value="${v}" ${d.symbol === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label for="lf-symbol">Arrow direction</label><select class="input sm" id="lf-symbol">${SYMBOLS.map(([v, t]) => `<option value="${v}" data-icon="arrow-${v}" ${d.symbol === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <fieldset class="arrival"><legend>View on arrival</legend>
           <div class="form-grid">${field('lf-tyaw', 'Yaw', d.target_yaw, 'inputmode="decimal"')}${field('lf-tpitch', 'Pitch', d.target_pitch, 'inputmode="decimal"')}</div>
           ${arrivalBtn}</fieldset>`;
@@ -122,10 +128,14 @@
     return atlasApi('tagController.php', { method: 'POST', form: tagData(t, sceneId, over) });
   }
   function saveObs(form, o, sceneId, pos, media) {
+    const foundEl = form.querySelector('#of-found');
     return atlasApi('observationController.php', { method: 'POST', form: obsData(o, sceneId, {
       title: form.querySelector('#of-title').value, type: form.querySelector('#of-type').value, status: form.querySelector('#of-status').value,
       pic: form.querySelector('#of-pic').value, due_date: form.querySelector('#of-due').value, description: form.querySelector('#of-description').value,
       pitch: String(pos.pitch), yaw: String(pos.yaw), has_media_field: '1', media_paths: media,
+      // Found hanya dikirim bila diubah: kosong = server memakai waktu input (baru) atau nilai lama (edit).
+      // Jadi jam PC yang lebih cepat tidak membuat nilai bawaan ditolak, dan detik nilai lama tidak hilang.
+      found_at: foundEl.value !== foundEl.defaultValue ? atlasLocalInputToUtc(foundEl.value) : '',
     }) });
   }
   function saveLink(form, d, pos) {
@@ -156,7 +166,6 @@
   }
   function restore(form, v) {
     Object.entries(v || {}).forEach(([id, val]) => { const el = form.querySelector('#' + id); if (el && el.type !== 'file') el.value = val; });
-    atlasSyncIconSelects(form);
   }
 
   window.AtlasEntityForms = {

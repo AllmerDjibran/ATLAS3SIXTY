@@ -116,7 +116,8 @@ function atlasBuildReportHtml(data, opts) {
 }
 
 // Badan email: isi dokumen yang sama dengan bingkai pengirim di atas dan catatan lampiran.
-function atlasBuildReportEmail(data, opts, pdfName, shareUrl) {
+// pageNote (mis. "Page 2 of 5 attached"): hanya sebagian halaman dikirim, jadi isinya ada di PDF, bukan di badan email.
+function atlasBuildReportEmail(data, opts, pdfName, shareUrl, pageNote = '') {
   const attachNote = pdfName
     ? `<div style="padding:10px 20px;background:${ATLAS_RP_INK.zebra};font-size:12px;color:${ATLAS_RP_INK.text}">Report PDF attached: ${escapeHtml(pdfName)}${shareUrl ? `<br><a href="${escapeHtml(shareUrl)}" style="color:${ATLAS_RP_INK.brand}">Download report PDF</a>, valid for 30 days` : ''}</div>`
     : '';
@@ -124,7 +125,7 @@ function atlasBuildReportEmail(data, opts, pdfName, shareUrl) {
     <div style="max-width:760px;margin:0 auto;background:${ATLAS_RP_INK.sheet};border:1px solid ${ATLAS_RP_INK.line};border-radius:6px;overflow:hidden">
       <div style="padding:12px 20px;border-bottom:1px solid ${ATLAS_RP_INK.line};font-size:12px;color:${ATLAS_RP_INK.meta}">ATLAS 3SIXTY Report</div>
       ${attachNote}
-      <div style="padding:20px">${atlasBuildReportBody(data, opts)}</div>
+      <div style="padding:20px">${pageNote ? `<p style="margin:0;font-size:14px;color:${ATLAS_RP_INK.text}">${escapeHtml(pageNote)}</p>` : atlasBuildReportBody(data, opts)}</div>
     </div></div>`;
 }
 
@@ -344,7 +345,8 @@ function atlasRpPdfText(pdf, root, origin, k, family) {
   }
 }
 
-async function atlasReportPdf(data, opts) {
+// pageText: isian Pages ("2-3, 5"); kosong = semua halaman. Galat isian dilempar sebagai Error berpesan.
+async function atlasReportPdf(data, opts, pageText = '') {
   await atlasEnsureLib('pdf');
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0';
@@ -356,16 +358,22 @@ async function atlasReportPdf(data, opts) {
       document.body.appendChild(frame);
     });
     await frame.contentDocument.fonts.ready;
-    const pages = atlasPaginateReport(frame.contentDocument, opts);
+    const all = atlasPaginateReport(frame.contentDocument, opts);
+    const pick = atlasParsePages(pageText, all.length);
+    if (pick.error) throw new Error(pick.error);
+    const pages = pick.pages || all.map((_, i) => i + 1);
     const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     const family = (await atlasRpPdfFonts(pdf)) ? ATLAS_RP_PDF_FAMILY : 'helvetica';
-    pages.forEach((page, i) => {
+    pages.forEach((n, i) => {
+      const page = all[n - 1];
       if (i) pdf.addPage();
       const origin = page.getBoundingClientRect();
       atlasRpPdfBoxes(pdf, page, origin, ATLAS_RP_MM_PER_PX);
       atlasRpPdfText(pdf, page, origin, ATLAS_RP_MM_PER_PX, family);
     });
-    return { blob: pdf.output('blob'), ...atlasReportFileNames(data, opts) };
+    const names = atlasReportFileNames(data, opts);
+    if (pick.pages) names.filename = names.filename.replace(/\.pdf$/, `_p${atlasPageRanges(pick.pages).replace(/, /g, '_')}.pdf`);
+    return { blob: pdf.output('blob'), ...names, pages, total: all.length };
   } finally {
     frame.remove();
   }
@@ -375,7 +383,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
 
 (() => {
   const API = 'reportController.php';
-  const st = { tab: 'susun', tpl: null, grp: null, title: null, to: null, attach: true, edit: null, out: null };
+  const st = { tab: 'susun', tpl: null, grp: null, title: null, to: null, attach: true, pages: '', edit: null, out: null };
   let data = null, previewTimer = 0, page = null;
   const current = (p) => page === p && p?.sheet.isConnected;
   const viewCurrent = (p, version) => current(p) && p.view === version;
@@ -558,12 +566,15 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     if (parts) parts.outerHTML = partsHtml();
     const title = sheet.querySelector('#rpTitle');
     if (title.value !== titleNow()) title.value = titleNow();
+    const pages = sheet.querySelector('#rpPages');
+    if (pages && pages.value !== st.pages) { pages.value = st.pages; sheet.querySelector('#rpPagesErr').hidden = true; syncPages(sheet); }
     showPreview();
   }
   function wireTemplateSelection(sheet) {
     sheet.querySelectorAll('[data-tpl]').forEach((b) => { b.onclick = () => {
       if (st.tpl === b.dataset.tpl) return;
-      st.tpl = b.dataset.tpl; st.title = null;
+      // Nomor halaman milik template lama tidak berlaku untuk template lain.
+      st.tpl = b.dataset.tpl; st.title = null; st.pages = '';
       updateTemplate(sheet);
     }; });
   }
@@ -585,8 +596,9 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         <h2 class="section-title">Send and save</h2>
         <div class="field"><label for="rpTitle">Document title</label><input class="input" id="rpTitle" value="${esc(titleNow())}"></div>
         <div class="field"><div class="rp-plain-head"><label for="rpGroup">Scope group</label>${admin ? `<button type="button" class="btn sm text" data-rtab-go="kelola">Edit groups</button>` : ''}</div><select class="input" id="rpGroup">${grpOptions}</select></div>
-        ${write ? `<div class="field"><label for="rpTo">Recipients <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="rpTo" rows="3" aria-required="true">${esc(toNow())}</textarea><span class="hint">Separate addresses with commas.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>
-          <label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Attach PDF</b><p class="small">The report PDF is attached and saved to the Document library.</p></span></label>
+        ${write ? `<div class="field"><label for="rpTo">Recipients <span class="req" aria-hidden="true">*</span></label><textarea class="input" id="rpTo" rows="3" aria-required="true">${esc(toNow())}</textarea><span class="hint">Separate addresses with commas.</span><span class="err" id="rpToErr" role="alert" hidden></span></div>` : ''}
+        <div class="field"><label for="rpPages">Pages</label><input class="input" id="rpPages" value="${esc(st.pages)}" placeholder="All pages" autocomplete="off" aria-describedby="rpPagesHint"><span class="hint" id="rpPagesHint">${pagesHint()}</span><span class="err" id="rpPagesErr" role="alert" hidden></span></div>
+        ${write ? `<label class="switch-row"><span class="toggle"><input type="checkbox" id="rpAttach" ${st.attach ? 'checked' : ''}><span></span></span><span class="t"><b>Attach PDF</b><p class="small" id="rpAttachNote">The report PDF is attached and saved to the Document library.</p></span></label>
           <button type="button" class="btn primary block" id="rpSend" ${tpl ? '' : 'disabled'}>Send email</button>` : ''}
         <div class="rp-btns">${admin ? `<button type="button" class="btn" id="rpSave" ${tpl ? '' : 'disabled'}>Save to library</button>` : ''}<button type="button" class="btn" id="rpPdf" ${tpl ? '' : 'disabled'}>Download PDF</button><button type="button" class="btn" id="rpPrint" ${tpl ? '' : 'disabled'}>Print</button></div>
         <p class="small muted" id="rpStatus" role="status" aria-live="polite"></p>
@@ -628,6 +640,28 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     previewFrameObserver.observe(frame);
     return true;
   }
+  // Pilihan halaman diperiksa terhadap jumlah halaman pratinjau terakhir (0 = belum ada pratinjau).
+  let previewPages = 0;
+  const pagesHint = () => `Leave empty for all pages${previewPages ? ` (${previewPages} in this report)` : ''}, or enter pages like 1-2, 4.`;
+  const pickPages = (text) => (previewPages ? atlasParsePages(text, previewPages) : { pages: null });
+  // Bila hanya sebagian halaman dikirim, isinya hanya ada di PDF: Attach PDF dipaksa aktif.
+  function syncPages(sheet) {
+    const hint = sheet.querySelector('#rpPagesHint'); if (hint) hint.textContent = pagesHint();
+    const attach = sheet.querySelector('#rpAttach');
+    if (!attach) return;
+    const subset = !!pickPages(st.pages).pages;
+    attach.disabled = subset;
+    attach.checked = subset || st.attach;
+    sheet.querySelector('#rpAttachNote').textContent = subset ? 'A PDF is always attached when you choose pages.' : 'The report PDF is attached and saved to the Document library.';
+  }
+  // Galat isian Pages ditampilkan di field dan aksinya dibatalkan.
+  function pagesOk(sheet) {
+    const el = sheet.querySelector('#rpPages'), err = sheet.querySelector('#rpPagesErr');
+    const r = pickPages(el.value);
+    if (r.error) { err.textContent = r.error; err.hidden = false; el.focus(); return false; }
+    err.hidden = true;
+    return true;
+  }
   function showPreview() {
     cleanupPreview();
     const p = page, version = previewVersion, frame = p?.sheet.querySelector('#rpPreview'), o = opts();
@@ -641,7 +675,8 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         try {
           await doc.fonts.ready;
           if (version !== previewVersion || !current(p) || !frame.isConnected || doc !== frame.contentDocument) { resolve(false); return; }
-          atlasPaginateReport(doc, o);
+          previewPages = atlasPaginateReport(doc, o).length;
+          syncPages(p.sheet);
           if (fitFrame(frame, 480)) frame.dataset.ready = '1';
           resolve(frame.dataset.ready === '1');
         } catch (error) {
@@ -730,6 +765,8 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     }
   }
   const pdfFile = (pdf) => new File([pdf.blob], pdf.filename, { type: 'application/pdf' });
+  // Catatan email untuk PDF sebagian: "Page 2 of 5 attached" / "Pages 2–3, 5 of 5 attached".
+  const pageNoteOf = (pdf) => (pdf.pages.length === 1 ? `Page ${pdf.pages[0]} of ${pdf.total} attached` : `Pages ${atlasPageRanges(pdf.pages).replace(/-/g, '–')} of ${pdf.total} attached`);
 
   // Mengembalikan pesan error untuk daftar alamat, atau '' bila valid.
   function recipientError(list) {
@@ -754,18 +791,30 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
       toEl.addEventListener('blur', () => { const m = recipientError(splitEmails(toEl.value)); if (m && toEl.value.trim()) { toErr.textContent = m; toErr.hidden = false; } });
       sheet.querySelector('#rpAttach').addEventListener('change', (e) => { st.attach = e.target.checked; });
     }
+    const pagesEl = sheet.querySelector('#rpPages');
+    pagesEl.addEventListener('input', () => {
+      st.pages = pagesEl.value;
+      if (!pickPages(st.pages).error) sheet.querySelector('#rpPagesErr').hidden = true;
+      syncPages(sheet);
+    });
+    syncPages(sheet);
 
     sheet.querySelector('#rpSend')?.addEventListener('click', () => {
       if (!write) return;
       const to = splitEmails(toEl.value), msg = recipientError(to);
       if (msg) { toErr.textContent = msg; toErr.hidden = false; toEl.focus(); return; }
       toErr.hidden = true;
-      const o = opts(), reportData = data, attach = st.attach;
+      if (!pagesOk(sheet)) return;
+      // Sebagian halaman: isinya hanya di PDF, jadi PDF selalu dilampirkan (juga bila pratinjau belum siap).
+      // Setelah pratinjau siap, hanya sebagian halaman yang memaksa lampiran; sebelum itu isian apa pun selain kosong/"all".
+      const subset = previewPages ? !!pickPages(st.pages).pages : !/^\s*(all)?\s*$/i.test(st.pages);
+      const o = opts(), reportData = data, pageText = st.pages, attach = st.attach || subset;
       return composeAction(p, async ({ live, status, changed }) => {
-        let attachment = null, pdfName = '', shareUrl = '';
+        let attachment = null, pdfName = '', shareUrl = '', pageNote = '';
         if (attach) {
           status('Creating PDF…');
-          const pdf = await atlasReportPdf(reportData, o);
+          const pdf = await atlasReportPdf(reportData, o, pageText);
+          if (pdf.pages.length < pdf.total) pageNote = pageNoteOf(pdf);
           if (!live()) return;
           status('Preparing PDF attachment…');
           const up = await atlasApi(API, { method: 'POST', form: { action: 'save_report_pdf', folder: pdf.folder, display_name: pdf.filename }, files: { file: pdfFile(pdf) } });
@@ -777,7 +826,7 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
         }
         if (!live()) return;
         status('Sending email…');
-        const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl), attachment });
+        const r = await post({ action: 'send_email', to, subject: o.title, html: atlasBuildReportEmail(reportData, o, pdfName, shareUrl, pageNote), attachment });
         if (live()) {
           if (r && r.status === 'success') atlasToast.success('Report sent');
           else atlasToast.error('The report could not be sent. ' + atlasErrText(r, 'The email was not sent.'));
@@ -788,10 +837,11 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     });
 
     sheet.querySelector('#rpSave')?.addEventListener('click', () => {
-      const o = opts(), reportData = data;
+      if (!pagesOk(sheet)) return;
+      const o = opts(), reportData = data, pageText = st.pages;
       return composeAction(p, async ({ live, status, changed }) => {
         status('Creating PDF…');
-        const pdf = await atlasReportPdf(reportData, o);
+        const pdf = await atlasReportPdf(reportData, o, pageText);
         if (!live()) return;
         status('Saving to library…');
         const r = await atlasApi(API, { method: 'POST', form: { action: 'upload_doc', folder: pdf.folder }, files: { file: pdfFile(pdf) } });
@@ -805,10 +855,11 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     });
 
     sheet.querySelector('#rpPdf')?.addEventListener('click', () => {
-      const o = opts(), reportData = data;
+      if (!pagesOk(sheet)) return;
+      const o = opts(), reportData = data, pageText = st.pages;
       return composeAction(p, async ({ live, status, changed }) => {
         status('Creating PDF…');
-        const pdf = await atlasReportPdf(reportData, o);
+        const pdf = await atlasReportPdf(reportData, o, pageText);
         if (!live()) return;
         atlasDownload(pdf.filename, pdf.blob);
         atlasToast.success('Report PDF downloaded successfully.');
@@ -817,11 +868,23 @@ Object.assign(window, { atlasBuildReportBody, atlasBuildReportHtml, atlasBuildRe
     });
 
     sheet.querySelector('#rpPrint')?.addEventListener('click', () => {
-      const o = opts();
+      if (!pagesOk(sheet)) return;
+      const o = opts(), pageText = st.pages;
       return composeAction(p, async ({ live, status, changed }) => {
         status('Preparing to print…');
         if (!(await showPreview()) || !live()) return;
         const frame = sheet.querySelector('#rpPreview');
+        const all = [...frame.contentDocument.querySelectorAll('.report-page')];
+        const pick = atlasParsePages(pageText, all.length);
+        if (pick.error) throw new Error(pick.error);
+        if (pick.pages) {
+          // Halaman lain disembunyikan selama dialog cetak; halaman terakhir yang tampil tidak memaksa halaman kosong.
+          all.forEach((el, i) => { el.hidden = !pick.pages.includes(i + 1); });
+          const last = all[pick.pages[pick.pages.length - 1] - 1];
+          last.style.breakAfter = 'auto';
+          // print() tidak selalu menunggu dialog ditutup, jadi halaman dikembalikan saat afterprint.
+          frame.contentWindow.addEventListener('afterprint', () => { all.forEach((el) => { el.hidden = false; }); last.style.breakAfter = ''; }, { once: true });
+        }
         frame.contentWindow.focus();
         frame.contentWindow.print();
         if (write) { changed.add('log'); atlasRequire(await logAction('print', '', o.title)); }

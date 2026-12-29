@@ -231,6 +231,21 @@ function atlasUtcLocal(value) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+// Waktu UTC server -> nilai <input type="datetime-local"> jam lokal ('YYYY-MM-DDTHH:MM'); '' bila kosong/tak valid.
+function atlasUtcToLocalInput(value) {
+  const local = atlasUtcLocal(value);
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(local) ? local.replace(' ', 'T') : '';
+}
+// Kebalikannya: nilai datetime-local (jam lokal) -> 'YYYY-MM-DD HH:MM:SS' UTC; '' bila kosong atau tanggal tidak ada (mis. 30 Februari).
+function atlasLocalInputToUtc(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(value || '').trim());
+  if (!m) return '';
+  const [y, mo, d, h, mi, s] = m.slice(1).map((x) => Number(x || 0));
+  const t = new Date(y, mo - 1, d, h, mi, s);
+  if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d || t.getHours() !== h || t.getMinutes() !== mi) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
+}
 
 // ---------- berkas ----------
 async function atlasFileUrl(path) {
@@ -358,4 +373,4 @@ const AtlasAssets = (() => {
   return { ensure, ensurePage };
 })();
 
-Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal, atlasEnsureLib: AtlasAssets.ensure, atlasEnsurePage: AtlasAssets.ensurePage });
+Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal, atlasUtcToLocalInput, atlasLocalInputToUtc, atlasEnsureLib: AtlasAssets.ensure, atlasEnsurePage: AtlasAssets.ensurePage });

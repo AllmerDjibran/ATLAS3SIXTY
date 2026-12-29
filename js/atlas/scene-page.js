@@ -99,14 +99,14 @@ async function atlasPreparePanorama(file) {
       <div class="list-head"><h2 class="section-title" id="${id}-h">${title}</h2><button type="button" class="btn sm" id="${newId}" data-requires="write">${add}</button></div>
       ${rows || `<p class="muted small">${empty}</p>`}<div class="se-slot" data-slot="${kind}"></div></section>`;
     return sec('seTags', 'tag', 'seTagNew', 'Tags in this scene', 'Add tag', tags.length ? `<table class="data"><thead><tr><th>Tag number</th><th>PI point</th><th class="num">Yaw</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${tags.map((t) => `<tr>
-        <td><span class="cell-truncate">${escapeHtml(t.label)}</span>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
+        <td><a class="link cell-truncate" href="#viewer" data-se-open="tag:${t.id}" title="Open in Viewer">${escapeHtml(t.label)}</a>${t.description ? `<span class="line2">${escapeHtml(t.description)}</span>` : ''}</td>
         <td>${t.pi_tag ? `<code class="id">${escapeHtml(t.pi_tag)}</code>` : '<span class="dash">-</span>'}</td><td class="num">${deg(t.yaw)}</td>${acts('tag', t, t.label)}</tr>`).join('')}</tbody></table>` : '', 'No tags in this scene yet.')
       + sec('seObs', 'obs', 'seObsNew', 'Observations in this scene', 'Add observation', obs.length ? `<table class="data"><thead><tr><th>Observation</th><th>Status</th><th class="num">Due</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${obs.map((o) => `<tr>
-        <td><span class="cell-truncate">${escapeHtml(o.title)}</span><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? '<span class="meta-part">' + escapeHtml(o.pic) + '</span>' : ''}</span></td>
+        <td><a class="link cell-truncate" href="#viewer" data-se-open="obs:${o.id}" title="Open in Viewer">${escapeHtml(o.title)}</a><span class="line2">${atlasObsTypeHtml(o.type)}${o.pic ? '<span class="meta-part">' + escapeHtml(o.pic) + '</span>' : ''}</span></td>
         <td><span class="status ${atlasStatusClass(o.status)}">${escapeHtml(atlasStatusLabel[o.status])}</span></td>
         <td class="num">${o.due_date ? escapeHtml(atlasFmt.dateShort(o.due_date)) : '<span class="dash">-</span>'}</td>${acts('obs', o, o.title)}</tr>`).join('')}</tbody></table>` : '', 'No observations in this scene yet.')
       + sec('seLinks', 'link', 'seLinkNew', 'Links from this scene', 'Add link', links.length ? `<table class="data"><thead><tr><th>Target</th><th>Arrow label</th><th class="num">Yaw</th><th class="num"><span class="sr">Actions</span></th></tr></thead><tbody>${links.map((l) => `<tr>
-        <td><span class="plate">${escapeHtml(l.target_scene_name)}</span></td><td>${l.label ? escapeHtml(l.label) : '<span class="dash">-</span>'}</td>
+        <td><a class="plate plate-link" href="#viewer" data-se-open="link:${l.id}" title="Open in Viewer">${escapeHtml(l.target_scene_name)}</a></td><td>${l.label ? escapeHtml(l.label) : '<span class="dash">-</span>'}</td>
         <td class="num">${deg(l.yaw)}</td>${acts('link', l, l.label || 'link to ' + l.target_scene_name)}</tr>`).join('')}</tbody></table>` : '', 'No links from this scene yet.');
   }
 
@@ -551,6 +551,15 @@ async function atlasPreparePanorama(file) {
       wrap.querySelector('#seLinkNew').onclick = () => open({ kind: 'link', item: null });
       wrap.querySelectorAll('[data-se-edit]').forEach((b) => { b.onclick = () => { const f = find(b.dataset.seEdit); if (f.item) open(f); }; });
       wrap.querySelectorAll('[data-se-del]').forEach((b) => { b.onclick = () => { const f = find(b.dataset.seDel); if (f.item) del(f.kind, f.item); }; });
+      // Nama di tabel membuka Viewer (href="#viewer"): tag/temuan terpilih, tautan dihadapkan ke panahnya.
+      wrap.querySelectorAll('[data-se-open]').forEach((a) => { a.onclick = () => {
+        const f = find(a.dataset.seOpen);
+        if (!f.item) return;
+        // Isian form tag/temuan/tautan yang terbuka disimpan sebagai draf, sama seperti saat memilih titik di Viewer.
+        const form = wrap.querySelector('.se-slot form');
+        if (entityDraft && form) entityDraft.values = EF.values(form);
+        AtlasViewer.queue(f.kind === 'link' ? { sceneId: s.id, yaw: Number(f.item.yaw), pitch: Number(f.item.pitch) } : { sceneId: s.id, select: { kind: f.kind, id: f.item.id } });
+      }; });
     };
     const pending = {};
     async function redraw(kind) {
@@ -602,7 +611,6 @@ async function atlasPreparePanorama(file) {
       const showErr = (m) => { err.textContent = m; err.hidden = false; };
       const base = atlasSnapshot(form);
       if (st.values) EF.restore(form, st.values);
-      atlasWireIconSelects(form);
       if (st.kind === 'obs') EF.wireObsMedia(form, st.media, () => { st.dirty = true; });
       if (st.kind === 'link') EF.wireLinkTarget(form, data.scenes);
       form.querySelector('[data-form-cancel]').addEventListener('click', () => { entityDraft = null; slot.innerHTML = ''; });

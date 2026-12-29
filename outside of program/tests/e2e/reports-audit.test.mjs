@@ -567,3 +567,145 @@ test('CA-15/CA-16: pratinjau ukuran penuh di dialog, urutan pratinjau sebelum Se
   }
   assert.deepEqual(errors(), []);
 });
+
+// Data laporan panjang (100 temuan) seperti BUG-28, untuk menguji pilihan halaman.
+const LONG_REPORT = () => ({
+  templates: [{ id: 'long', name: 'Tabel panjang', snippetIds: ['stats', 'list'] }],
+  snippets: [{ id: 'stats', title: 'Statistik', widgetType: 'obs_stats' }, { id: 'list', title: 'Temuan', widgetType: 'obs_list' }],
+  groups: [], tags: [], scenes: [{ id: 1, scene_id: 'S-1', title: 'Scene' }],
+  observations: Array.from({ length: 100 }, (_, i) => ({ scene_id: 1, scene_code: 'S-1', title: `Baris ${String(i).padStart(3, '0')} judul panjang untuk membuktikan pemisahan halaman tetap utuh`, status: 'Open', type: 'unsafe_condition', pic: 'Penguji' })),
+});
+// Halaman laporan di UI dibuat panjang: daftar temuan diperbanyak di browser (database tidak disentuh).
+async function longPreview() {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
+  await page.eval(() => {
+    const original = window.atlasApi;
+    window.atlasApi = async (url, ...rest) => {
+      const r = await original(url, ...rest);
+      if (url !== 'observationController.php' || r.status !== 'success' || !r.data.length) return r;
+      return { ...r, data: Array.from({ length: 150 }, (_, i) => ({ ...r.data[i % r.data.length], id: 800000 + i, title: `REV-6 baris ${i} judul panjang untuk mengisi beberapa halaman laporan` })) };
+    };
+  });
+  await refresh();
+  return page.eval(() => document.querySelector('#rpPreview').contentDocument.querySelectorAll('.report-page').length);
+}
+const setPages = (v) => page.eval((x) => { const el = document.querySelector('#rpPages'); el.value = x; el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+
+test('REV-6: PDF hanya berisi halaman terpilih', async () => {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1');
+  const r = await page.eval(async (data) => {
+    const opts = { templateId: 'long', groupId: '', title: 'Laporan panjang', by: 'admin', now: '2026-11-12T10:00:00' };
+    const frame = document.querySelector('#rpPreview');
+    await new Promise((resolve) => { frame.onload = resolve; frame.srcdoc = atlasBuildReportHtml(data, opts); });
+    await frame.contentDocument.fonts.ready;
+    const preview = atlasPaginateReport(frame.contentDocument, opts).length;
+    const pdf = await atlasReportPdf(data, opts, '2');
+    const raw = new TextDecoder('latin1').decode(new Uint8Array(await pdf.blob.arrayBuffer()));
+    let bad = '';
+    try { await atlasReportPdf(data, opts, '99'); } catch (e) { bad = e.message; }
+    return { preview, pdfPages: (raw.match(/\/Type \/Page\b/g) || []).length, filename: pdf.filename, pages: pdf.pages, total: pdf.total, bad };
+  }, LONG_REPORT());
+  assert.ok(r.preview > 2, `pratinjau ${r.preview} halaman`);
+  assert.equal(r.pdfPages, 1);
+  assert.ok(r.filename.endsWith('_p2.pdf'), r.filename);
+  assert.deepEqual(r.pages, [2]);
+  assert.equal(r.total, r.preview);
+  assert.equal(r.bad, `The report has only ${r.preview} pages.`);
+  assert.deepEqual(errors(), []);
+});
+
+test('REV-6: halaman di luar laporan ditolak', async () => {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
+  const n = await page.eval(() => document.querySelector('#rpPreview').contentDocument.querySelectorAll('.report-page').length);
+  assert.equal(await page.eval(() => document.querySelector('#rpPagesHint').textContent), `Leave empty for all pages (${n} in this report), or enter pages like 1-2, 4.`);
+  await page.eval(() => { window.rpDownloads = []; window.atlasDownload = (...a) => { window.rpDownloads.push(a[0]); }; });
+  await setPages('99');
+  await page.click('#rpPdf');
+  await page.waitFor(() => !document.querySelector('#rpPagesErr').hidden, { timeout: 10000 });
+  assert.equal(await page.eval(() => document.querySelector('#rpPagesErr').textContent), `The report has only ${n} ${n === 1 ? 'page' : 'pages'}.`);
+  assert.equal(await page.eval(() => document.activeElement === document.querySelector('#rpPages')), true);
+  assert.deepEqual(await page.eval(() => window.rpDownloads), []);
+  assert.deepEqual(errors(), []);
+});
+
+test('REV-6: Print dan Send mengikuti halaman', async () => {
+  const n = await longPreview();
+  assert.ok(n >= 2, `pratinjau ${n} halaman`);
+  await setPages('2');
+  // Print: hanya halaman 2 yang terlihat saat dialog cetak, lalu semua kembali setelah afterprint.
+  await page.eval(() => {
+    const frame = document.querySelector('#rpPreview');
+    frame.addEventListener('load', () => {
+      frame.contentWindow.print = () => {
+        const shown = [...frame.contentDocument.querySelectorAll('.report-page:not([hidden])')];
+        window.rpPrinted = { n: shown.length, foot: shown.map((x) => x.querySelector('.report-foot').textContent) };
+      };
+    });
+    document.querySelector('#rpPrint').click();
+  });
+  await page.waitFor(() => !!window.rpPrinted, { timeout: 20000 });
+  const printed = await page.eval(() => window.rpPrinted);
+  assert.equal(printed.n, 1);
+  assert.match(printed.foot[0], /^Page 2 of /);
+  await page.eval(() => document.querySelector('#rpPreview').contentWindow.dispatchEvent(new Event('afterprint')));
+  assert.equal(await page.eval(() => document.querySelector('#rpPreview').contentDocument.querySelectorAll('.report-page:not([hidden])').length), n);
+
+  // Send: PDF selalu dilampirkan dan email hanya berisi catatan halaman, bukan isi laporan.
+  await page.waitFor(() => !document.querySelector('#rpSend')?.disabled, { timeout: 20000 });
+  assert.deepEqual(await page.eval(() => { const a = document.querySelector('#rpAttach'); return { disabled: a.disabled, checked: a.checked }; }), { disabled: true, checked: true });
+  await page.eval(() => {
+    const original = window.atlasApi;
+    window.rpMail = {};
+    window.atlasApi = (url, o = {}, ...rest) => {
+      if (o.form?.action === 'save_report_pdf') {
+        window.rpMail.pdf = o.form.display_name;
+        return Promise.resolve({ status: 'success', data: { name: 'x.pdf', folder: o.form.folder, display_name: o.form.display_name, download_url: '' } });
+      }
+      if (o.json?.action === 'send_email') { window.rpMail.html = o.json.html; return Promise.resolve({ status: 'success', message: 'SMTP dimock', data: { sent: 1 } }); }
+      return original(url, o, ...rest);
+    };
+  });
+  await page.type('#rpTo', 'reader@example.test');
+  await page.click('#rpSend');
+  await page.waitFor(() => !!window.rpMail.html, { timeout: 30000 });
+  const mail = await page.eval(() => window.rpMail);
+  assert.ok(mail.pdf.endsWith('_p2.pdf'), mail.pdf);
+  assert.match(mail.html, new RegExp(`Page 2 of ${n} attached`));
+  assert.ok(!mail.html.includes('REV-6 baris'), 'isi laporan tidak ikut di badan email');
+  assert.deepEqual(errors(), []);
+});
+test('REV-6: Pages berisi semua halaman mengikuti Attach PDF, dan kosong lagi saat template diganti', async () => {
+  await page.waitFor(() => document.querySelector('#rpPreview')?.dataset.ready === '1', { timeout: 20000 });
+  const n = await page.eval(() => document.querySelector('#rpPreview').contentDocument.querySelectorAll('.report-page').length);
+  // Semua halaman ditulis eksplisit: Attach PDF tetap bisa dimatikan, dan bila dimatikan tidak ada PDF.
+  await setPages(n === 1 ? '1' : `1-${n}`);
+  assert.equal(await page.eval(() => document.querySelector('#rpAttach').disabled), false);
+  await page.eval(() => {
+    const a = document.querySelector('#rpAttach'); a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true }));
+    const original = window.atlasApi;
+    window.rpMail = { pdf: null };
+    window.atlasApi = (url, o = {}, ...rest) => {
+      if (o.form?.action === 'save_report_pdf') {
+        window.rpMail.pdf = o.form.display_name;
+        return Promise.resolve({ status: 'success', data: { name: 'x.pdf', folder: o.form.folder, display_name: o.form.display_name, download_url: '' } });
+      }
+      if (o.json?.action === 'send_email') { window.rpMail.html = o.json.html; return Promise.resolve({ status: 'success', message: 'SMTP dimock', data: { sent: 1 } }); }
+      return original(url, o, ...rest);
+    };
+  });
+  await page.waitFor(() => !document.querySelector('#rpSend')?.disabled, { timeout: 20000 });
+  await page.type('#rpTo', 'reader@example.test');
+  await page.click('#rpSend');
+  await page.waitFor(() => !!window.rpMail.html, { timeout: 30000 });
+  assert.equal(await page.eval(() => window.rpMail.pdf), null);
+
+  // Nomor halaman milik template lama tidak terbawa ke template lain.
+  await page.waitFor(() => !document.querySelector('#rpPages')?.disabled, { timeout: 20000 });
+  await setPages('2');
+  const other = await page.eval(() => [...document.querySelectorAll('[data-tpl]')].find((b) => b.getAttribute('aria-pressed') !== 'true')?.dataset.tpl);
+  assert.ok(other, 'data demo punya dua template');
+  await page.click(`[data-tpl="${other}"]`);
+  await page.waitFor((t) => document.querySelector(`[data-tpl="${t}"]`)?.getAttribute('aria-pressed') === 'true', { timeout: 10000 }, other);
+  assert.equal(await page.eval(() => document.querySelector('#rpPages').value), '');
+  assert.deepEqual(errors(), []);
+});

@@ -331,16 +331,6 @@
         "code": "E-207"
     },
     {
-        "file": "databaseConnection.php",
-        "n": 0,
-        "code": "E-299"
-    },
-    {
-        "file": "databaseConnection.php",
-        "n": 1,
-        "code": "E-204"
-    },
-    {
         "file": "DeleteSceneController.php",
         "n": 0,
         "code": "E-101"
@@ -445,11 +435,6 @@
         "file": "HelpManualController.php",
         "n": 3,
         "code": "E-205"
-    },
-    {
-        "file": "httpResponse.php",
-        "n": 0,
-        "code": "E-299"
     },
     {
         "file": "NavLinkController.php",
@@ -698,18 +683,17 @@
     {
         "file": "ObservationController.php",
         "n": 23,
-        "code": "E-607"
+        "code": "E-601"
     },
     {
         "file": "ObservationController.php",
         "n": 24,
-        "code": "E-605"
+        "code": "E-601"
     },
     {
         "file": "ObservationController.php",
         "n": 25,
-        "code": "E-699",
-        "success": true
+        "code": "E-601"
     },
     {
         "file": "ObservationController.php",
@@ -719,12 +703,13 @@
     {
         "file": "ObservationController.php",
         "n": 27,
-        "code": "E-203"
+        "code": "E-605"
     },
     {
         "file": "ObservationController.php",
         "n": 28,
-        "code": "E-603"
+        "code": "E-699",
+        "success": true
     },
     {
         "file": "ObservationController.php",
@@ -734,54 +719,54 @@
     {
         "file": "ObservationController.php",
         "n": 30,
-        "code": "E-699",
-        "success": true
+        "code": "E-203"
     },
     {
         "file": "ObservationController.php",
         "n": 31,
-        "code": "E-607"
+        "code": "E-603"
     },
     {
         "file": "ObservationController.php",
         "n": 32,
+        "code": "E-607"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 33,
         "code": "E-699",
         "success": true
     },
     {
         "file": "ObservationController.php",
-        "n": 33,
-        "code": "E-608"
-    },
-    {
-        "file": "ObservationController.php",
         "n": 34,
-        "code": "E-605"
+        "code": "E-607"
     },
     {
         "file": "ObservationController.php",
         "n": 35,
-        "code": "E-603"
+        "code": "E-699",
+        "success": true
     },
     {
         "file": "ObservationController.php",
         "n": 36,
-        "code": "E-603"
+        "code": "E-608"
     },
     {
         "file": "ObservationController.php",
         "n": 37,
-        "code": "E-601"
+        "code": "E-605"
     },
     {
         "file": "ObservationController.php",
         "n": 38,
-        "code": "E-601"
+        "code": "E-603"
     },
     {
         "file": "ObservationController.php",
         "n": 39,
-        "code": "E-601"
+        "code": "E-603"
     },
     {
         "file": "ObservationController.php",
@@ -796,57 +781,72 @@
     {
         "file": "ObservationController.php",
         "n": 42,
-        "code": "E-602"
+        "code": "E-601"
     },
     {
         "file": "ObservationController.php",
         "n": 43,
-        "code": "E-602"
+        "code": "E-601"
     },
     {
         "file": "ObservationController.php",
         "n": 44,
+        "code": "E-601"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 45,
+        "code": "E-602"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 46,
+        "code": "E-602"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 47,
         "code": "E-699",
         "success": true
     },
     {
         "file": "ObservationController.php",
-        "n": 45,
-        "code": "E-101"
-    },
-    {
-        "file": "ObservationController.php",
-        "n": 46,
-        "code": "E-103"
-    },
-    {
-        "file": "ObservationController.php",
-        "n": 47,
-        "code": "E-101"
-    },
-    {
-        "file": "ObservationController.php",
         "n": 48,
-        "code": "E-102"
+        "code": "E-101"
     },
     {
         "file": "ObservationController.php",
         "n": 49,
-        "code": "E-201"
+        "code": "E-103"
     },
     {
         "file": "ObservationController.php",
         "n": 50,
-        "code": "E-610"
+        "code": "E-101"
     },
     {
         "file": "ObservationController.php",
         "n": 51,
-        "code": "E-201"
+        "code": "E-102"
     },
     {
         "file": "ObservationController.php",
         "n": 52,
+        "code": "E-201"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 53,
+        "code": "E-610"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 54,
+        "code": "E-201"
+    },
+    {
+        "file": "ObservationController.php",
+        "n": 55,
         "code": "E-203"
     },
     {
@@ -1467,41 +1467,6 @@
         "code": "E-203"
     },
     {
-        "file": "sessionBootstrap.php",
-        "n": 0,
-        "code": "E-105"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 1,
-        "code": "E-299"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 2,
-        "code": "E-106"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 3,
-        "code": "E-104"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 4,
-        "code": "E-299"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 5,
-        "code": "E-299"
-    },
-    {
-        "file": "sessionBootstrap.php",
-        "n": 6,
-        "code": "E-299"
-    },
-    {
         "file": "TagController.php",
         "n": 0,
         "code": "E-101"
@@ -1799,5 +1764,55 @@
         "file": "UserManagementController.php",
         "n": 22,
         "code": "E-203"
+    },
+    {
+        "file": "databaseConnection.php",
+        "n": 0,
+        "code": "E-299"
+    },
+    {
+        "file": "databaseConnection.php",
+        "n": 1,
+        "code": "E-204"
+    },
+    {
+        "file": "httpResponse.php",
+        "n": 0,
+        "code": "E-299"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 0,
+        "code": "E-105"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 1,
+        "code": "E-299"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 2,
+        "code": "E-106"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 3,
+        "code": "E-104"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 4,
+        "code": "E-299"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 5,
+        "code": "E-299"
+    },
+    {
+        "file": "sessionBootstrap.php",
+        "n": 6,
+        "code": "E-299"
     }
 ]

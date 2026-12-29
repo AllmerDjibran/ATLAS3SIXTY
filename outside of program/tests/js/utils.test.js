@@ -291,6 +291,28 @@ async function main() {
         assert.equal(sandbox.atlasIsDirty(root, baseline), true);
     });
 
+    console.log('\n=== atlasParsePages / atlasPageRanges ===');
+    test('pilihan halaman laporan diparsing dan dibatasi', () => {
+        const P = (t, n) => JSON.parse(JSON.stringify(sandbox.atlasParsePages(t, n)));
+        assert.deepEqual(P('', 5), { pages: null });
+        assert.deepEqual(P(' All ', 5), { pages: null });
+        assert.deepEqual(P(' 4 , 1-2 ', 5), { pages: [1, 2, 4] });
+        assert.deepEqual(P('2-2', 5), { pages: [2] });
+        assert.deepEqual(P('1-5', 5), { pages: null });
+        assert.deepEqual(P('0', 5), { error: 'Page numbers start at 1.' });
+        assert.deepEqual(P('6', 5), { error: 'The report has only 5 pages.' });
+        assert.deepEqual(P('2', 1), { error: 'The report has only 1 page.' });
+        assert.deepEqual(P('3-1', 5), { error: 'Write ranges from low to high, like 1-3.' });
+        for (const bad of ['abc', '1-', '1,,2', '1.5']) assert.deepEqual(P(bad, 5), { error: 'Enter pages like 1-2, 4.' });
+        // Batas dicek sebelum rentang dijabarkan: tidak membangun satu miliar elemen.
+        assert.deepEqual(P('1-999999999', 5), { error: 'The report has only 5 pages.' });
+    });
+    test('rentang halaman ditulis ringkas', () => {
+        assert.equal(sandbox.atlasPageRanges([1, 2, 4]), '1-2, 4');
+        assert.equal(sandbox.atlasPageRanges([2, 3]), '2-3');
+        assert.equal(sandbox.atlasPageRanges([5]), '5');
+    });
+
     console.log('\n=== atlasUtcLocal ===');
     test('timestamp UTC naive dikonversi ke jam lokal', () => {
         const { sandbox: bridge } = loadBridge();
@@ -308,6 +330,21 @@ async function main() {
         const { sandbox: bridge } = loadBridge();
         assert.equal(bridge.atlasUtcLocal(''), '');
         assert.equal(bridge.atlasUtcLocal('bukan tanggal'), 'bukan tanggal');
+    });
+
+    console.log('\n=== atlasUtcToLocalInput / atlasLocalInputToUtc (waktu temuan) ===');
+    test('waktu temuan bolak-balik UTC <-> datetime-local tetap jam yang sama', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(bridge.atlasUtcToLocalInput('2026-12-28 15:30:00'), localOf(new Date('2026-12-28T15:30:00Z')).replace(' ', 'T'));
+        assert.equal(bridge.atlasLocalInputToUtc(bridge.atlasUtcToLocalInput('2026-12-28 15:30:00')), '2026-12-28 15:30:00');
+    });
+    test('waktu temuan kosong/tidak valid menjadi kosong', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(bridge.atlasUtcToLocalInput(''), '');
+        assert.equal(bridge.atlasUtcToLocalInput('bukan tanggal'), '');
+        assert.equal(bridge.atlasLocalInputToUtc(''), '');
+        assert.equal(bridge.atlasLocalInputToUtc('bukan tanggal'), '');
+        assert.equal(bridge.atlasLocalInputToUtc('2026-02-30T10:00'), '');
     });
 
     console.log('\n=== CSRF fetch wrapper ===');

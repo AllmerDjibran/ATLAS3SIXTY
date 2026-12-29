@@ -820,6 +820,27 @@ api_form POST "/observationController.php" "$JAR_ADMIN" \
 expect_status 200 "Tambah observation"
 OBS_ID="$(json_get data.id)"
 OBS_PUBLIC_ID="$(json_get data.observation_id)"
+# Waktu temuan (found_at, UTC): bawaan = waktu input; bisa diisi mundur; edit tanpa found_at mempertahankannya.
+expect_json "data.found_at" "$(json_get data.created_at)" "Waktu temuan bawaan sama dengan waktu input"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Found" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" "found_at=2026-12-01 08:30:00"
+expect_status 200 "Tambah observation dengan waktu temuan"
+expect_json "data.found_at" "2026-12-01 08:30:00" "Waktu temuan tersimpan"
+OBS_FOUND_ID="$(json_get data.id)"
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "id=$OBS_FOUND_ID" "title=Obs Found 2" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2"
+expect_status 200 "Edit observation tanpa waktu temuan"
+expect_json "data.found_at" "2026-12-01 08:30:00" "Edit tanpa found_at mempertahankan waktu temuan"
+for FOUND_BAD in "2999-01-01 00:00:00" "2026-02-30 10:00:00" "1999-12-31 23:59:59" "kemarin"; do
+    api_form POST "/observationController.php" "$JAR_ADMIN" \
+        "action=save" "title=Obs Found Salah" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" "found_at=$FOUND_BAD"
+    expect_status 422 "Waktu temuan ditolak: $FOUND_BAD"
+done
+api_form POST "/observationController.php" "$JAR_ADMIN" \
+    "action=save" "title=Obs Found Salah" "scene_id=$SCENE_A_ID" "pitch=1" "yaw=2" "found_at=2999-01-01 00:00:00"
+expect_contains "The found date cannot be in the future." "Pesan waktu temuan di masa depan"
+api_form POST "/observationController.php" "$JAR_ADMIN" "action=delete" "id=$OBS_FOUND_ID"
+expect_status 200 "Hapus observation uji waktu temuan"
 
 api_get "/observationController.php?scene_id=$SCENE_A_ID" "$JAR_ADMIN"
 expect_status 200 "Daftar observation per scene"

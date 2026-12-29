@@ -193,16 +193,15 @@
     const linkScene = sheet.querySelector('#linkScene');
     let filled = false;
     const fill = () => { if (filled) return; filled = true; linkScene.innerHTML = sceneOptionsHtml(data, true); };
-    linkScene.addEventListener('focus', fill);
-    linkScene.addEventListener('pointerdown', fill);
+    // Daftar lengkap (bisa ratusan scene) baru diisi saat dropdown dibuka (combo.js).
+    linkScene.addEventListener('atlas-combo-open', fill);
     linkQ.oninput = () => { q = linkQ.value; applyFilter(v); };
     linkArea.onchange = () => {
       area = linkArea.value;
       const picked = data.idx.byId.get(Number(sceneFilter));
       if (sceneFilter && area && (picked?.area || 'No area') !== area) sceneFilter = '';
       filled = false;
-      if (document.activeElement === linkScene) fill();
-      else linkScene.innerHTML = sceneOptionsHtml(data, false);
+      linkScene.innerHTML = sceneOptionsHtml(data, false);
       applyFilter(v);
     };
     linkScene.onchange = () => {

@@ -222,6 +222,21 @@ Setelah masuk, Anda berada di halaman **Dashboard**. Susunan layar selalu sama:
 Hasil pencarian langsung membuka yang Anda cari: tag disorot di Viewer, scene dibuka di Viewer,
 dan temuan dibuka di layar **Observations**.
 
+Setiap daftar pilihan (dropdown), baik di formulir maupun di filter, dapat diketik. Ada dua cara
+mencari pilihan:
+
+- **Ketik** sebagian nama di kotaknya. Daftar langsung menyempit ke pilihan yang mengandung
+  ketikan itu, tanpa membedakan huruf besar dan kecil.
+- **Gulir**: klik kotaknya atau panah di ujungnya untuk membuka seluruh daftar, lalu gulir.
+
+Ketikan langsung menyorot pilihan pertama yang cocok. Tekan Enter atau Tab untuk memilihnya,
+pindahkan sorotan dengan tombol panah atas/bawah, atau klik pilihan lain. Saat daftar tertutup,
+Enter membukanya; Enter tidak pernah menyimpan formulir. Esc menutup daftar tanpa mengubah
+pilihan. Hanya pilihan dari daftar yang diterima: bila Anda keluar dari kotak dengan cara lain,
+teks yang sama persis dengan salah satu pilihan dipakai, sedangkan teks lain dikembalikan ke
+pilihan sebelumnya. Bila tidak ada yang cocok, daftar menampilkan **No matches**. Daftar berikon, seperti **Type** temuan, **Icon** tag,
+dan **Arrow direction** tautan, menampilkan gambar ikonnya di daftar dan di dalam kotak.
+
 Saat membuka halaman atau memuat ulang data, ATLAS menampilkan roda pemuat di tengah layar
 sampai data siap. Bilah judul di setiap kartu memakai latar abu-abu seperti navbar agar batas
 antarbagian mudah dikenali. Ukuran teks antarmuka terkecil 13 px (isi laporan A4 memakai ukuran
@@ -386,7 +401,9 @@ memakai aplikasi selama permintaan masih menunggu.
      dan **Close**.
      Daftar **Observations in this scene** menampilkan lima temuan sekaligus. Bila jumlahnya lebih,
      daftar bergulir sendiri sehingga peta **Position in area** di bawahnya tidak terdorong.
-   - **Link** langsung membawa Anda ke scene tujuan; panel tidak terbuka.
+   - **Link** tampil sebagai lingkaran putih berisi panah yang menunjuk ke arah yang dipilih pada
+     **Arrow direction** (maju, kiri, kanan, mundur, atau serong), dengan nama tautan di bawahnya.
+     Klik lingkaran atau namanya untuk langsung pindah ke scene tujuan; panel tidak terbuka.
 7. Bila scene memiliki koordinat, klik scene lain pada peta **Position in area** untuk berpindah.
 
 Saat pertama dibuka, panorama diunduh lebih dulu dan muncul tulisan “Downloading panorama…”. Setelah
@@ -414,7 +431,9 @@ lengkap.
    pencarian yang bertuliskan **Search title, ID, scene, or PIC**.
 4. Klik satu baris untuk membuka panel detail di kanan.
 5. Di panel detail, pilih **View in Viewer** untuk melihat lokasi temuan di panorama.
-6. Pilih **Download CSV** bila daftar perlu diolah di Excel. Isi CSV mengikuti filter yang aktif.
+6. Pilih **Download CSV** bila daftar perlu diolah di Excel. Isi CSV mengikuti filter yang aktif
+   dan memuat kolom **Found at** (waktu temuan ditemukan). Kolom waktu **Found at** dan
+   **Recorded at** memakai jam lokal, sama dengan yang tampil di layar.
 7. Bila tidak ada temuan yang cocok, pilih **Clear filters** untuk menghapus semua filter dan
    kembali ke daftar lengkap.
 
@@ -428,6 +447,11 @@ Temuan lewat tenggat ditandai merah dan muncul di **Needs action** pada **Dashbo
 **Closed** tidak dihitung aktif dan tidak tampil sebagai hotspot di Viewer. Status ditandai warna
 yang sama di seluruh aplikasi: **Open** biru, **In progress** kuning, dan **Closed** hijau.
 Ikon di depan judul menunjukkan jenis temuan.
+
+Panel detail membedakan dua waktu: **Found** adalah tanggal dan jam temuan ditemukan di lapangan,
+sedangkan **Recorded** adalah siapa dan kapan temuan dimasukkan ke ATLAS. Keduanya bisa berbeda
+bila temuan baru dicatat keesokan harinya. Panel temuan di **360° Viewer** juga menampilkan
+**Found**.
 
 ### 3.5 Membaca nilai proses di panel tag
 
@@ -495,6 +519,7 @@ dapat diubah atau dihapus siapa pun.
 | **Status** | **Open**, **In progress**, atau **Closed**. |
 | **PIC** | Penanggung jawab temuan. |
 | **Due date** | Tanggal batas penyelesaian. |
+| **Found** | Tanggal dan jam temuan ditemukan. Terisi waktu sekarang; ubah bila temuan baru dicatat belakangan. Tidak boleh di masa depan atau sebelum tahun 2000. |
 | **Description** | Penjelasan kondisi, maksimal 5000 karakter. |
 | **Photo or video attachments** | Paling banyak 5 file; foto 8 MB, video 25 MB. |
 
@@ -504,7 +529,8 @@ dapat diubah atau dihapus siapa pun.
 
 1. Buka **Observations**, lalu klik baris temuan.
 2. Pada panel detail, pilih status baru pada daftar status, lalu pilih **Save status**.
-3. Pilih **Edit** untuk memperbaiki judul, jenis, PIC, tenggat, deskripsi, atau lampiran.
+3. Pilih **Edit** untuk memperbaiki judul, jenis, PIC, tenggat, waktu ditemukan (**Found**),
+   deskripsi, atau lampiran. Bila **Found** tidak diubah, waktu yang tersimpan tetap dipakai.
 4. Pilih **Delete** bila temuan memang tidak berlaku, lalu konfirmasi.
 
 Riwayat status mencatat siapa yang mengubah dan kapan dan menampilkan lima catatan sekaligus.
@@ -529,7 +555,7 @@ deskripsi.
 | Kelompok isian | Keterangan |
 | --- | --- |
 | **Tag number** | Wajib, maksimal 200 karakter. |
-| **Icon, Link, Description** | Simbol di panorama, alamat referensi, dan penjelasan singkat alat. |
+| **Icon, Link, Description** | Simbol di panorama (daftar **Icon** menampilkan gambar setiap simbol), alamat referensi, dan penjelasan singkat alat. |
 | **Equipment ID, Install date, Manufacturer, Model, Specification, Location** | Identitas dan data teknis peralatan. |
 | **PI point, PI unit, PI variable name** | Titik data proses yang dipantau, satuannya, dan nama yang tampil. |
 | **PI stale limit (minutes)** | 1–10080 menit; kosongkan untuk memakai batas dari **Settings**. |
@@ -575,6 +601,9 @@ langsung tampil pada badge di **360° Viewer** dan tabel **Equipment tags**.
 3. Klik titik pada panorama scene asal untuk memasang pin.
 4. Tentukan **Target scene** (wajib), **Arrow label** (misalnya “Ke kolom T-101”), **Arrow direction**, dan
    pandangan saat tiba. Bila pandangan dikosongkan, scene tujuan memakai pandangan awalnya.
+   **Arrow direction** punya delapan pilihan: **Forward**, **Left**, **Right**, **Back**, dan empat
+   arah serong (**Forward left**, **Forward right**, **Back left**, **Back right**). Panah di
+   **360° Viewer** menunjuk ke arah yang dipilih.
 5. Pilih **Save**.
 6. Untuk perpindahan dua arah, ulangi dari scene tujuan.
 
@@ -621,6 +650,12 @@ menghapus semua tautan masuk dan keluar dari scene itu.
    Putar panorama ke arah yang benar, lalu pilih **This direction is north** atau **Set as initial view**.
 4. Pilih **Save changes**.
 
+**Membuka isi scene di Viewer:** di bagian **Tags in this scene** dan **Observations in this
+scene**, klik nomor tag atau judul temuan untuk membukanya di **360° Viewer** dengan item itu
+terpilih. Di bagian **Links from this scene**, klik nama scene tujuan untuk membuka scene ini di
+Viewer dengan pandangan menghadap panah tautan tersebut. Isian formulir tag, temuan, atau tautan
+yang sedang terbuka disimpan sebagai draf, jadi tidak hilang saat Anda kembali.
+
 **Menghapus scene:** pilih **Delete scene**, lalu konfirmasi. Seluruh tag, temuan, lampiran,
 tautan, datasheet, dan foto panorama pada scene itu ikut terhapus dan tidak dapat dikembalikan.
 
@@ -641,6 +676,16 @@ Sebaiknya ID scene tidak diubah setelah dipakai di laporan atau prosedur.
 6. Pilih **Download PDF** untuk menyimpan file ke perangkat, atau **Print** untuk membuka jendela
    cetak browser dengan ukuran A4.
 
+**Hanya sebagian halaman:** isi **Pages** di panel **Send and save**, misalnya `2` atau `1-2, 4`.
+Kosongkan isian itu untuk semua halaman; petunjuk di bawahnya menyebut jumlah halaman pratinjau.
+Pilihan ini berlaku untuk setiap tombol di panel itu: **Download PDF**, **Print**, dan, bila
+tersedia untuk peran Anda, **Save to library** serta **Send email**.
+Halaman terpilih tetap memakai nomor aslinya di kaki halaman (misalnya “Page 2 of 5”), dan nama
+file PDF mendapat akhiran seperti `_p2` atau `_p1-2_4`. Bila isian salah, misalnya nomor
+melebihi jumlah halaman atau rentang terbalik (`3-1`), pesannya tampil di bawah **Pages** dan
+tidak ada yang dicetak, diunduh, disimpan, atau dikirim. Mengganti template mengosongkan
+**Pages**, karena nomor halaman template lain berbeda.
+
 Pratinjau, hasil cetak, PDF, isi pustaka, dan lampiran email memakai isi yang sama. PDF dibuat
 dari teks asli sehingga dapat dipilih, dicari, dan tetap tajam saat diperbesar.
 
@@ -658,7 +703,9 @@ melengkapi template.
 1. Buka **Reports**, tab **Compose report**, lalu pilih template dan grup cakupan.
 2. Isi **Recipients** (wajib); pisahkan beberapa alamat dengan koma.
 3. Biarkan **Attach PDF** aktif bila PDF ingin ikut terlampir. Matikan bila hanya ingin mengirim
-   email tanpa lampiran.
+   email tanpa lampiran. Bila **Pages** hanya memuat sebagian halaman, PDF selalu dilampirkan
+   (**Attach PDF** terkunci aktif) dan isi email hanya berupa catatan, misalnya “Page 2 of 5 attached”; isi laporannya
+   ada di PDF.
 4. Pilih **Send email**. Setelah proses selesai, aplikasi menampilkan **Report sent**
    bila email berhasil, atau **The report could not be sent** beserta alasan dan kode error (misalnya
    **E-709** untuk kegagalan server email) bila pengiriman gagal.
@@ -804,7 +851,7 @@ di browser memakai kode E-0xx. Sebutkan kode ini saat menghubungi bantuan.
 | E-403 | Scene tujuan sama dengan scene saat ini. Pilih scene lain. |
 | E-501 | Isian tag tidak valid. Periksa label, posisi, dan alamat tautan. |
 | E-503 | Datasheet tidak valid. Gunakan PDF maks. 20 MB. |
-| E-601 | Isian temuan tidak valid. Periksa judul, deskripsi, PIC, dan tenggat. |
+| E-601 | Isian temuan tidak valid. Periksa judul, deskripsi, PIC, tenggat, dan waktu ditemukan (Found tidak boleh di masa depan atau sebelum tahun 2000). |
 | E-602 | Posisi penanda temuan tidak valid. Tentukan ulang dari Viewer. |
 | E-605 | Media temuan tidak valid atau terlalu besar. Foto 8 MB; video 25 MB. |
 | E-609 | Penyimpanan unggahan penuh. Hapus media lama. |

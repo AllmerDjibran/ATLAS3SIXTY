@@ -71,7 +71,7 @@ const OBS_SELECT = "SELECT o.*,
 // (title_or_description, created_at/updated_at, created_by, duplikat alias)
 // tidak dikirim. Nama field yang dipakai UI tetap sama.
 const OBS_SELECT_COMPACT = "SELECT o.id, o.observation_id, o.scene_id, o.status, o.type,
-        o.title, o.person_in_charge AS pic, o.due_date, o.pitch, o.yaw,
+        o.title, o.person_in_charge AS pic, o.due_date, o.found_at, o.pitch, o.yaw,
         o.detailed_description AS description,
         o.status_change_date   AS status_changed_at,
         s.scene_id             AS scene_code,
@@ -366,6 +366,26 @@ function obsReadInput(PDO $pdo) {
         $due = null;
     }
 
+    // Waktu temuan (opsional): UTC 'Y-m-d H:i:s', browser yang mengubah jam lokal ke UTC.
+    // Kosong: data baru memakai waktu input, edit mempertahankan nilai lama.
+    $found = trim($_POST['found_at'] ?? '');
+    if ($found !== '') {
+        $utc = new DateTimeZone('UTC');
+        $f = DateTime::createFromFormat('!Y-m-d H:i:s', $found, $utc);
+        if (!$f || $f->format('Y-m-d H:i:s') !== $found) {
+            throw new ObsInputException('Invalid found date format.');
+        }
+        // Toleransi 5 menit untuk selisih jam PC pengguna dengan server.
+        if ($f->getTimestamp() > time() + 300) {
+            throw new ObsInputException('The found date cannot be in the future.');
+        }
+        if ($f < new DateTime('2000-01-01 00:00:00', $utc)) {
+            throw new ObsInputException('The found date cannot be before 2000.');
+        }
+    } else {
+        $found = null;
+    }
+
     return [
         'scene_id'    => $sceneId,
         'type'        => ($type !== '' ? $type : null),
@@ -375,7 +395,8 @@ function obsReadInput(PDO $pdo) {
         'yaw'         => $yaw,
         'status'      => $status,
         'pic'         => ($pic !== '' ? $pic : null),
-        'due_date'    => $due
+        'due_date'    => $due,
+        'found_at'    => $found
     ];
 }
 
@@ -530,6 +551,7 @@ function obsActionSave(PDO $pdo) {
                     detailed_description = :description, pitch = :pitch, yaw = :yaw,
                     status = :status, status_change_date = :status_changed_at,
                     person_in_charge = :pic, due_date = :due_date,
+                    found_at = COALESCE(:found_at, found_at),
                     title_or_description = :title_or_description, updated_at = :updated_at
                 WHERE id = :id");
             $stmt->execute([
@@ -543,6 +565,7 @@ function obsActionSave(PDO $pdo) {
                 ':status_changed_at'   => $statusChangedAt,
                 ':pic'                 => $input['pic'],
                 ':due_date'            => $input['due_date'],
+                ':found_at'            => $input['found_at'],
                 ':title_or_description' => $titleOrDesc,
                 ':updated_at'          => $now,
                 ':id'                  => $id
@@ -563,11 +586,11 @@ function obsActionSave(PDO $pdo) {
             $stmt = $pdo->prepare("INSERT INTO observations
                     (observation_id, scene_id, type, status, status_change_date, title,
                      person_in_charge, due_date, detailed_description, pitch, yaw,
-                     created_by, created_at, updated_at, title_or_description)
+                     created_by, created_at, found_at, updated_at, title_or_description)
                 VALUES
                     (:observation_id, :scene_id, :type, :status, :status_change_date, :title,
                      :pic, :due_date, :description, :pitch, :yaw,
-                     :created_by, :created_at, :updated_at, :title_or_description)");
+                     :created_by, :created_at, :found_at, :updated_at, :title_or_description)");
             $stmt->execute([
                 ':observation_id'       => $observationId,
                 ':scene_id'             => $input['scene_id'],
@@ -582,6 +605,7 @@ function obsActionSave(PDO $pdo) {
                 ':yaw'                  => $input['yaw'],
                 ':created_by'           => obsCurrentUser(),
                 ':created_at'           => $now,
+                ':found_at'             => $input['found_at'] ?? $now,
                 ':updated_at'           => $now,
                 ':title_or_description' => $titleOrDesc
             ]);

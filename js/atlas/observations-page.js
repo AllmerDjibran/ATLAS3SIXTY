@@ -55,7 +55,7 @@ const AtlasObservations = (() => {
           <div class="filter">${atlasIcon('cari')}<label class="sr" for="obsQ">Search observations</label><input id="obsQ" placeholder="Search title, ID, scene, or PIC" value="${escapeHtml(q)}" autocomplete="off"></div>
           <label class="sr" for="obsArea">Area</label><select class="select sm" id="obsArea"><option value="">All areas</option>${areas.map((a) => `<option value="${escapeHtml(a)}" ${a === fArea ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}</select>
           <label class="sr" for="obsScene">Scene</label><select class="select sm" id="obsScene"><option value="">All scenes</option>${scenes.filter((s) => !fArea || s.area === fArea).map((s) => `<option value="${s.id}" ${String(s.id) === fScene ? 'selected' : ''}>${escapeHtml(s.scene_id)} ${escapeHtml(s.title || '')}</option>`).join('')}</select>
-          <label class="sr" for="obsType-btn">Type</label>${atlasIconSelectHtml('obsType', [['', 'All types', ''], ...Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => [v, l, ATLAS_OBS_TYPE_ICON[v]])], fType, { className: 'select', listLabel: 'Observation type' })}
+          <label class="sr" for="obsType">Type</label><select class="select sm" id="obsType" data-icon-tone="obs"><option value="">All types</option>${Object.entries(ATLAS_OBS_TYPE_LABEL).map(([v, l]) => `<option value="${v}" data-icon="${ATLAS_OBS_TYPE_ICON[v]}" ${v === fType ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="grow"></span><span class="count">${atlasPlural(rows.length, 'observation', 'observations')}</span></div>` : ''}
       </section>
       ${obs.length ? `<div class="split pane-split">
@@ -118,6 +118,7 @@ const AtlasObservations = (() => {
           <div class="cell"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd></div>
           <div class="cell"><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd></div>
           <div class="cell"><dt>Due</dt><dd class="num">${o.due_date ? escapeHtml(atlasFmt.date(o.due_date)) + (o.status !== 'Closed' && d ? ` <span class="meta-part ${d.overdue ? 'neg' : ''}">${escapeHtml(d.text)}</span>` : '') : '<span class="dash">No due date</span>'}</dd></div>
+          <div class="cell"><dt>Found</dt><dd>${o.found_at ? escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.found_at))) : '<span class="dash">-</span>'}</dd></div>
           <div class="cell"><dt>Recorded</dt><dd>${o.created_by ? `${escapeHtml(o.created_by)}, ` : ''}${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.created_at)))}</dd></div>
         </dl>
         ${o.description ? `<p class="det-desc">${escapeHtml(o.description)}</p>` : ''}
@@ -176,7 +177,6 @@ const AtlasObservations = (() => {
   }
 
   function wire(sheet, obs, rows, redraw) {
-    atlasWireIconSelects(sheet);
     sheet.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; redraw(); }));
     sheet.querySelectorAll('tr[data-sel]').forEach((tr) => {
       const go = () => { sel = Number(tr.dataset.sel); redraw(); };
@@ -194,7 +194,6 @@ const AtlasObservations = (() => {
     if (clear) clear.onclick = () => {
       q = ''; fArea = ''; fScene = ''; fType = '';
       for (const id of ['#obsQ', '#obsArea', '#obsScene', '#obsType']) sheet.querySelector(id).value = '';
-      atlasSyncIconSelects(sheet);
       redraw();
     };
     const onSel = (id, set) => { const el = sheet.querySelector(id); if (el) el.onchange = () => { set(el.value); redraw(); }; };
@@ -211,7 +210,8 @@ const AtlasObservations = (() => {
         { key: 'observation_id', label: 'Observation ID' }, { key: 'scene_code', label: 'Scene' }, { key: 'title', label: 'Title' },
         { label: 'Type', value: (x) => ATLAS_OBS_TYPE_LABEL[x.type] || x.type }, { label: 'Status', value: (x) => atlasStatusLabel[x.status] },
         { key: 'pic', label: 'PIC' }, { key: 'due_date', label: 'Due date' }, { key: 'description', label: 'Description' },
-        { key: 'created_by', label: 'Recorded by' }, { key: 'created_at', label: 'Recorded at' }, { key: 'media_count', label: 'Attachments' },
+        // Waktu disimpan dalam UTC; CSV memakai jam lokal yang sama dengan tampilan.
+        { label: 'Found at', value: (x) => atlasUtcLocal(x.found_at) }, { key: 'created_by', label: 'Recorded by' }, { label: 'Recorded at', value: (x) => atlasUtcLocal(x.created_at) }, { key: 'media_count', label: 'Attachments' },
       ];
       const d = AtlasClock.now();
       // Yang diunduh adalah baris yang sedang tampil (tab dan filter).

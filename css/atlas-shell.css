@@ -245,13 +245,12 @@ body:not(.app-shell-body) {
     .page-head .filter { flex: 1 1 100%; width: auto; max-width: none; }
     .page-head .filter input { width: 100%; }
     .page-head .toolbar > .select,
-    .page-head .toolbar > .iselect { flex: 1 1 140px; width: auto; max-width: none; }
-    .page-head .toolbar > .iselect .iselect-btn { width: 100%; }
+    .page-head .toolbar > .combo { flex: 1 1 140px; width: auto; max-width: none; }
 
     .toolbar { flex-wrap: wrap; }
     .toolbar > .filter { flex: 1 1 100%; max-width: none; }
     .toolbar > .filter input { width: 100%; }
-    .toolbar > .select { flex: 1 1 140px; min-width: 0; width: auto; }
+    .toolbar > .select, .toolbar > .combo { flex: 1 1 140px; min-width: 0; width: auto; }
     .toolbar .count { margin-left: auto; }
 
     /* Tab bersegmen membungkus ke baris berikutnya bila tidak muat (AU-07), bukan gulir tersembunyi yang
@@ -330,7 +329,7 @@ body:not(.app-shell-body) {
     .pano-head .crumb { display: none; }
     .pano-head h1 { font-size: 15px; line-height: 20px; }
     .scene-pick { margin-left: 0; }
-    .scene-pick select { width: 100%; }
+    .scene-pick select, .scene-pick .combo { width: 100%; }
     .viewer-edit { top: 84px; }
 }
 
@@ -413,7 +412,7 @@ html {
    Delete/PDF dulu terpotong di 641-1279 px). Isinya tetap ada di PDF run / baris lain. */
 @media (max-width: 1099px) {
   #activeTable .row-acts, #pendTable .row-acts { white-space: normal; }
-  #pendTable .select, #activeTable .select { min-width: 0; width: 100%; }
+  #pendTable .select, #activeTable .select, #pendTable .combo, #activeTable .combo { min-width: 0; width: 100%; }
   #activeTable td:nth-child(3), #pendTable td.num { white-space: normal; }
   #activeTable th:nth-child(4), #activeTable td:nth-child(4) { display: none; }
 }
@@ -453,7 +452,7 @@ html {
   .sheet, #appSheet:has(> .view.page-view) { overflow-x: hidden; }
   .links-table table.data, .log-table, #psRuns { min-width: 0; }
   #tagTable td:nth-child(2), #tagTable td:nth-child(4) { min-width: 0; }
-  #pendTable .select, #activeTable .select { min-width: 0; width: 100%; }
+  #pendTable .select, #activeTable .select, #pendTable .combo, #activeTable .combo { min-width: 0; width: 100%; }
   #pendTable th:nth-child(2), #pendTable td:nth-child(2),
   #activeTable th:nth-child(3), #activeTable td:nth-child(3),
   #activeTable th:nth-child(4), #activeTable td:nth-child(4),

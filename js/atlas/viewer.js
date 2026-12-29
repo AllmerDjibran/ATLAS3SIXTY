@@ -93,6 +93,13 @@ const AtlasViewer = (() => {
           const ti = atlasTagIcon(item.icon);
           b.innerHTML = `${atlasIcon(ti.icon, 13)}<span>${escapeHtml(label)}</span>`;
           b.setAttribute('aria-label', `${label}, ${ti.label}`);
+        } else if (kind === 'link') {
+          // Lingkaran berpanah navigasi; CSS memutar panah menurut data-dir (nav_links.symbol),
+          // arah tak dikenal jatuh ke maju. Label menggantung di bawah, pusat lingkaran = titik hotspot.
+          const dir = ATLAS_LINK_SYMBOLS.find(([v]) => v === item.symbol) || ATLAS_LINK_SYMBOLS[0];
+          b.dataset.dir = dir[0];
+          b.innerHTML = `${atlasIcon('nav', 18)}<span class="go-label">${escapeHtml(label)}</span>`;
+          b.setAttribute('aria-label', `${label}, ${dir[1]}`);
         } else b.textContent = label;
         b.setAttribute('aria-pressed', String(!!(state.selected && state.selected.kind === kind && state.selected.id === item.id)));
         div.appendChild(b);
@@ -379,7 +386,7 @@ const AtlasViewer = (() => {
       <div class="sel-kind"><span class="status ${statusClass(o.status)}">${escapeHtml(STATUS_LABEL[o.status])}</span><code class="id">${escapeHtml(o.observation_id)}</code></div>
       <h2 class="sel-title">${escapeHtml(o.title)}</h2>
       <dl class="kv"><dt>Type</dt><dd>${atlasObsTypeHtml(o.type, 14)}</dd><dt>PIC</dt><dd>${escapeHtml(o.pic || '-')}</dd>
-        <dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` <span class="meta-part ${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
+        ${o.found_at ? `<dt>Found</dt><dd>${escapeHtml(atlasFmt.dateTime(atlasUtcLocal(o.found_at)))}</dd>` : ''}<dt>Due</dt><dd>${o.due_date ? `${escapeHtml(atlasFmt.date(o.due_date))}${o.status !== 'Closed' && due ? ` <span class="meta-part ${due.overdue ? 'neg' : ''}">${escapeHtml(due.text)}</span>` : ''}` : '<span class="dash">No due date</span>'}</dd></dl>
       ${o.description ? `<p class="sel-desc">${escapeHtml(o.description)}</p>` : ''}
       ${o.media && o.media.length ? `<div class="media-row">${o.media.map((p, i) => `<button type="button" class="media-thumb" data-lightbox="${i}" aria-label="Open attachment ${i + 1}">${ATLAS_IS_VIDEO(p) ? 'Video' : `<img data-media="${escapeHtml(p)}" alt="">`}</button>`).join('')}</div>` : ''}
       <div id="selActions" class="sel-actions"><a class="btn sm" href="#temuan" data-open-obs="${o.id}">Open in Observations</a></div>

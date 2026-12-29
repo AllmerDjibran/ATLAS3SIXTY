@@ -92,6 +92,7 @@ CREATE TABLE `observations` (
   `yaw` DOUBLE NOT NULL,
   `created_by` TEXT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `found_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `title_or_description` TEXT NOT NULL,
   PRIMARY KEY (`id`),

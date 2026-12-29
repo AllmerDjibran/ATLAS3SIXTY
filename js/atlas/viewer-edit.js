@@ -167,7 +167,6 @@
     const media = o && o.media ? o.media.slice() : [];
     V.setInspector(async (el) => {
       el.innerHTML = formShell(o ? 'Edit observation' : 'New observation', posText(pos), EF.obsFields(o), 'obsForm');
-      atlasWireIconSelects(el);
       const form = wireForm(el, 'obsForm', async (form) => {
         form.querySelector('#obsForm-err').hidden = true;
         const r = await EF.saveObs(form, o, sceneId, pos, media);

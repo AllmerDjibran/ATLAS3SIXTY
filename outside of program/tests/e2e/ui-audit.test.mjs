@@ -340,9 +340,9 @@ test('PERF-TAUTAN: daftar panjang dirender bertahap tanpa listener per baris, da
   assert.deepEqual(listeners.map((l) => l.type), [], 'baris tidak punya listener sendiri');
   assert.equal(await page.eval(() => [...document.querySelectorAll('#linkTable tbody tr')].every((tr) => tr.onclick === null && tr.onkeydown === null)), true);
 
-  // Opsi filter Scene diisi saat kontrol difokus, bukan saat halaman dibuka.
-  assert.ok(await page.eval(() => document.querySelector('#linkScene').options.length) <= 2, 'opsi Scene belum diisi sebelum fokus');
-  assert.equal(await page.eval(() => { const s = document.querySelector('#linkScene'); s.focus(); const n = s.options.length; s.blur(); return n; }), total + 1);
+  // Opsi filter Scene diisi saat dropdown dibuka (atlas-combo-open dari combo.js), bukan saat halaman dibuka.
+  assert.ok(await page.eval(() => document.querySelector('#linkScene').options.length) <= 2, 'opsi Scene belum diisi sebelum dibuka');
+  assert.equal(await page.eval(() => { const s = document.querySelector('#linkScene'); const i = s.nextElementSibling.querySelector('.combo-input'); i.focus(); i.click(); const n = s.options.length; i.blur(); return n; }), total + 1);
 
   // Klik dan Enter pada baris: hanya aria-current dua baris yang berubah; tabel dan kalimat pembuka tetap.
   const touched = await page.eval(() => {

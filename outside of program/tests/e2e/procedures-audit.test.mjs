@@ -194,7 +194,7 @@ test('prosedur lokal: pilihan, pencarian/caret, dan peserta tidak mengganti shee
   const filtered = await page.eval(() => [...document.querySelectorAll('#psRuns tbody tr')].map((r) => r.cells[0].textContent));
   assert.ok(filtered.length > 0 && filtered.length < total);
   assert.ok(filtered.every((u) => u === 'opr.cdu03'));
-  assert.equal(await page.eval(() => document.activeElement === window.__psParticipant), true);
+  assert.equal(await page.eval(() => document.activeElement === window.__psParticipant.nextElementSibling.querySelector('.combo-input')), true);
   await page.eval(() => {
     const select = document.querySelector('#psEvalUser'); select.value = ''; select.dispatchEvent(new Event('change', { bubbles: true }));
   });

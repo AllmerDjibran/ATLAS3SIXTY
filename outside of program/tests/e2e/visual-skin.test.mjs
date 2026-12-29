@@ -413,7 +413,7 @@ for (const width of [1440, 768]) {
 
 test('fokus kolom cari dan select memakai aksen, bukan biru lama', async () => {
   await go('temuan', '.page-head .filter input');
-  for (const selector of ['.page-head .filter input', '.page-head select.select']) {
+  for (const selector of ['.page-head .filter input', '.page-head .combo-input.select']) {
     await page.eval((s) => document.querySelector(s).focus(), selector);
     assert.equal(await settledStyle(selector, 'borderTopColor', FOCUS), FOCUS, selector);
   }

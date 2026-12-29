@@ -172,7 +172,7 @@
   const val = (t, k) => (edits[t.id] && k in edits[t.id] ? edits[t.id][k] : t[k] || '');
   const chg = (t, k) => (edits[t.id] && k in edits[t.id] ? ' changed' : '');
   const dsName = (p) => (String(p).startsWith('idb:') ? 'Datasheet (uploaded)' : String(p).split('/').pop());
-  const icons = () => iconOptions || (iconOptions = AtlasEntityForms.TAG_ICONS.map((i) => [i, atlasTagIcon(i).label]));
+  const icons = () => iconOptions || (iconOptions = AtlasEntityForms.TAG_ICONS.map((i) => [i, atlasTagIcon(i).label, atlasTagIcon(i).icon]));
 
   // Baris utama + baris detail yang masih kosong (id tetap ada karena aria-controls menunjuk ke sana).
   function rowHtml(r) {
@@ -198,7 +198,7 @@
     return `<td colspan="7">
           <div class="tag-more-grid">
             <div class="field"><label for="ml-${t.id}">Tag number</label><input class="input sm${chg(t, 'label')}" id="ml-${t.id}" data-edit="${t.id}" data-k="label" value="${escapeHtml(val(t, 'label'))}" maxlength="200" autocomplete="off" data-requires="write"></div>
-            <div class="field"><label for="mi-${t.id}">Icon</label><select class="input sm${chg(t, 'icon')}" id="mi-${t.id}" data-edit="${t.id}" data-k="icon" data-requires="write">${icons().map(([i, label]) => `<option value="${i}" ${icon === i ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+            <div class="field"><label for="mi-${t.id}">Icon</label><select class="input sm${chg(t, 'icon')}" id="mi-${t.id}" data-edit="${t.id}" data-k="icon" data-requires="write">${icons().map(([i, label, ic]) => `<option value="${i}" data-icon="${ic}" ${icon === i ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
             <div class="field"><label for="me-${t.id}">Equipment ID</label><input class="input sm${chg(t, 'equipment_id')}" id="me-${t.id}" data-edit="${t.id}" data-k="equipment_id" value="${escapeHtml(val(t, 'equipment_id'))}" data-requires="write"></div>
             <div class="field"><label for="mt-${t.id}">Install date</label><input class="input sm${chg(t, 'install_date')}" type="date" id="mt-${t.id}" data-edit="${t.id}" data-k="install_date" value="${escapeHtml(val(t, 'install_date'))}" data-requires="write"></div>
             <div class="field"><label for="ms-${t.id}">Specification</label><input class="input sm${chg(t, 'spec')}" id="ms-${t.id}" data-edit="${t.id}" data-k="spec" value="${escapeHtml(val(t, 'spec'))}" data-requires="write"></div>

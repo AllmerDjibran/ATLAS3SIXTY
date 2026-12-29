@@ -52,6 +52,36 @@ function atlasPlural(n, one, many) {
   return `${n} ${Number(n) === 1 ? one : many}`;
 }
 
+// Pilihan halaman laporan: "1-3, 5" -> { pages: [1, 2, 3, 5] }; kosong, "all", atau semua halaman -> { pages: null };
+// isian salah -> { error }. Batas dicek sebelum rentang dijabarkan, supaya "1-999999999" tidak membangun daftar raksasa.
+function atlasParsePages(text, total) {
+  const s = String(text || '').trim();
+  if (!s || /^all$/i.test(s)) return { pages: null };
+  const picked = new Set();
+  for (const part of s.split(',')) {
+    const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
+    if (!m) return { error: 'Enter pages like 1-2, 4.' };
+    const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2]);
+    if (a < 1 || b < 1) return { error: 'Page numbers start at 1.' };
+    if (b < a) return { error: 'Write ranges from low to high, like 1-3.' };
+    if (b > total) return { error: `The report has only ${atlasPlural(total, 'page', 'pages')}.` };
+    for (let i = a; i <= b; i++) picked.add(i);
+  }
+  const pages = [...picked].sort((x, y) => x - y);
+  return { pages: pages.length === total ? null : pages };
+}
+// Daftar halaman urut -> teks ringkas: [1, 2, 4] -> "1-2, 4".
+function atlasPageRanges(pages) {
+  const out = [];
+  for (let i = 0; i < pages.length; i++) {
+    let j = i;
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++;
+    out.push(j > i ? `${pages[i]}-${pages[j]}` : String(pages[i]));
+    i = j;
+  }
+  return out.join(', ');
+}
+
 const atlasFmt = (() => {
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const parts = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(s || '')); return m ? { y: +m[1], mo: +m[2], d: +m[3], h: m[4], mi: m[5] } : null; };
@@ -279,6 +309,8 @@ const ATLAS_TAG_ICONS = [
   ['\u{1F4E1}', 'satellite', 'Antenna'], ['\u{1F6E2}', 'database', 'Oil drum'], ['\u{1F527}', 'wrench', 'Tool'],
   ['\u{1F4A8}', 'wind', 'Air or gas'], ['\u{1F3ED}', 'factory', 'Plant'], ['\u2697\uFE0F', 'flask', 'Chemical'],
 ];
+// Arah panah tautan scene: [nilai nav_links.symbol, label]. Ikonnya 'arrow-' + nilai.
+const ATLAS_LINK_SYMBOLS = [['up', 'Forward'], ['left', 'Left'], ['right', 'Right'], ['down', 'Back'], ['up-left', 'Forward left'], ['up-right', 'Forward right'], ['down-left', 'Back left'], ['down-right', 'Back right']];
 // Nilai emoji -> { icon, label }. Nilai tak dikenal jatuh ke pin, labelnya "Other".
 function atlasTagIcon(value) {
   const hit = ATLAS_TAG_ICONS.find(([v]) => v === value);
@@ -331,156 +363,6 @@ function atlasObsTypeHtml(type, size = 13) {
   return `<span class="obs-type" data-obs-icon="${icon}">${atlasIcon(icon, size)}${escapeHtml(ATLAS_OBS_TYPE_LABEL[type] || type || '-')}</span>`;
 }
 
-// ---------- dropdown berikon ----------
-// Pengganti <select> ketika opsinya perlu ikon (mis. jenis temuan). options = [[nilai, label, namaIkon]];
-// namaIkon kosong berarti opsi tanpa ikon. Nilai terpilih disimpan di input tersembunyi ber-id `id`
-// supaya atlasSnapshot, EF.values, dan EF.restore tetap membacanya seperti isian biasa.
-function atlasIselectFace(icon, label) {
-  return icon ? `<span class="obs-type" data-obs-icon="${escapeHtml(icon)}">${atlasIcon(icon, 13)}${escapeHtml(label)}</span>` : escapeHtml(label);
-}
-function atlasIconSelectHtml(id, options, value, opt = {}) {
-  const cls = opt.className || 'input sm';
-  const attrs = opt.listLabel ? ` aria-label="${escapeHtml(opt.listLabel)}"` : '';
-  const pick = options.find((o) => o[0] === value) || options[0];
-  const li = ([v, label, icon]) => `<li role="option" data-value="${escapeHtml(v)}" data-label="${escapeHtml(label)}" data-icon="${escapeHtml(icon || '')}" aria-selected="${v === pick[0]}" tabindex="-1">${atlasIselectFace(icon, label)}</li>`;
-  return `<div class="iselect" data-iselect>
-    <input type="hidden" id="${escapeHtml(id)}" value="${escapeHtml(pick[0])}">
-    <button type="button" class="${cls} iselect-btn" id="${escapeHtml(id)}-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="${escapeHtml(id)}-list"${attrs}>
-      <span class="iselect-face">${atlasIselectFace(pick[2], pick[1])}</span>${atlasIcon('chevron-down', 14, 'iselect-chev')}</button>
-    <ul class="iselect-menu" id="${escapeHtml(id)}-list" role="listbox"${attrs} tabindex="-1" hidden>${options.map(li).join('')}</ul>
-  </div>`;
-}
-function atlasSyncIconSelect(wrap) {
-  const input = wrap && wrap.querySelector('input[type="hidden"]');
-  const face = wrap && wrap.querySelector('.iselect-face');
-  if (!input || !face) return;
-  const list = [...wrap.querySelectorAll('.iselect-menu [role="option"]')];
-  const pick = list.find((o) => o.dataset.value === input.value) || list[0];
-  if (!pick) return;
-  face.innerHTML = atlasIselectFace(pick.dataset.icon, pick.dataset.label || '');
-  list.forEach((o) => o.setAttribute('aria-selected', o === pick ? 'true' : 'false'));
-}
-function atlasSyncIconSelects(root = document) {
-  root.querySelectorAll('[data-iselect]').forEach(atlasSyncIconSelect);
-}
-let atlasIconSelectOpen = null;
-function atlasWireIconSelects(root = document) {
-  root.querySelectorAll('[data-iselect]').forEach((wrap) => {
-    if (wrap.dataset.wired) return;
-    wrap.dataset.wired = '1';
-    const input = wrap.querySelector('input[type="hidden"]');
-    const btn = wrap.querySelector('.iselect-btn');
-    const menu = wrap.querySelector('.iselect-menu');
-    const opts = () => [...menu.querySelectorAll('[role="option"]')];
-    const api = {
-      wrap, menu,
-      close(focusBtn = false) {
-        if (menu.hidden) return;
-        menu.hidden = true;
-        wrap.classList.remove('open');
-        btn.setAttribute('aria-expanded', 'false');
-        if (atlasIconSelectOpen === api) atlasIconSelectOpen = null;
-        if (focusBtn) btn.focus();
-      },
-    };
-    function place() {
-      const r = btn.getBoundingClientRect();
-      menu.style.left = `${r.left}px`;
-      menu.style.width = `${r.width}px`;
-      menu.style.top = '';
-      menu.style.bottom = '';
-      menu.hidden = false;
-      const below = window.innerHeight - r.bottom - 8;
-      const above = r.top - 8;
-      const up = r.bottom + menu.offsetHeight + 8 > window.innerHeight && above > below;
-      menu.style.maxHeight = `${Math.min(400, Math.max(120, Math.floor(up ? above : below)))}px`;
-      if (up) menu.style.bottom = `${window.innerHeight - r.top + 4}px`;
-      else menu.style.top = `${r.bottom + 4}px`;
-    }
-    function open(at) {
-      if (atlasIconSelectOpen && atlasIconSelectOpen !== api) atlasIconSelectOpen.close(false);
-      atlasIconSelectOpen = api;
-      wrap.classList.add('open');
-      btn.setAttribute('aria-expanded', 'true');
-      place();
-      const list = opts();
-      if (!list.length) return;
-      const i = typeof at === 'number' ? (at + list.length) % list.length : list.findIndex((o) => o.dataset.value === input.value);
-      const el = list[i < 0 ? 0 : i] || list[0];
-      el.focus();
-      el.scrollIntoView({ block: 'nearest' });
-    }
-    function choose(v) {
-      if (input.value !== v) {
-        input.value = v;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      atlasSyncIconSelect(wrap);
-      api.close(true);
-    }
-    btn.addEventListener('click', () => { if (menu.hidden) open(); else api.close(true); });
-    btn.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        const list = opts();
-        const cur = list.findIndex((o) => o.dataset.value === input.value);
-        open(e.key === 'ArrowUp' ? (cur < 0 ? list.length - 1 : cur - 1) : cur + 1);
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (menu.hidden) open();
-      } else if (e.key === 'Escape') {
-        e.stopPropagation();
-        api.close(true);
-      }
-    });
-    menu.addEventListener('keydown', (e) => {
-      const list = opts();
-      const i = list.indexOf(document.activeElement);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!list.length) return;
-        const next = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
-        list[next].focus();
-        list[next].scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Home' || e.key === 'End') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!list.length) return;
-        const end = e.key === 'Home' ? list[0] : list[list.length - 1];
-        end.focus();
-        end.scrollIntoView({ block: 'nearest' });
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (i >= 0) choose(list[i].dataset.value);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        api.close(true);
-      } else if (e.key === 'Tab') {
-        api.close(false);
-      }
-    });
-    menu.addEventListener('click', (e) => {
-      const li = e.target.closest('[role="option"]');
-      if (li) choose(li.dataset.value);
-    });
-    input.addEventListener('input', () => atlasSyncIconSelect(wrap));
-    input.addEventListener('change', () => atlasSyncIconSelect(wrap));
-    atlasSyncIconSelect(wrap);
-  });
-}
-document.addEventListener('pointerdown', (e) => {
-  if (atlasIconSelectOpen && !atlasIconSelectOpen.wrap.contains(e.target)) atlasIconSelectOpen.close(false);
-});
-document.addEventListener('scroll', (e) => {
-  if (atlasIconSelectOpen && e.target !== atlasIconSelectOpen.menu) atlasIconSelectOpen.close(false);
-}, true);
-window.addEventListener('resize', () => { if (atlasIconSelectOpen) atlasIconSelectOpen.close(false); });
 const ATLAS_IS_VIDEO = (p) => /\.(mp4|webm|mov|m4v)$/i.test(String(p));
 
 // ---------- lightbox lampiran (foto/video) ----------
@@ -530,7 +412,7 @@ const atlasLightbox = (() => {
     close,
   };
 })();
-Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, ATLAS_STATUS_KEY, atlasObsTypeHtml, atlasIconSelectHtml, atlasWireIconSelects, atlasSyncIconSelect, atlasSyncIconSelects, ATLAS_IS_VIDEO, atlasLightbox });
+Object.assign(window, { ATLAS_OBS_TYPE_LABEL, ATLAS_OBS_TYPE_ICON, ATLAS_STATUS_KEY, atlasObsTypeHtml, ATLAS_IS_VIDEO, atlasLightbox });
 
 // ------------------------------------------------------------------
 // Palet dokumen laporan (Hallmark/Console).

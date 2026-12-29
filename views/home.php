@@ -49,6 +49,8 @@
         <script src="<?= pv_asset('js/frontend/session-idle.js') ?>"></script>
         <?php else: ?>
         <script src="<?= pv_asset('js/atlas/utils.js') ?>"></script>
+        <!-- Semua <select> menjadi dropdown yang bisa diketik (layar tamu tidak punya <select>). -->
+        <script src="<?= pv_asset('js/atlas/combo.js') ?>"></script>
         <script src="<?= pv_asset('js/atlas/router.js') ?>"></script>
 
         <!-- Inti yang dipakai lintas halaman saat boot (lencana, pencarian cepat,

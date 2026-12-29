@@ -366,23 +366,33 @@ input[type="file"].input { height: auto; }
 .filter svg { position: absolute; left: 10px; top: 9px; color: var(--muted); }
 .select { height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); }
 
-/* Dropdown berikon: pengganti <select> yang opsinya memuat SVG. Menu diposisikan fixed agar
-   tidak terklip panel yang bisa digulir; posisi dihitung saat dibuka (utils.js). */
-.iselect { position: relative; min-width: 0; }
-.iselect-btn { display: flex; align-items: center; gap: 6px; text-align: left; cursor: pointer; }
-.iselect-btn.input, .iselect-btn.select { padding: 0 10px; }
-.iselect-btn:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-pale); }
-.iselect-btn .iselect-face { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.iselect-chev { flex: none; color: var(--muted); transition: transform .12s var(--ease); }
-.iselect.open .iselect-chev { transform: rotate(180deg); }
-.iselect-menu {
-  position: fixed; z-index: 900; margin: 0; padding: var(--space-2xs); overflow-y: auto; overscroll-behavior: contain;
-  list-style: none; background: var(--surface); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control); box-shadow: var(--shadow);
+/* Dropdown yang bisa diketik (js/atlas/combo.js): <select> asli disembunyikan sebagai penyimpan nilai,
+   input + daftar dipasang tepat sesudahnya. Menu fixed agar tidak terklip panel yang digulir;
+   menu memakai border 1px tanpa bayangan (design.md). */
+.combo-native { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; pointer-events: none; }
+.combo { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; vertical-align: middle; }
+.combo:has(> .combo-input.input) { display: flex; width: 100%; }
+.combo-input { flex: 1 1 auto; min-width: 0; width: 100%; padding-right: 30px; text-overflow: ellipsis; }
+.combo-input.select { padding-left: 10px; }
+.combo.has-ico .combo-input { padding-left: 32px; }
+.combo-ico { position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; color: var(--muted); pointer-events: none; }
+.combo-btn { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 28px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.combo.open .combo-btn svg { transform: rotate(180deg); }
+.combo-input:disabled ~ .combo-btn { cursor: default; opacity: .5; }
+.combo-menu {
+  position: fixed; z-index: var(--z-tooltip); margin: 0; padding: var(--space-2xs); overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; background: var(--surface-float); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-control);
 }
-.iselect-menu [role="option"] { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-xs); cursor: pointer; white-space: nowrap; }
-.iselect-menu [role="option"]:hover, .iselect-menu [role="option"]:focus { background: var(--surface-alt); outline: none; }
-.iselect-menu [role="option"][aria-selected="true"] { color: var(--brand); }
+.combo-menu [role="option"] { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px var(--space-xs); border-radius: var(--radius-sm); line-height: 20px; cursor: pointer; }
+.combo-menu [role="option"] span { min-width: 0; overflow-wrap: anywhere; }
+.combo-menu [role="option"] svg { flex: none; }
+.combo-menu [role="option"]:hover, .combo-menu [role="option"].active { background: var(--surface-alt); }
+.combo-menu [role="option"][aria-selected="true"] { color: var(--brand); font-weight: 500; }
+.combo-menu [role="option"][aria-disabled="true"] { color: var(--faint); cursor: default; }
+.combo-group { padding: 6px var(--space-xs) 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.combo-empty { padding: 6px var(--space-xs); color: var(--muted); }
+/* Sama dengan .input.changed, supaya field Icon yang diubah sewarna dengan field lain di panel tag. */
+select.changed + .combo .combo-input { background: var(--plate-pale); border-color: var(--chart-1); }
 
 /* ---------- panel ---------- */
 .panel { border: 0; box-shadow: var(--shadow-card); border-radius: var(--radius-card); background: var(--surface); }
@@ -535,7 +545,7 @@ table.data td .line2 { display: block; color: var(--muted); font-size: var(--fs-
 .pano-head .crumb { color: var(--media-ink-dim); }
 .pano-head .crumb a:hover { color: var(--media-ink); }
 .scene-pick { margin-left: auto; display: flex; gap: var(--space-xs); }
-.scene-pick select, .scene-pick .btn { height: 32px; background: var(--scrim-4); color: var(--media-ink); border: 1px solid var(--media-wash-4); border-radius: var(--radius-control); }
+.scene-pick select, .scene-pick .combo-input, .scene-pick .btn { height: 32px; background: var(--scrim-4); color: var(--media-ink); border: 1px solid var(--media-wash-4); border-radius: var(--radius-control); }
 .scene-pick select option { color: var(--paper-ink); background: var(--media-ink); }
 .scene-pick .btn:hover { background: var(--scrim-4); }
 .hot {
@@ -995,8 +1005,8 @@ button.media-thumb:hover { border-color: var(--text); }
 .page-head .filter { flex: 0 0 var(--ctrl-w); max-width: var(--ctrl-w); }
 .page-head .filter input { width: 100%; }
 .page-head .toolbar > .select { flex: none; width: var(--ctrl-w); max-width: var(--ctrl-w); min-height: var(--control-h); }
-.page-head .toolbar > .iselect { flex: none; width: var(--ctrl-w); max-width: var(--ctrl-w); }
-.page-head .toolbar > .iselect .iselect-btn { width: 100%; min-height: var(--control-h); }
+.page-head .toolbar > .combo { flex: none; width: var(--ctrl-w); max-width: var(--ctrl-w); }
+.page-head .toolbar > .combo .combo-input { min-height: var(--control-h); }
 .pane-split { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 .page-table { padding: var(--space-md); background: var(--surface); border: 0; box-shadow: var(--shadow-card); border-radius: var(--radius-card); min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 /* panel di dalam kartu halaman (mis. Account settings) datar: satu lapis bayangan saja */
@@ -1194,7 +1204,10 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .rp-wide { max-width: 1040px; }
 .rp-log .log-filters { flex-wrap: wrap; }
 .rp-log .log-filters .filter { flex: 0 1 280px; }
-.rp-log .log-filters .select { flex: none; width: auto; min-height: var(--control-h); }
+/* Filter History: dulu `.select` juga mengenai kotak ketik combo sehingga kotaknya menonjol keluar di <=900 px.
+   Layar lebar: lebar tetap; <=900 px: aturan .toolbar > .combo di atlas-shell.css (dua per baris). */
+@media (min-width: 901px) { .rp-log .log-filters > .combo { flex: none; width: 140px; } }
+.rp-log .log-filters .combo-input { min-height: var(--control-h); }
 .rp-out { grid-template-columns: minmax(0, 1fr) 560px; }
 
 /* ---------- Pengguna dan Pengaturan ---------- */
@@ -1312,7 +1325,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .log-view .toolbar { flex-wrap: wrap; }
 .log-view .filter { flex: 0 1 240px; max-width: 100%; }
 .log-view .filter input { width: 100%; }
-.log-view .toolbar > .select { flex: none; width: 168px; }
+.log-view .toolbar > .select, .log-view .toolbar > .combo { flex: none; width: 168px; }
 /* padding-top nol supaya thead sticky menempel di tepi kartu, bukan 16 px di bawahnya
    (baris tabel akan terlihat menembus celah padding itu saat digulir). */
 .log-view .log-results { flex: 1 1 auto; min-height: 160px; padding-top: 0; }
@@ -1692,7 +1705,7 @@ details.disclose > :not(summary) { margin-bottom: var(--space-sm); }
 .pano-head h1 { font: 600 var(--text-xl)/28px var(--font-display); letter-spacing: var(--tracking-display); }
 .pano-head .crumb { color: var(--muted); }
 .pano-head .crumb a:hover { color: var(--text); }
-.scene-pick select, .scene-pick .btn { height: 36px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: 0 32px 0 var(--space-sm); }
+.scene-pick select, .scene-pick .combo-input, .scene-pick .btn { height: 36px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: 0 32px 0 var(--space-sm); }
 .scene-pick select option { color: var(--text); background: var(--surface); }
 .viewer-edit { position: static; grid-row: 2; padding: var(--space-xs) var(--space-lg); background: var(--bg); border-bottom: 0; }
 .viewer-edit:empty { display: none; }
@@ -1728,6 +1741,27 @@ details.disclose > :not(summary) { margin-bottom: var(--space-sm); }
 .hot.obs::before { content: none; display: none; }
 .hot.go::before, .hs .hot.go::before { content: none; display: none; }
 .hot.go { padding: 0 var(--space-xs); }
+/* Tautan scene: lingkaran putih berpanah navigasi (diputar menurut data-dir), label pil gelap di bawahnya.
+   Hanya lingkaran yang membentuk kotak hotspot, jadi pusatnya tepat di titik tautan. */
+.hs .hot.go {
+  position: relative; width: 36px; height: 36px; padding: 0; justify-content: center;
+  border-radius: 50%; background: var(--media-ink); color: var(--media-plate-ink);
+}
+.hs .hot.go::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* sasaran sentuh 44px */
+.hs .hot.go:hover { background: var(--media-plate); }
+.hot.go svg path { fill: currentColor; }
+.hot.go[data-dir="up-right"] svg { transform: rotate(45deg); }
+.hot.go[data-dir="right"] svg { transform: rotate(90deg); }
+.hot.go[data-dir="down-right"] svg { transform: rotate(135deg); }
+.hot.go[data-dir="down"] svg { transform: rotate(180deg); }
+.hot.go[data-dir="down-left"] svg { transform: rotate(225deg); }
+.hot.go[data-dir="left"] svg { transform: rotate(270deg); }
+.hot.go[data-dir="up-left"] svg { transform: rotate(315deg); }
+.hot.go .go-label {
+  position: absolute; top: calc(100% + var(--space-2xs)); left: 50%; transform: translateX(-50%);
+  width: max-content; height: 24px; padding: 0 var(--space-xs); border-radius: 4px; white-space: nowrap;
+  background: var(--scrim-4); color: var(--media-ink); font: 500 13px/24px var(--font); box-shadow: var(--shadow-hot);
+}
 .hs .pi-badge.stale { background: var(--media-danger); color: var(--media-ink); }
 
 /* Inspector: satu gulir di samping foto, bagian bergaris rapat. */
@@ -1808,7 +1842,6 @@ a.kpi:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px
   outline: 2px solid var(--color-focus); outline-offset: 1px; box-shadow: none;
 }
 :root :is(input, select, textarea):focus:not(:focus-visible) { outline: 2px solid var(--color-focus); }
-.iselect-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; box-shadow: none; }
 :focus-visible { outline-color: var(--color-focus); }
 /* V2: ikon jenis temuan di pil putih memakai tangga gelap media (tidak ikut tema). */
 .hot.obs {
@@ -1832,7 +1865,7 @@ a.kpi:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px
 #loginBtn, #registerBtn { background: var(--primary); color: var(--on-primary); }
 #loginBtn:hover, #registerBtn:hover { background: var(--primary-hover); }
 /* V6: teks pemilih scene tidak terpotong. */
-.scene-pick select { padding-block: 0; line-height: 34px; }
+.scene-pick select, .scene-pick .combo-input { padding-block: 0; line-height: 34px; }
 /* U1: panel Profile dibungkus region tabel; region itu tidak menambah inset kedua supaya kepalanya sejajar dengan Password. */
 .account-main.page-table { padding: 0; }
 /* 56: satu kepala tabel sticky per halaman, milik daftar utama. Tabel kedua (antrean persetujuan, matriks peran,
