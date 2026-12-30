@@ -12,5 +12,6 @@ docs
 __pycache__/
 *.pyc
 graphify-out
+outside of program/dist/
 AUDIT.md
 design.md

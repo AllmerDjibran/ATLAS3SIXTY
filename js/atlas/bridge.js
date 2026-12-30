@@ -4,7 +4,7 @@
 //   - AtlasClock  : jam nyata (aplikasi tidak punya waktu simulasi)
 //   - AtlasSession: sesi PHP yang disuntik index.php sebagai window.ATLAS_SESSION
 //   - atlasApi    : fetch + token CSRF (header X-CSRF-Token), JSON/form/berkas
-//   - atlasFileUrl: URL berkas unggahan apa adanya; "idb:" tidak dipakai lagi
+//   - atlasFileUrl: URL berkas unggahan lewat serveUpload.php; "idb:" tidak dipakai lagi
 //   - AtlasStore  : sisa API prototipe yang masih dipanggil (tanpa penyimpanan lokal)
 //   - atlasIcon   : alias nama ikon prototipe ke js/frontend/icons.js
 // ==========================================
@@ -248,6 +248,12 @@ function atlasLocalInputToUtc(value) {
 }
 
 // ---------- berkas ----------
+// Berkas unggahan diminta lewat serveUpload.php, bukan /uploads/..., karena Nginx
+// tanpa aturan rewrite tidak meneruskan /uploads/ ke PHP.
+function atlasMediaUrl(path) {
+  return String(path || '').replace(/^\/?uploads\/(.+)$/, (_, file) => 'serveUpload.php?f=' + encodeURIComponent(file));
+}
+
 async function atlasFileUrl(path) {
   const p = String(path || '').trim();
   if (!p || /^idb:/i.test(p)) return '';
@@ -255,7 +261,7 @@ async function atlasFileUrl(path) {
   // Nilai dari database hanya boleh berupa jalur relatif. Skema lain
   // (javascript:, data:text/html, protocol-relative //host) ditolak.
   if (/^[a-z][a-z0-9+.-]*:/i.test(p) || p.startsWith('//') || p.startsWith('\\\\')) return '';
-  return p;
+  return atlasMediaUrl(p);
 }
 
 // Sisa API penyimpanan prototipe: aplikasi memakai server, bukan IndexedDB.
@@ -373,4 +379,4 @@ const AtlasAssets = (() => {
   return { ensure, ensurePage };
 })();
 
-Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal, atlasUtcToLocalInput, atlasLocalInputToUtc, atlasEnsureLib: AtlasAssets.ensure, atlasEnsurePage: AtlasAssets.ensurePage });
+Object.assign(window, { AtlasClock, AtlasSession, atlasApi, atlasFileUrl, atlasMediaUrl, AtlasStore, atlasIcon, atlasTogglePwd, atlasUtcLocal, atlasUtcToLocalInput, atlasLocalInputToUtc, atlasEnsureLib: AtlasAssets.ensure, atlasEnsurePage: AtlasAssets.ensurePage });

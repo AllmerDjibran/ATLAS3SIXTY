@@ -60,7 +60,11 @@ $size = filesize($real);
 $mtime = filemtime($real) ?: time();
 $etag = '"' . dechex((int) $mtime) . '-' . dechex((int) $size) . '"';
 
+// Lepas buffer (termasuk kompresi zlib dari router.php) agar Content-Length sesuai isi berkas.
+while (ob_get_level()) ob_end_clean();
 header('Content-Type: ' . $types[$ext]);
+// Tanpa ini berkas yang disimpan pengguna bernama "serveUpload.php".
+header('Content-Disposition: inline; filename="' . str_replace('"', '', basename($real)) . '"');
 header('X-Content-Type-Options: nosniff');
 header('Accept-Ranges: bytes');
 header('Cache-Control: private, max-age=86400');

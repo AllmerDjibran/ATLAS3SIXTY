@@ -277,7 +277,7 @@ const AtlasViewer = (() => {
       <div class="sel-kind">${t.icon && t.icon !== ATLAS_TAG_ICON_DEFAULT ? `<span class="tag-icon" title="${escapeHtml(atlasTagIcon(t.icon).label)}">${atlasIcon(atlasTagIcon(t.icon).icon, 16)}</span>` : ''}<span class="plate">${escapeHtml(t.label)}</span><span class="muted">Equipment tag</span></div>
       <h2 class="sel-title">${escapeHtml(t.description || t.label)}</h2>
       <dl class="kv">${row('Equipment ID', t.equipment_id)}${row('Manufacturer', t.manufacturer)}${row('Model', t.model)}${row('Specification', t.spec)}${row('Location', t.location)}${t.install_date ? `<dt>Installed</dt><dd class="num">${escapeHtml(atlasFmt.date(t.install_date))}</dd>` : ''}
-        ${atlasSafeUrl(t.link) ? `<dt>Link</dt><dd><a class="link" id="tagLink" href="${escapeHtml(atlasSafeUrl(t.link))}" target="_blank" rel="noopener">Open link</a></dd>` : ''}
+        ${atlasSafeUrl(t.link) ? `<dt>Link</dt><dd><a class="link" id="tagLink" href="${escapeHtml(atlasMediaUrl(atlasSafeUrl(t.link)))}" target="_blank" rel="noopener">Open link</a></dd>` : ''}
         ${t.pi_var_name ? `<dt>PI variable</dt><dd class="mono">${escapeHtml(t.pi_var_name)}</dd>` : ''}
         <dt>Datasheet</dt><dd>${t.datasheet_url ? `<a class="link" data-file="${escapeHtml(t.datasheet_url)}" target="_blank" rel="noopener">${escapeHtml(fileName(t.datasheet_url))}</a>` : '<span class="neg">Not uploaded</span>'}</dd></dl>
       <div id="selActions" class="sel-actions"></div>

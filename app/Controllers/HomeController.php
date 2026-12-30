@@ -16,7 +16,7 @@ $isAdmin = $isApproved && $userRole === 'admin';
 // berubah — kalau tidak, klien tetap memakai JS/CSS lama setelah deploy.
 function pv_asset(string $path): string
 {
-    $mtime = @filemtime(ATLAS_ROOT . '/' . ltrim($path, '/'));
+    $mtime = @filemtime(ATLAS_PUBLIC . '/' . ltrim($path, '/'));
     return $path . ($mtime ? '?v=' . $mtime : '');
 }
 
@@ -25,10 +25,10 @@ function pv_asset(string $path): string
 $pvLibAssetVersions = [];
 $pvLazyAssets = array_merge(
     ['lib/pannellum.js', 'lib/leaflet.js', 'lib/jspdf.umd.min.js'],
-    array_map(fn ($file) => 'js/atlas/' . basename($file), glob(ATLAS_ROOT . '/js/atlas/*.js') ?: [])
+    array_map(fn ($file) => 'js/atlas/' . basename($file), glob(ATLAS_PUBLIC . '/js/atlas/*.js') ?: [])
 );
 foreach ($pvLazyAssets as $pvLibAsset) {
-    $mtime = @filemtime(ATLAS_ROOT . '/' . $pvLibAsset);
+    $mtime = @filemtime(ATLAS_PUBLIC . '/' . $pvLibAsset);
     if ($mtime) $pvLibAssetVersions[$pvLibAsset] = $mtime;
 }
 

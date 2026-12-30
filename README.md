@@ -314,10 +314,44 @@ curl -I https://domainanda/database/schema_mysql.sql # 403
 Aturan `.htaccess` diuji lewat padanannya `router.php` di suite tes; lakukan
 pemeriksaan curl di atas setelah deploy ke Apache/Synology.
 
-Jika hosting harus memakai Nginx: jangan andalkan `.htaccess`. Pindahkan folder
-sensitif (`app/`, `config/`, `routes/`, `views/`, `database/`, `data/`, `docs/`,
-`.env`) ke luar document root dan sesuaikan `ATLAS_ROOT`, atau tambahkan aturan
-blokir folder sensitif dan rewrite ke `index.php` di konfigurasi Nginx portal.
+#### Nginx tanpa akses konfigurasi (paket `public/`)
+
+Bila back end Nginx tidak bisa diganti ke Apache, pakai paket khusus. Tidak perlu
+aturan rewrite maupun blokir di Nginx:
+
+```bash
+php "outside of program/tools/build_nginx_package.php"   # menulis outside of program/dist/atlas-nginx.zip
+```
+
+Isi paket: `public/` (aset statis dan satu berkas kecil per endpoint), serta `app/`,
+`routes/`, `views/`, `lib/phpmailer/`, dan `docs/` di luar `public/`. `.env`,
+`config/database.php`, `uploads/`, `data/`, dan `database/` sengaja tidak ikut, jadi
+paket aman diekstrak di atas instalasi lama.
+
+1. Pastikan jenis layanan di Web Station adalah **Native script language website**.
+   Layanan *Containerized* dilaporkan hanya melihat isi document root, sehingga
+   `app/` di luar `public/` tidak terbaca.
+2. Hentikan layanan, lalu cadangkan folder aplikasi dan database **di luar** folder web.
+3. Ganti nama `app/`, `routes/`, `views/` lama (mis. `app_lama`), lalu ekstrak zip ke
+   folder aplikasi (mis. `/volume1/web/atlas`). Ekstrak biasa bisa melewati berkas yang
+   sudah ada. Tanda berhasil: `app/Core/bootstrap.php` memuat `ATLAS_PUBLIC`.
+4. Beri grup `http` izin baca untuk folder aplikasi, dan izin tulis hanya untuk
+   `uploads/` dan `data/reports/`.
+5. Ubah **Document root** ke `/volume1/web/atlas/public`. **Langkah ini wajib**: selama
+   document root masih folder aplikasi, `.env` dan `database/` bisa diunduh siapa saja.
+6. Di profil PHP: aktifkan `pdo_mysql`, `curl`, `zlib`, `mbstring`, `fileinfo`,
+   `openssl`; isi `upload_max_filesize` 64M dan `post_max_size` 70M (panorama sampai
+   50 MB). Bila `open_basedir` disesuaikan, folder aplikasi harus termasuk.
+7. Bersihkan cache Cloudflare, lalu cek dari luar: `/health.php` harus 200; `/.env`,
+   `/config/database.php`, `/database/schema_mysql.sql`, dan `/uploads/panos/` + nama
+   berkas yang benar-benar ada harus 404. Cek juga `http://<IP-NAS>/atlas/.env`: folder
+   bersama `web` bisa ikut dilayani *Default Service*.
+
+Jika gagal, biarkan document root di `public/` dan layanan berhenti selama diperbaiki;
+mengembalikannya ke folder aplikasi membuka lagi `.env`.
+
+Instalasi baru (tanpa versi lama) juga memerlukan `config/database.php`, `.env`,
+`uploads/`, dan `data/reports/` di sebelah `public/`.
 
 Aktifkan **OPcache** di php.ini produksi (`opcache.enable=1`, `opcache.memory_consumption=128`).
 Diukur pada salinan terisolasi, OPcache menaikkan throughput `index.php` dari 151 ke
@@ -1531,3 +1565,9 @@ version 17.4.0
 - **Favicon**: ikon tab browser memakai pin merah dari logo (`assets/brand/favicon.ico`, ukuran 16, 32, dan 48 px)
 - **Logo di sidebar dan ejaan nama**: logo ATLAS tampil di samping nama aplikasi di sidebar; di rel ikon tablet logo menggantikan "A3". Nama ditulis **Atlas 3Sixty** di semua layar, judul tab, laporan, dan email (termasuk nama pengirim)
 - **Buku panduan**: nama aplikasi ditulis **Atlas 3Sixty** di sampul, kepala halaman, dan isi buku Admin, Kontributor, dan Pengunjung (versi manual **5.7**). Nama berkas DOCX tidak berubah
+
+version 17.5.0
+- **Bisa dipasang di Nginx tanpa aturan rewrite (Synology Web Station)**: `outside of program/tools/build_nginx_package.php` (baru) merakit `atlas-nginx.zip` dengan document root `public/`. Sebelumnya login di Nginx berakhir "File not found" dan `.env` serta `database/` bisa diunduh, karena Nginx tidak membaca `.htaccess`. Apache dan `php -S` tetap memakai susunan repo seperti biasa. Langkah pemasangan ada di bagian "Nginx tanpa akses konfigurasi".
+- **Alamat berkas unggahan**: panorama, foto/video temuan, datasheet, dan avatar kini diminta lewat `serveUpload.php?f=...` (`atlasMediaUrl()` di `bridge.js`), bukan `/uploads/...`. Path di database tidak berubah dan alamat lama tetap berlaku di Apache dan `php -S`. Cache panorama di browser terisi ulang sekali.
+- `serveUpload.php` mengirim nama berkas asli saat disimpan, dan batas permintaannya dihitung per berkas seperti sebelumnya.
+- `ATLAS_PUBLIC` (baru, `app/Core/bootstrap.php`): folder aset statis untuk versi `?v=`; sama dengan `ATLAS_ROOT` kecuali di paket Nginx.

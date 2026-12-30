@@ -4,6 +4,8 @@ if ($isLoggedIn):
     $shellRoleLabel = ['admin' => 'Admin', 'contributor' => 'Contributor', 'visitor' => 'Visitor'][$userRole] ?? ucfirst($userRole);
     $shellName = (string) ($_SESSION['user'] ?? '');
     $shellAvatar = (string) ($_SESSION['avatar'] ?? '');
+    // Alamat sama dengan atlasMediaUrl() di js/atlas/bridge.js.
+    $shellAvatarUrl = preg_replace_callback('#^uploads/(.+)$#', fn ($m) => 'serveUpload.php?f=' . rawurlencode($m[1]), $shellAvatar);
     $shellInitials = strtoupper(substr(preg_replace('/[^a-z]/i', '', $shellName), 0, 2)) ?: '?';
     $shellHue = 7;
     foreach (str_split($shellName) as $shellChar) {
@@ -67,7 +69,7 @@ if ($isLoggedIn):
         <div class="me">
             <span class="me-avatar" id="meAvatar">
                 <?php if ($shellAvatar !== ''): ?>
-                <img class="avatar" src="<?php echo htmlspecialchars($shellAvatar, ENT_QUOTES); ?>" alt="">
+                <img class="avatar" src="<?php echo htmlspecialchars($shellAvatarUrl, ENT_QUOTES); ?>" alt="">
                 <?php else: ?>
                 <span class="avatar" style="--h:<?php echo $shellHue; ?>" aria-hidden="true"><?php echo htmlspecialchars($shellInitials, ENT_QUOTES); ?></span>
                 <?php endif; ?>

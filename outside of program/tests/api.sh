@@ -1170,6 +1170,18 @@ expect_status 200 "Endpoint lain tetap boleh saat satu endpoint habis kuota"
 api_get "/getScenes.php?fields=list" "$JAR_THROTTLE"
 expect_status 429 "Endpoint yang sama dengan parameter lain tetap ditolak"
 
+# Media lewat serveUpload.php dihitung per berkas: halaman berisi banyak foto
+# tidak boleh menghabiskan satu kuota bersama, tetapi spam berkas yang sama ditolak.
+MEDIA_OK=1
+for i in $(seq 1 12); do
+    api_get "/serveUpload.php?f=panos/tidak-ada-$i.jpg" "$JAR_THROTTLE"
+    if [ "$LAST_STATUS" != "404" ]; then MEDIA_OK=0; break; fi
+done
+[ "$MEDIA_OK" = "1" ] && ok || bad "Dua belas berkas media berbeda tidak boleh kena batas (dapat $LAST_STATUS)"
+for _ in $(seq 1 10); do api_get "/serveUpload.php?f=panos/sama.jpg" "$JAR_THROTTLE"; done
+api_get "/serveUpload.php?f=panos/sama.jpg" "$JAR_THROTTLE"
+expect_status 429 "Berkas media yang sama ke-11 ditolak"
+
 # Satu controller dengan aksi berbeda (?what=) punya kuota sendiri: halaman
 # Procedures memanggil ?what=scenarios dan ?what=runs pada render yang sama.
 PROC_OK=1
@@ -1755,6 +1767,53 @@ api_get "/DOCS/Buku_Panduan_Admin_ATLAS_3SIXTY.docx" "$JAR_ADMIN"
 expect_status 403 "Router menolak docs/ dengan huruf besar"
 api_get "/docs/" "$JAR_ADMIN"
 expect_status 403 "Router menolak daftar folder docs/"
+
+# ==========================================================
+section "Paket Nginx (document root public/, tanpa rewrite)"
+# ==========================================================
+PKG="$TMP/nginx-pkg"
+php "$ROOT/outside of program/tools/build_nginx_package.php" "$TMP/nginx.zip" >/dev/null && ok || bad "Paket Nginx gagal dibuat"
+php -r '$z = new ZipArchive(); exit($z->open($argv[1]) === true && $z->extractTo($argv[2]) ? 0 : 1);' "$TMP/nginx.zip" "$PKG" && ok || bad "Paket Nginx gagal diekstrak"
+PKG_BAD="$(cd "$PKG" && ls -A | grep -vxE 'app|routes|views|lib|docs|public'; cd "$PKG/public" && ls -A | grep -vxE 'css|js|lib|assets|[A-Za-z]+\.php'; find "$PKG" -name '.*' ! -path "$PKG")"
+[ -z "$PKG_BAD" ] && ok || bad "Paket Nginx memuat berkas yang tidak semestinya: $PKG_BAD"
+PKG_MISSING="$(php -r 'foreach (require $argv[1] as $r => $_) if (!is_file($argv[2] . $r)) echo $r, " ";' "$ROOT/routes/api.php" "$PKG/public")"
+[ -z "$PKG_MISSING" ] && ok || bad "Endpoint tanpa berkas di paket Nginx: $PKG_MISSING"
+
+# Berkas milik server (tidak ikut paket) ditaruh seperti di instalasi sebenarnya.
+cp -r "$ROOT/config" "$PKG/"
+mkdir -p "$PKG/uploads/panos" "$PKG/data/reports"
+cp "$TMP/valid.png" "$PKG/uploads/panos/paket.png"
+printf 'ATLAS_TEST_SECRET=rahasia-env' > "$PKG/.env"
+PKG_PORT="$((PORT + 2))"
+ATLAS_DB_NAME="$DB_NAME" php -S "127.0.0.1:$PKG_PORT" -t "$PKG/public" > "$TMP/pkg-server.log" 2>&1 &
+PKG_PID=$!
+BASE_MAIN="$BASE"
+BASE="http://127.0.0.1:$PKG_PORT"
+JAR_PKG="$COOKIES/pkg.jar"
+for _ in $(seq 1 50); do
+    curl --fail -sS -o /dev/null --max-time 2 "$BASE/index.php" 2>/dev/null && break
+    sleep 0.2
+done
+api_get "/health.php" "$JAR_GUEST"
+expect_status 200 "Paket Nginx: health.php"
+for path in /.env /config/database.php /app/Core/bootstrap.php /uploads/panos/paket.png /lib/phpmailer/src/SMTP.php; do
+    api_get "$path" "$JAR_GUEST"
+    expect_status 404 "Paket Nginx: $path tidak terjangkau"
+    expect_not_contains "rahasia-env" "Paket Nginx: $path"
+done
+api_get "/serveUpload.php?f=panos/paket.png" "$JAR_GUEST"
+expect_status 404 "Paket Nginx: foto ditolak tanpa login"
+login "$JAR_PKG" "admin" "TestPass#2026"
+expect_status 302 "Paket Nginx: login"
+api_get "/index.php" "$JAR_PKG"
+expect_contains 'js/atlas/bridge.js?v=' "Paket Nginx: aset berversi"
+api_get "/serveUpload.php?f=panos%2Fpaket.png" "$JAR_PKG"
+expect_status 200 "Paket Nginx: foto terbuka setelah login"
+cmp -s "$LAST_BODY" "$TMP/valid.png" && ok || bad "Paket Nginx: isi foto berubah"
+kill "$PKG_PID" 2>/dev/null || true
+wait "$PKG_PID" 2>/dev/null || true
+BASE="$BASE_MAIN"
+refresh_admin
 
 UPLOAD_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'upload'")"
 DELETE_EVENTS="$(db_scalar "SELECT COUNT(*) FROM upload_events WHERE action = 'delete'")"

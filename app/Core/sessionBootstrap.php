@@ -180,6 +180,11 @@ function pv_rateLimitEnforce(string $action = 'api', int $maxRequests = 120, int
 // sebelum CSRF dan pengambilan data, sehingga request berlebih ditolak murah.
 // Permintaan PI tidak dihitung dan tidak ditolak karena data lapangan harus segar.
 $pvRatePath = strtolower(basename((string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '')));
+// Media lewat serveUpload.php?f=... dihitung per berkas, sama seperti /uploads/<path>;
+// kalau tidak, satu halaman berisi banyak foto langsung menghabiskan kuota.
+if ($pvRatePath === 'serveupload.php' && is_string($_GET['f'] ?? null)) {
+    $pvRatePath = 'uploads/' . strtolower(basename($_GET['f']));
+}
 $pvRateMethod = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 // Polling sesi dari session-idle.js (session_check tiap 10 detik dan heartbeat
 // session_activity) berjalan otomatis tanpa aksi pengguna, jadi tidak dihitung

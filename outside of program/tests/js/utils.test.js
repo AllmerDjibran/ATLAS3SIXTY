@@ -313,6 +313,16 @@ async function main() {
         assert.equal(sandbox.atlasPageRanges([5]), '5');
     });
 
+    console.log('\n=== atlasMediaUrl ===');
+    test('berkas unggahan lewat serveUpload.php, alamat lain apa adanya', () => {
+        const { sandbox: bridge } = loadBridge();
+        assert.equal(bridge.atlasMediaUrl('uploads/panos/a b.jpg'), 'serveUpload.php?f=panos%2Fa%20b.jpg');
+        assert.equal(bridge.atlasMediaUrl('/uploads/avatars/x.png'), 'serveUpload.php?f=avatars%2Fx.png');
+        assert.equal(bridge.atlasMediaUrl('https://contoh.id/uploads/a.pdf'), 'https://contoh.id/uploads/a.pdf');
+        assert.equal(bridge.atlasMediaUrl('reportController.php?id=1'), 'reportController.php?id=1');
+        assert.equal(bridge.atlasMediaUrl(null), '');
+    });
+
     console.log('\n=== atlasUtcLocal ===');
     test('timestamp UTC naive dikonversi ke jam lokal', () => {
         const { sandbox: bridge } = loadBridge();

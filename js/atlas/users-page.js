@@ -34,7 +34,7 @@
     const pages = Math.max(1, Math.ceil(actAll.length / PAGE));
     st.page = Math.min(Math.max(1, st.page), pages);
     const act = actAll.slice((st.page - 1) * PAGE, st.page * PAGE);
-    const avatar = (u) => (u.avatar ? `<img class="avatar" src="${esc(u.avatar)}" alt="">` : atlasAvatarHtml(u.username));
+    const avatar = (u) => (u.avatar ? `<img class="avatar" src="${esc(atlasMediaUrl(u.avatar))}" alt="">` : atlasAvatarHtml(u.username));
     const who = (u) => `<span class="who">${avatar(u)}${esc(u.username)}</span>`;
     const roleSelect = (attr, id, value, label) => `<label class="sr" for="${id}">${esc(label)}</label><select class="select" id="${id}" ${attr}>${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 

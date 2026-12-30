@@ -10,7 +10,7 @@
   let st = { data: null, stage: 'idle', current: '', avatar: '' };
 
   const avatarNode = (name, path, extra = '') => (path
-    ? `<img class="avatar ${extra}" src="${esc(path)}" alt="">`
+    ? `<img class="avatar ${extra}" src="${esc(atlasMediaUrl(path))}" alt="">`
     : atlasAvatarHtml(name));
 
   // Jaga kaki sidebar tetap sinkron tanpa memuat ulang halaman.
