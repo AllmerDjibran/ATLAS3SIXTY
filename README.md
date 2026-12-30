@@ -69,6 +69,15 @@ Navigasi memakai hash route (`#ringkasan`, `#viewer`, `#temuan`, `#tag`, `#tauta
 `#scene`, `#laporan`, `#prosedur`, `#pengguna`, `#log`, `#pengaturan`, `#akun`); tiap halaman
 didaftarkan lewat `AtlasShell.register()` di `js/atlas/`.
 
+Kotak cari global di bar atas (Ctrl+K) mencari tag, scene, dan temuan sekaligus.
+Hasil muncul langsung di bawah kotak cari, dikelompokkan **Tags**, **Scenes**,
+**Observations**. Panah atas/bawah memilih hasil, Enter membuka hasil terpilih (atau
+hasil teratas), Esc atau klik di luar menutup daftar. Data diambil dari
+`tagController.php?all=1`, `getScenes.php`, dan `observationController.php`, dipakai
+ulang 15 detik, lalu dikosongkan saat data berubah. Kode ada di
+`js/atlas/dashboard-page.js` bagian "pencarian global"; form di
+`views/partials/navbar.php`; gaya di `css/atlas-pages.css` (`.search*`).
+
 ---
 
 ## Struktur folder
@@ -78,6 +87,8 @@ ATLAS 3SIXTY/
 ├── index.php                 front controller: muat .env + peta rute, panggil controller
 ├── router.php                penjaga path + penerus ke index.php (server bawaan PHP)
 ├── .htaccess                 padanan router.php untuk Apache (rewrite ke index.php)
+├── *.php (19 stub)           URL lama (auth.php, getScenes.php, dll.): hanya require index.php
+├── deploy/nginx/atlas.conf   konfigurasi Nginx: blokir path sensitif, uploads lewat index.php, gzip/cache
 ├── .env                      konfigurasi lokal (tidak ikut Git)
 ├── .env.example              contoh konfigurasi environment (salin menjadi .env)
 ├── app/
@@ -144,6 +155,17 @@ lain dipetakan di `routes/api.php` ke controller di `app/Controllers/`. Semua ak
 PHP masuk lewat `index.php`; folder `app/`, `config/`, `routes/`, `views/`, dan
 berkas `.env` tertutup dari HTTP (403).
 
+Di root ada 19 file stub kecil, satu untuk setiap URL di `routes/api.php`
+(`accountController.php`, `activityLogController.php`, `auth.php`,
+`configFormController.php`, `dashboardController.php`, `deleteScene.php`,
+`getAccounts.php`, `getScenes.php`, `health.php`, `helpManual.php`,
+`navLinkController.php`, `observationController.php`, `passwordResetController.php`,
+`piController.php`, `proceduresController.php`, `reportController.php`,
+`serveUpload.php`, `tagController.php`, `userManagement.php`). Isinya hanya
+`<?php require __DIR__ . '/index.php';`. Dengan stub ini URL lama tetap dilayani
+di Apache, Nginx, maupun `php -S` tanpa aturan rewrite. Stub tidak melindungi
+folder sensitif; itu tugas `.htaccess`, `router.php`, atau `deploy/nginx/atlas.conf`.
+
 Folder `outside of program/` berisi semua yang tidak dibutuhkan saat aplikasi
 berjalan. Saat deploy, cukup salin isi root tanpa folder tersebut; jangan hapus
 folder itu dari repo pengembangan karena tes, skrip bantu, dan sumber manual ada di sana.
@@ -191,10 +213,12 @@ php -S localhost:8000 router.php
 Buka `http://localhost:8000/`. Salin `.env.example` menjadi `.env` bila perlu mengubah
 kredensial database atau variabel lain tanpa mengubah kode.
 
-Perintah `php -S ... router.php` hanya untuk pengembangan lokal. Tanpa `router.php`,
-URL lama seperti `/auth.php` akan 404 karena file endpoint sudah dipindah ke
-`app/Controllers/` dan dipetakan lewat `routes/`. Di server Apache (termasuk Synology
-Web Station), peran `router.php` digantikan `.htaccess`.
+Perintah `php -S ... router.php` hanya untuk pengembangan lokal. Di server Apache
+(termasuk Synology Web Station mode Apache), peran `router.php` digantikan `.htaccess`.
+Di Nginx, gunakan `deploy/nginx/atlas.conf`. File stub di root (`auth.php` dan 18 file
+lain) membuat URL lama tetap dilayani walau tanpa rewrite, tetapi tanpa `router.php`,
+`.htaccess`, atau konfigurasi Nginx, folder sensitif (`app/`, `.env`, dll.) dan media
+di `uploads/` tetap terbuka lewat HTTP.
 
 ### Tes otomatis
 
@@ -314,10 +338,34 @@ curl -I https://domainanda/database/schema_mysql.sql # 403
 Aturan `.htaccess` diuji lewat padanannya `router.php` di suite tes; lakukan
 pemeriksaan curl di atas setelah deploy ke Apache/Synology.
 
-Jika hosting harus memakai Nginx: jangan andalkan `.htaccess`. Pindahkan folder
-sensitif (`app/`, `config/`, `routes/`, `views/`, `database/`, `data/`, `docs/`,
-`.env`) ke luar document root dan sesuaikan `ATLAS_ROOT`, atau tambahkan aturan
-blokir folder sensitif dan rewrite ke `index.php` di konfigurasi Nginx portal.
+Jika hosting memakai Nginx (mis. Synology Web Station dengan back-end Nginx): `.htaccess`
+tidak dibaca Nginx. Gunakan `deploy/nginx/atlas.conf`. File itu sudah berisi:
+- blokir 403 untuk `app/`, `config/`, `database/`, `data/`, `docs/`, `routes/`,
+  `views/`, `outside of program/`, dotfile (`.env`, `.htaccess`), file
+  `.db`/`.sqlite`/`.md`/`.log`/`.bak`, skrip di `uploads/`, `tests/`/`tools/`, dan
+  `router.php`;
+- rewrite `/uploads/...` ke `index.php` agar media lewat `ServeUploadController`
+  (sesi login diperiksa);
+- gzip, cache 30 hari untuk aset statis, `Cache-Control: no-store` untuk PHP, dan
+  `X-Powered-By` disembunyikan;
+- penanganan PHP lewat PHP-FPM dengan parameter FastCGI ditulis langsung di file
+  (tidak butuh file `fastcgi_params` tambahan).
+
+Cara pakai di Synology Web Station (Nginx):
+1. Di Web Station, buat portal dengan document root ke folder aplikasi dan PHP 8.2.
+2. Salin `deploy/nginx/atlas.conf` ke `/usr/local/etc/nginx/sites-enabled/atlas.conf`
+   (lewat SSH dengan sudo). Ganti `root` ke folder aplikasi. Bila profil PHP bukan
+   8.2, samakan `fastcgi_pass` dengan socket di konfigurasi portal yang sudah ada.
+3. Bila portal memakai HTTPS, pakai baris `listen 443 ssl` dan sertifikat dari
+   portal Web Station, atau tempel blok `location` dan `gzip` dari file itu ke
+   server block portal yang sudah ada (lebih aman, SSL tidak hilang).
+4. Periksa lalu muat ulang Nginx: `sudo nginx -t && sudo nginx -s reload`
+   (di Synology, restart Nginx lewat Package Center bila perintah itu tidak ada).
+5. Cek dari komputer lain:
+   `curl -I https://domainanda/auth.php` (bukan 404/403),
+   `curl -I https://domainanda/app/Controllers/AuthController.php` (403),
+   `curl -I https://domainanda/.env` (403),
+   `curl -I https://domainanda/uploads/` (lewat PHP, bukan daftar folder).
 
 Aktifkan **OPcache** di php.ini produksi (`opcache.enable=1`, `opcache.memory_consumption=128`).
 Diukur pada salinan terisolasi, OPcache menaikkan throughput `index.php` dari 151 ke
@@ -1531,3 +1579,9 @@ version 17.4.0
 - **Favicon**: ikon tab browser memakai pin merah dari logo (`assets/brand/favicon.ico`, ukuran 16, 32, dan 48 px)
 - **Logo di sidebar dan ejaan nama**: logo ATLAS tampil di samping nama aplikasi di sidebar; di rel ikon tablet logo menggantikan "A3". Nama ditulis **Atlas 3Sixty** di semua layar, judul tab, laporan, dan email (termasuk nama pengirim)
 - **Buku panduan**: nama aplikasi ditulis **Atlas 3Sixty** di sampul, kepala halaman, dan isi buku Admin, Kontributor, dan Pengunjung (versi manual **5.7**). Nama berkas DOCX tidak berubah
+
+Perubahan terbaru — 30 Desember 2026 (belum dirilis)
+- **Pencarian global seperti mesin pencari**: mengetik di kotak cari bar atas menampilkan dropdown hasil di bawahnya, dikelompokkan **Tags**, **Scenes**, dan **Observations** dengan sorotan kata kunci. Panah atas/bawah memilih hasil, Enter membuka hasil terpilih (bila daftar belum tampil, Enter menjalankan pencarian dan membuka hasil teratas), Esc atau klik di luar menutup daftar, Ctrl+K memfokuskan kotak cari. Data (`tagController.php?all=1`, `getScenes.php`, `observationController.php`) di-cache 15 detik dan dikosongkan saat ada perubahan data. Kode dipindah dari `js/atlas/router.js` ke `js/atlas/dashboard-page.js`; gaya dropdown ditambah di `css/atlas-pages.css`.
+- **19 stub URL lama di root**: satu file per URL di `routes/api.php`, isinya hanya `<?php require __DIR__ . '/index.php';`. `/auth.php` dan endpoint lama tidak 404 lagi di server tanpa rewrite (Nginx, `php -S` tanpa router, Apache tanpa `.htaccess`).
+- **Konfigurasi Nginx siap deploy (`deploy/nginx/atlas.conf`)**: memblokir 403 folder/file sensitif (`app/`, `config/`, `database/`, `data/`, `docs/`, `routes/`, `views/`, `outside of program/`, dotfile, `.db`/`.md`/`.log`/`.bak`, skrip di `uploads/`, `tests/`/`tools/`, `router.php`), me-rewrite `/uploads/...` ke `index.php` agar media lewat `ServeUploadController`, menambah gzip, cache 30 hari untuk aset statis, `Cache-Control: no-store` untuk PHP, dan menyembunyikan `X-Powered-By`. Parameter FastCGI ditulis langsung tanpa file include.
+- **verifikasi**: `php -l` ke-19 stub bersih; `curl -I http://localhost:8000/auth.php` menjawab **200**, `health.php` **200**, endpoint berlogin **401**, `serveUpload.php` 404 dari controller (bukan 404 server). Keseimbangan kurung blok `deploy/nginx/atlas.conf` diperiksa. Nginx tidak terpasang di mesin pengembangan, jadi `nginx -t` dan uji HTTP lewat Nginx belum dijalankan. Tanpa commit/push.
