@@ -76,19 +76,19 @@ if (!$isLoggedIn):
 
                     <div class="field">
                         <label for="inputUser">Username</label>
-                        <input class="input" id="inputUser" name="inputUser" autocomplete="username" required>
+                        <input class="input" id="inputUser" name="inputUser" autocomplete="username" placeholder="Username" required>
                     </div>
 
                     <div class="field">
                         <label for="inputPass">Password</label>
                         <div class="pwd">
-                            <input class="input" id="inputPass" name="inputPass" type="password" autocomplete="current-password" required>
+                            <input class="input" id="inputPass" name="inputPass" type="password" autocomplete="current-password" placeholder="Password" required>
                             <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button>
                         </div>
-                        <span class="err" id="loginError" role="alert"<?php echo $pvLoginError === '' ? ' hidden' : ''; ?>><?= htmlspecialchars($pvLoginError, ENT_QUOTES) ?></span>
                     </div>
 
                     <button class="btn primary" type="submit">Sign in</button>
+                    <span class="err auth-login-error" id="loginError" role="alert"<?php echo $pvLoginError === '' ? ' hidden' : ''; ?>><?= htmlspecialchars($pvLoginError, ENT_QUOTES) ?></span>
                 </form>
                 <p class="auth-note">Five wrong passwords lock the account for 15 minutes.</p>
                 <?php elseif ($pvAuthMode === 'reset'): ?>
@@ -96,20 +96,20 @@ if (!$isLoggedIn):
                 <div class="notice" role="status"><?= htmlspecialchars($pvResetMessage, ENT_QUOTES) ?></div>
                 <a class="btn primary" href="index.php" style="margin-top:12px">Back to sign in <?php echo pv_icon('arrow-right', 16); ?></a>
                 <?php else: ?>
-                <p class="small muted" style="margin-bottom:12px">Enter your username. An admin will set a new password and share it with you.</p>
+                <p class="small muted auth-reset-desc">Enter your username. An admin will set a new password and share it with you.</p>
                 <form id="resetForm" class="auth-reset" method="POST" action="auth.php" autocomplete="off">
                     <input type="hidden" name="action_type" value="reset_request">
                     <input type="hidden" name="csrf" value="<?php echo htmlspecialchars(pv_csrfToken(), ENT_QUOTES); ?>">
 
                     <div class="field">
                         <label for="resetUser">Username</label>
-                        <input class="input" id="resetUser" name="resetUser" autocomplete="username" autofocus required>
-                        <?php if ($pvResetError !== ''): ?>
-                        <span class="err" role="alert"><?= htmlspecialchars($pvResetError, ENT_QUOTES) ?></span>
-                        <?php endif; ?>
+                        <input class="input" id="resetUser" name="resetUser" autocomplete="username" placeholder="Username" autofocus required>
                     </div>
 
                     <button class="btn primary" type="submit">Request password reset <?php echo pv_icon('arrow-right', 16); ?></button>
+                    <?php if ($pvResetError !== ''): ?>
+                    <span class="err auth-reset-error" role="alert"><?= htmlspecialchars($pvResetError, ENT_QUOTES) ?></span>
+                    <?php endif; ?>
                 </form>
                 <?php endif; ?>
                 <?php else: ?>
@@ -119,13 +119,13 @@ if (!$isLoggedIn):
 
                     <div class="field">
                         <label for="regUser">Username</label>
-                        <input class="input" id="regUser" name="regUser" autocomplete="username" required>
+                        <input class="input" id="regUser" name="regUser" autocomplete="username" placeholder="Choose a username" required>
                     </div>
 
                     <div class="field">
                         <label for="regPass">Password</label>
                         <div class="pwd">
-                            <input class="input" id="regPass" name="regPass" type="password" autocomplete="new-password" aria-describedby="regPassHint" required>
+                            <input class="input" id="regPass" name="regPass" type="password" autocomplete="new-password" placeholder="Min. 8 characters" aria-describedby="regPassHint" required>
                             <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button>
                         </div>
                     </div>
@@ -133,7 +133,7 @@ if (!$isLoggedIn):
                     <div class="field">
                         <label for="regPass2">Repeat password</label>
                         <div class="pwd">
-                            <input class="input" id="regPass2" name="regPass2" type="password" autocomplete="new-password" required>
+                            <input class="input" id="regPass2" name="regPass2" type="password" autocomplete="new-password" placeholder="Repeat password" required>
                             <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button>
                         </div>
                     </div>
