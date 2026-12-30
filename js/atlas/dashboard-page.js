@@ -127,30 +127,274 @@
   AtlasShell.register('ringkasan', { render });
 
   // ---------- pencarian global ----------
+  // Seperti mesin pencari: saat mengetik, daftar hasil (tag, scene, temuan) muncul
+  // di bawah kotak cari. Panah atas/bawah memilih hasil, Enter membuka hasil itu,
+  // Esc menutup daftar. Data diambil sekali lalu dipakai ulang sampai data berubah.
+  const SEARCH_TTL = 15000;
+  const SEARCH_MAX_PER_GROUP = 20;
+  let searchData = null;
+  let searchFetchedAt = 0;
+  let searchQuery = '';
+  let searchRows = [];
+  let searchActive = -1;
+  let searchTimer = 0;
   let searchToken = 0;
-  AtlasShell.on('search', async (raw) => {
-    const token = ++searchToken;
-    const q = String(raw || '').trim().toLowerCase();
-    if (!q) return;
-    const [tg, sc, ob] = await Promise.all([atlasApi('tagController.php?all=1'), atlasApi('getScenes.php'), atlasApi('observationController.php')]);
-    if (token !== searchToken) return;
-    const failed = [tg, sc, ob].find((r) => r.status !== 'success');
-    if (failed) { atlasToast.respond(failed); return; }
-    const tags = tg.data, scenes = sc.data, obs = ob.data;
-    const has = (v) => String(v || '').toLowerCase().includes(q);
-    const tag = tags.find((t) => String(t.label).toLowerCase() === q) || null;
-    const scene = !tag && (scenes.find((s) => String(s.scene_id).toLowerCase() === q) || null);
-    const ob1 = !tag && !scene && (obs.find((o) => String(o.observation_id).toLowerCase() === q) || null);
-    const t2 = !tag && !scene && !ob1 && (tags.find((t) => has(t.label) || has(t.description)) || null);
-    const s2 = !tag && !scene && !ob1 && !t2 && (scenes.find((s) => has(s.scene_id) || has(s.title)) || null);
-    const o2 = !tag && !scene && !ob1 && !t2 && !s2 && (obs.find((o) => has(o.observation_id) || has(o.title)) || null);
-    const t = tag || t2, s = scene || s2, o = ob1 || o2;
-    const input = document.getElementById('shellSearchInput');
-    if (t) { AtlasViewer.queue({ sceneId: t.scene_id, select: { kind: 'tag', id: t.id } }); }
-    else if (s) { AtlasViewer.queue({ sceneId: s.id }); }
-    else if (o) { if (window.AtlasObservations) AtlasObservations.focus(o.id); AtlasShell.go('temuan'); if (input) input.value = ''; return; }
-    else { atlasToast.info(`No tags, scenes, or observations match "${raw}".`); return; }
-    if (input) input.value = '';
-    if (location.hash === '#viewer') AtlasShell.refresh(); else location.hash = '#viewer';
+  let searchWired = false;
+
+  const searchEls = () => ({
+    form: document.getElementById('shellSearch'),
+    input: document.getElementById('shellSearchInput'),
   });
+
+  function searchLoad() {
+    if (searchData && Date.now() - searchFetchedAt < SEARCH_TTL) return Promise.resolve(searchData);
+    return Promise.all([
+      atlasApi('tagController.php?all=1'),
+      atlasApi('getScenes.php'),
+      atlasApi('observationController.php'),
+    ]).then(([tg, sc, ob]) => {
+      const failed = [tg, sc, ob].find((x) => x.status !== 'success');
+      if (failed) throw failed;
+      searchData = {
+        tags: Array.isArray(tg.data) ? tg.data : [],
+        scenes: Array.isArray(sc.data) ? sc.data : [],
+        obs: Array.isArray(ob.data) ? ob.data : [],
+      };
+      searchFetchedAt = Date.now();
+      return searchData;
+    });
+  }
+
+  // 0 = sama persis, 1 = diawali kata kunci, 2 = memuat kata kunci, -1 = tidak cocok.
+  function searchRank(primary, fields, q) {
+    const p = String(primary || '').toLowerCase();
+    if (p === q) return 0;
+    if (p.startsWith(q)) return 1;
+    return fields.some((v) => String(v || '').toLowerCase().includes(q)) ? 2 : -1;
+  }
+
+  function searchCompute(data, raw) {
+    const q = raw.trim().toLowerCase();
+    const sceneById = new Map(data.scenes.map((s) => [s.id, s]));
+    const tags = [];
+    const scenes = [];
+    const obs = [];
+    data.tags.forEach((t) => {
+      const s = sceneById.get(t.scene_id) || {};
+      const sceneText = [s.scene_id, s.title].filter(Boolean).join(' ');
+      const rank = searchRank(t.label, [t.equipment_id, t.description, t.manufacturer, t.model, t.location, t.pi_tag, t.pi_var_name, sceneText], q);
+      if (rank < 0) return;
+      tags.push({
+        rank, kind: 'tag', id: t.id, sceneId: t.scene_id, icon: 'tags',
+        title: t.label || '-', label: String(t.label || ''),
+        sub: [t.description, sceneText].filter(Boolean).join(' · '),
+      });
+    });
+    data.scenes.forEach((s) => {
+      const rank = searchRank(s.scene_id, [s.title, s.area], q);
+      if (rank < 0) return;
+      scenes.push({
+        rank, kind: 'scene', id: s.id, sceneId: s.id, icon: 'scene',
+        title: s.title ? `${s.scene_id || s.id} — ${s.title}` : String(s.scene_id || s.id),
+        label: String(s.scene_id || ''),
+        sub: s.area || '',
+      });
+    });
+    data.obs.forEach((o) => {
+      const rank = searchRank(o.observation_id, [o.title, o.scene_code, o.pic, o.description, o.type, o.status], q);
+      if (rank < 0) return;
+      obs.push({
+        rank, kind: 'obs', id: o.id, sceneId: o.scene_id, icon: 'observations',
+        title: o.title || String(o.observation_id || ''),
+        label: String(o.observation_id || ''),
+        sub: [o.observation_id, o.scene_code, o.status, o.pic].filter(Boolean).join(' · '),
+      });
+    });
+    const byRank = (a, b) => a.rank - b.rank || a.label.localeCompare(b.label);
+    return [
+      ['Tags', tags.sort(byRank)],
+      ['Scenes', scenes.sort(byRank)],
+      ['Observations', obs.sort(byRank)],
+    ];
+  }
+
+  function searchMark(value, q) {
+    const text = String(value ?? '');
+    const at = q ? text.toLowerCase().indexOf(q) : -1;
+    if (at < 0) return escapeHtml(text);
+    return `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + q.length))}</mark>${escapeHtml(text.slice(at + q.length))}`;
+  }
+
+  function searchPanel() {
+    const { form } = searchEls();
+    if (!form) return null;
+    let panel = form.querySelector('#shellSearchResults');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'shellSearchResults';
+      panel.className = 'search-results';
+      panel.setAttribute('role', 'listbox');
+      panel.setAttribute('aria-label', 'Search results');
+      panel.hidden = true;
+      form.appendChild(panel);
+    }
+    return panel;
+  }
+
+  function searchPaint(q, groups) {
+    const panel = searchPanel();
+    if (!panel) return;
+    searchRows = [];
+    let html = '';
+    let total = 0;
+    groups.forEach(([title, list]) => {
+      if (!list.length) return;
+      total += list.length;
+      html += `<div class="grp" role="presentation">${escapeHtml(title)} (${list.length})</div>`;
+      list.slice(0, SEARCH_MAX_PER_GROUP).forEach((row) => {
+        const i = searchRows.length;
+        searchRows.push(row);
+        html += `<button type="button" class="search-result" role="option" aria-selected="false" data-idx="${i}">`
+          + `<span class="search-result-icon">${atlasIcon(row.icon, 15)}</span>`
+          + `<span class="search-result-body"><span class="search-result-label">${searchMark(row.title, q)}</span>`
+          + `${row.sub ? `<span class="search-result-sub">${searchMark(row.sub, q)}</span>` : ''}</span></button>`;
+      });
+    });
+    if (!total) html = `<div class="search-empty">No tags, scenes, or observations match "${escapeHtml(q)}".</div>`;
+    else if (total > searchRows.length) html += `<div class="search-empty">Showing ${searchRows.length} of ${total} results. Type more to narrow the list.</div>`;
+    panel.innerHTML = html;
+    panel.hidden = false;
+    searchActive = -1;
+    const { input } = searchEls();
+    if (input) input.setAttribute('aria-expanded', 'true');
+  }
+
+  function searchSetActive(delta) {
+    const panel = searchPanel();
+    if (!panel || panel.hidden || !searchRows.length) return false;
+    const n = searchRows.length;
+    searchActive = searchActive < 0 ? (delta > 0 ? 0 : n - 1) : (searchActive + delta + n) % n;
+    panel.querySelectorAll('.search-result').forEach((btn, i) => {
+      const on = i === searchActive;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+      if (on) btn.scrollIntoView({ block: 'nearest' });
+    });
+    return true;
+  }
+
+  function searchHide() {
+    const { input } = searchEls();
+    const panel = input ? searchPanel() : null;
+    if (panel) panel.hidden = true;
+    if (input) input.setAttribute('aria-expanded', 'false');
+    searchQuery = '';
+    searchRows = [];
+    searchActive = -1;
+  }
+
+  function searchOpen(row) {
+    const { input } = searchEls();
+    if (input) input.value = '';
+    searchHide();
+    if (!row) return;
+    if (row.kind === 'obs') {
+      if (window.AtlasObservations) AtlasObservations.focus(row.id);
+      AtlasShell.go('temuan');
+      return;
+    }
+    if (row.kind === 'tag') AtlasViewer.queue({ sceneId: Number(row.sceneId), select: { kind: 'tag', id: Number(row.id) } });
+    else AtlasViewer.queue({ sceneId: Number(row.sceneId) });
+    if (location.hash === '#viewer') AtlasShell.refresh();
+    else location.hash = '#viewer';
+  }
+
+  async function searchRun(raw, openFirst = false) {
+    clearTimeout(searchTimer);
+    searchTimer = 0;
+    const q = String(raw || '').trim();
+    if (!q) { searchHide(); return; }
+    const token = ++searchToken;
+    let data;
+    try {
+      data = await searchLoad();
+    } catch (failed) {
+      if (token !== searchToken) return;
+      if (openFirst) { atlasToast.respond(failed); return; }
+      const panel = searchPanel();
+      if (!panel) return;
+      panel.innerHTML = `<div class="search-empty" role="alert">${escapeHtml(atlasErrText(failed, 'Search is not available. Try again.'))}</div>`;
+      panel.hidden = false;
+      searchRows = [];
+      searchQuery = q;
+      return;
+    }
+    if (token !== searchToken) return;
+    const { input } = searchEls();
+    if (!input || input.value.trim() !== q) return;
+    searchQuery = q;
+    searchPaint(q, searchCompute(data, q));
+    if (openFirst && searchRows.length) searchOpen(searchRows[0]);
+  }
+
+  function wireGlobalSearch() {
+    if (searchWired) return;
+    const { form, input } = searchEls();
+    if (!form || !input) return;
+    searchWired = true;
+    const panel = searchPanel();
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-controls', 'shellSearchResults');
+
+    input.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = 0;
+      const value = input.value.trim();
+      if (!value) { searchToken++; searchHide(); return; }
+      searchTimer = setTimeout(() => {
+        searchTimer = 0;
+        searchRun(input.value.trim());
+      }, 180);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (searchSetActive(event.key === 'ArrowDown' ? 1 : -1)) event.preventDefault();
+      } else if (event.key === 'Escape' && panel && !panel.hidden) {
+        event.preventDefault();
+        searchHide();
+      }
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const raw = input.value.trim();
+      if (!raw) { searchHide(); return; }
+      if (panel && !panel.hidden && searchQuery === raw && searchRows.length) {
+        searchOpen(searchRows[searchActive >= 0 ? searchActive : 0]);
+        return;
+      }
+      searchRun(raw, true);
+    });
+    panel.addEventListener('click', (event) => {
+      const btn = event.target.closest && event.target.closest('[data-idx]');
+      if (btn) searchOpen(searchRows[Number(btn.dataset.idx)]);
+    });
+    document.addEventListener('click', (event) => {
+      if (!panel.hidden && !form.contains(event.target)) searchHide();
+    });
+    document.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        input.focus();
+        input.select();
+      }
+    });
+  }
+
+  // Data berubah (tambah/ubah/hapus): buang salinan hasil cari agar pencarian berikutnya segar.
+  AtlasShell.on('data-changed', () => { searchData = null; searchFetchedAt = 0; });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireGlobalSearch);
+  else wireGlobalSearch();
 })();

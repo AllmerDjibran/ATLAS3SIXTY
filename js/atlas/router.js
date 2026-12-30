@@ -283,27 +283,6 @@ const AtlasShell = (() => {
     });
   }
 
-  function wireSearch() {
-    const form = document.getElementById('shellSearch');
-    const input = document.getElementById('shellSearchInput');
-    if (form && input) {
-      form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const value = input.value.trim();
-        if (value) api.emit('search', value);
-      });
-    }
-    if (input) {
-      document.addEventListener('keydown', (event) => {
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-          event.preventDefault();
-          input.focus();
-          input.select();
-        }
-      });
-    }
-  }
-
   function boot() {
     if (booted) return;
     booted = true;
@@ -325,7 +304,6 @@ const AtlasShell = (() => {
     wireDrawer(app);
     wireSkipLink();
     wireAccountMenu();
-    wireSearch();
     renderNavCounts();
     window.addEventListener('hashchange', route);
     route();
