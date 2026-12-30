@@ -40,18 +40,11 @@ if (!$isLoggedIn):
 ?>
 <div id="authRoot">
     <div class="auth">
-        <div class="auth-photo">
-            <img src="<?= pv_asset('assets/photos/refinery-tanks-2.jpg') ?>" alt="Pipe rack leading to storage tanks">
-            <div class="scrim"></div>
-            <div class="cap">
-                <p>See refinery equipment from where you stand: tags, PI values, and field observations in one panorama.</p>
-                <p class="credit2">Sample photo: "Refinery Tanks 2" by Carl Young, <a href="https://creativecommons.org/licenses/by-sa/4.0" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</p>
-            </div>
-        </div>
+        <?php include __DIR__ . '/authPoster.php'; ?>
 
-        <!-- Landmark main + h1 untuk pembaca layar; tampilan judul tetap sama (h1.auth-title di CSS). -->
+        <!-- Landmark main + h1 untuk pembaca layar; nama produk dibaca dari alt logo. -->
         <main class="auth-form">
-            <h1 class="brand auth-title">ATLAS 3SIXTY</h1>
+            <h1 class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="ATLAS 3SIXTY"></h1>
 
             <?php if ($pvAuthMode !== 'reset'): ?>
             <!-- Sign in / Request access berpindah halaman, jadi tautan biasa (bukan role=tab). -->

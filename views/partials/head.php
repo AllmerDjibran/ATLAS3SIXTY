@@ -7,9 +7,8 @@ $pvIsPhone = preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|Ope
 <meta charset="utf-8" />
 <meta name="viewport" content="<?= $pvIsPhone ? 'width=615,viewport-fit=cover' : 'width=device-width,initial-scale=1,viewport-fit=cover' ?>"/>
 <title>ATLAS 3SIXTY (powered by HSC RU Balikpapan)</title>
-<!-- Belum ada ikon merek resmi (perlu konfirmasi): ikon kosong mencegah permintaan
-     /favicon.ico yang selalu 404. Ganti href ke aset merek setelah disetujui. -->
-<link rel="icon" href="data:,">
+<!-- Favicon: pin merah dari logo ATLAS (16, 32, dan 48 px dalam satu berkas) -->
+<link rel="icon" href="<?= pv_asset('assets/brand/favicon.ico') ?>">
 <!-- Warna bilah browser ponsel = kertas --bg di css/tokens.css (terang oklch(96% 0.011 85),
      gelap oklch(18% 0.006 60)) dalam hex, karena meta tidak bisa membaca var CSS.
      Skrip tema di bawah dan sakelar tema (router.js) memilih data-light/data-dark. -->

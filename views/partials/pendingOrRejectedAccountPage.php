@@ -9,17 +9,10 @@ if ($isLoggedIn && $userStatus !== 'approved'):
 ?>
 <div id="authRoot">
     <div class="auth">
-        <div class="auth-photo">
-            <img src="<?= pv_asset('assets/photos/refinery-tanks-2.jpg') ?>" alt="Pipe rack leading to storage tanks">
-            <div class="scrim"></div>
-            <div class="cap">
-                <p>See refinery equipment from where you stand: tags, PI values, and field observations in one panorama.</p>
-                <p class="credit2">Sample photo: "Refinery Tanks 2" by Carl Young, <a href="https://creativecommons.org/licenses/by-sa/4.0" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via Wikimedia Commons</p>
-            </div>
-        </div>
+        <?php include __DIR__ . '/authPoster.php'; ?>
 
         <main class="auth-form">
-            <p class="brand auth-title">ATLAS 3SIXTY</p>
+            <p class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="ATLAS 3SIXTY"></p>
             <div class="wait-card">
                 <h1><?= $pvRejected ? 'Access request rejected' : 'Access request under review' ?></h1>
                 <p class="muted" style="margin-top:6px"><?= $pvRejected

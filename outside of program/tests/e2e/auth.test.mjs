@@ -41,7 +41,7 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   const state = await page.eval(() => ({
     auth: !!document.querySelector('#authRoot .auth'),
     photo: document.querySelector('.auth-photo img').getAttribute('src'),
-    caption: document.querySelector('.auth-photo .credit2')?.textContent.trim() || '',
+    logo: document.querySelector('h1.auth-title img')?.alt || '',
     tabs: [...document.querySelectorAll('.auth .tabs a')].map((b) => b.textContent.trim()),
     // AU-05/AU-15: landmark main, h1, dan tab berupa tautan (bukan role=tab)
     main: !!document.querySelector('main.auth-form h1.auth-title'),
@@ -55,8 +55,8 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   }));
 
   assert.equal(state.auth, true);
-  assert.match(state.photo, /assets\/photos\/refinery-tanks-2\.jpg/);
-  assert.match(state.caption, /CC BY-SA 4\.0/);
+  assert.match(state.photo, /assets\/brand\/login-poster\.jpg/);
+  assert.equal(state.logo, 'ATLAS 3SIXTY');
   assert.deepEqual(state.tabs, ['Sign in', 'Request access']);
   assert.deepEqual(state.selected, ['true', 'false']);
   assert.equal(state.main, true);
@@ -68,6 +68,43 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   assert.equal(state.login, true);
   assert.equal(state.shell, false);
   assert.deepEqual(appErrors(), []);
+});
+
+test('poster login: teksnya tidak tertutup kartu, dan favicon serta logo termuat', async () => {
+  await fresh(page, server, { as: null, route: null });
+  try {
+    // [lebar, tinggi, kartu di atas poster]
+    for (const [width, height, floating] of [[1440, 900, true], [1920, 945, true], [1366, 650, true], [1140, 814, true], [1139, 700, false], [1024, 768, false], [390, 844, false]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const m = await page.waitFor(() => {
+        const imgs = [...document.querySelectorAll('.auth img')];
+        if (imgs.length !== 2 || !imgs.every((i) => i.complete && i.naturalWidth > 0)) return null;
+        const poster = document.querySelector('.auth-photo img').getBoundingClientRect();
+        const card = document.querySelector('.auth-form').getBoundingClientRect();
+        return {
+          textEnd: poster.left + poster.height * (747 / 904), // akhir huruf "y" pada judul: 747 px dari tepi kiri berkas 1600x904
+          posterTop: poster.top, posterBottom: poster.bottom, cardLeft: card.left, cardRight: card.right, cardTop: card.top,
+          viewWidth: document.documentElement.clientWidth,
+        };
+      });
+      const at = `${width}x${height}: ${JSON.stringify(m)}`;
+      if (floating) {
+        assert.ok(m.cardLeft >= m.textEnd, 'kartu menutupi teks poster pada ' + at);
+        assert.ok(m.posterTop === 0 && Math.abs(m.posterBottom - height) < 1, 'poster tidak setinggi layar pada ' + at);
+      } else {
+        assert.ok(m.posterBottom > m.posterTop && m.cardTop >= m.posterBottom, 'poster hilang atau tertimpa formulir pada ' + at);
+      }
+      // scrollWidth tidak dipakai: overflow-x: clip di base.css membuatnya selalu sama dengan lebar jendela.
+      assert.ok(m.cardLeft >= 0 && m.cardRight <= m.viewWidth, 'formulir keluar dari layar pada ' + at);
+    }
+  } finally {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+
+  const icon = await page.eval(() => document.querySelector('link[rel="icon"]').getAttribute('href'));
+  const response = await fetch(new URL(icon, server.baseUrl + '/'));
+  assert.equal(response.status, 200);
+  assert.equal(Buffer.from(await response.arrayBuffer()).readUInt32LE(0), 0x00010000, 'favicon bukan berkas ICO');
 });
 
 test('tab Minta akses membuka formulir pendaftaran', async () => {
