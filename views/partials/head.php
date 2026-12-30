@@ -6,7 +6,7 @@ $pvIsPhone = preg_match('/iPhone|iPod|Android.*Mobile|Windows Phone|IEMobile|Ope
 ?>
 <meta charset="utf-8" />
 <meta name="viewport" content="<?= $pvIsPhone ? 'width=615,viewport-fit=cover' : 'width=device-width,initial-scale=1,viewport-fit=cover' ?>"/>
-<title>Atlas 3Sixty (powered by HSC RU Balikpapan)</title>
+<title>Atlas3Sixty (powered by HSC RU Balikpapan)</title>
 <!-- Favicon: pin merah dari logo ATLAS (16, 32, dan 48 px dalam satu berkas) -->
 <link rel="icon" href="<?= pv_asset('assets/brand/favicon.ico') ?>">
 <!-- Warna bilah browser ponsel = kertas --bg di css/tokens.css (terang oklch(96% 0.011 85),
