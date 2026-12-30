@@ -1,0 +1,16 @@
+SELECT b.migrasi,
+  IF(EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS c WHERE c.TABLE_SCHEMA=DATABASE() AND c.TABLE_NAME=b.tabel AND c.COLUMN_NAME=b.nama)
+  OR EXISTS(SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS s WHERE s.TABLE_SCHEMA=DATABASE() AND s.TABLE_NAME=b.tabel AND s.INDEX_NAME=b.nama),
+  'sudah ada','BELUM ADA') AS status
+FROM (
+  SELECT 'migrate_observation_found_at.sql' AS migrasi,'observations' AS tabel,'found_at' AS nama
+  UNION ALL SELECT 'migrate_account_profile.sql','users','avatar'
+  UNION ALL SELECT 'migrate_template_history.sql','rp_templates','previous_data'
+  UNION ALL SELECT 'migrate_scene_id_unique.sql','scenes','ux_scenes_scene_id'
+  UNION ALL SELECT 'migrate_proc_runs_index.sql','procedure_runs','idx_proc_runs_created'
+  UNION ALL SELECT 'migrate_pi_index.sql','tags','idx_tags_pi_tag'
+) b;
+
+ALTER TABLE `observations` ADD COLUMN `found_at` DATETIME NULL AFTER `created_at`;
+UPDATE `observations` SET `found_at` = `created_at` WHERE `found_at` IS NULL;
+ALTER TABLE `observations` MODIFY `found_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
