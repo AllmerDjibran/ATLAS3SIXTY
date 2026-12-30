@@ -1,4 +1,4 @@
-"""Membangun buku panduan ATLAS 3SIXTY per peran dari master outside of program/docs/MANUAL_BOOK.md.
+"""Membangun buku panduan Atlas 3Sixty per peran dari master outside of program/docs/MANUAL_BOOK.md.
 
 Master memakai penanda HTML (tidak tampil di markdown):
   <!-- role:admin --> ... <!-- /role -->        hanya Admin
@@ -37,8 +37,8 @@ BOOKS = [
         "role": "admin",
         "md": "MANUAL_ADMIN.md",
         "docx": "docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx",
-        "title": "Buku Panduan Admin ATLAS 3SIXTY",
-        "untuk": "Admin ATLAS 3SIXTY",
+        "title": "Buku Panduan Admin Atlas 3Sixty",
+        "untuk": "Admin Atlas 3Sixty",
         "isi": "Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan",
         "sasaran": "Admin",
     },
@@ -47,8 +47,8 @@ BOOKS = [
         "role": "kontributor",
         "md": "MANUAL_KONTRIBUTOR.md",
         "docx": "docs/Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx",
-        "title": "Buku Panduan Kontributor ATLAS 3SIXTY",
-        "untuk": "Kontributor ATLAS 3SIXTY",
+        "title": "Buku Panduan Kontributor Atlas 3Sixty",
+        "untuk": "Kontributor Atlas 3Sixty",
         "isi": "Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene",
         "sasaran": "Kontributor",
     },
@@ -57,8 +57,8 @@ BOOKS = [
         "role": "pengunjung",
         "md": "MANUAL_PENGGUNJUNG.md",
         "docx": "docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx",
-        "title": "Buku Panduan Pengunjung ATLAS 3SIXTY",
-        "untuk": "Pengunjung ATLAS 3SIXTY",
+        "title": "Buku Panduan Pengunjung Atlas 3Sixty",
+        "untuk": "Pengunjung Atlas 3Sixty",
         "isi": "Panduan melihat panorama dan nilai proses, membaca temuan, laporan, dan riwayat, serta menjalankan simulasi",
         "sasaran": "Pengunjung",
     },

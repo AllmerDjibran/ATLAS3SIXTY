@@ -248,7 +248,7 @@ Setiap tutorial diawali **Prasyarat** yang menunjuk nomor bab/subbab yang harus 
 dulu — misalnya Viewer 360 memerlukan scene dan panorama dari bagian pembuatan scene. Tiga buku
 dihasilkan: **Admin**, **Kontributor**, dan **Pengunjung**. Sejak UI berbahasa Inggris (17.0.0),
 nama menu, tombol, kolom, dan pesan di buku panduan memakai teks Inggris yang sama dengan layar;
-versi aplikasi pada sampul buku **17.4.0** dan versi manual **5.6**.
+versi aplikasi pada sampul buku **17.4.0** dan versi manual **5.7**.
 Buku disusun dari master [`outside of program/docs/MANUAL_BOOK.md`](<outside of program/docs/MANUAL_BOOK.md>) dengan
 `py -3 "outside of program/docs/tools/build_manual_books.py"` (cukup pustaka standar Python; nomor halaman daftar isi butuh Microsoft Word); desain DOCX diambil
 dari templat di `outside of program/docs/templates/`. Penanda `<!-- role:... -->`,
@@ -1530,3 +1530,4 @@ version 17.4.0
 - **Layar Sign in baru**: poster klien (`assets/brand/login-poster.jpg`) memenuhi jendela, dan formulir berada di kartu mengambang di kanan dengan logo ATLAS (`assets/brand/logo-atlas3sixty.webp`, latar hitam dibuat transparan). Berlaku juga untuk **Request access**, **Forgot password**, dan halaman tunggu akun. Kartu tidak menutupi teks poster; di bawah lebar 1200 px atau rasio 7:5 poster menjadi pita di atas formulir. Poster dimuat dari satu partial, `views/partials/authPoster.php`. Tes baru di `auth.test.mjs`
 - **Favicon**: ikon tab browser memakai pin merah dari logo (`assets/brand/favicon.ico`, ukuran 16, 32, dan 48 px)
 - **Logo di sidebar dan ejaan nama**: logo ATLAS tampil di samping nama aplikasi di sidebar; di rel ikon tablet logo menggantikan "A3". Nama ditulis **Atlas 3Sixty** di semua layar, judul tab, laporan, dan email (termasuk nama pengirim)
+- **Buku panduan**: nama aplikasi ditulis **Atlas 3Sixty** di sampul, kepala halaman, dan isi buku Admin, Kontributor, dan Pengunjung (versi manual **5.7**). Nama berkas DOCX tidak berubah

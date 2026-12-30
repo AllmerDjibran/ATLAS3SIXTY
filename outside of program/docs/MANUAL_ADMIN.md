@@ -1,20 +1,20 @@
-# Buku Panduan Admin ATLAS 3SIXTY
+# Buku Panduan Admin Atlas 3Sixty
 
 | Informasi | Keterangan |
 | --- | --- |
-| Nama aplikasi | ATLAS 3SIXTY |
+| Nama aplikasi | Atlas 3Sixty |
 | Versi aplikasi | 17.4.0 |
-| Tanggal dokumen | 29 Desember 2026 |
-| Untuk | Admin ATLAS 3SIXTY |
+| Tanggal dokumen | 30 Desember 2026 |
+| Untuk | Admin Atlas 3Sixty |
 | Isi | Panduan memakai seluruh fitur aplikasi ditambah pengelolaan akun, pengaturan, dan pelaporan |
-| Versi manual | 5.6 |
+| Versi manual | 5.7 |
 
 ---
 
 ## Daftar Isi
 
 - [1. Pengantar](#1-pengantar)
-   - [1.1 Apa itu ATLAS 3SIXTY](#11-apa-itu-atlas-3sixty)
+   - [1.1 Apa itu Atlas 3Sixty](#11-apa-itu-atlas-3sixty)
    - [1.2 Tiga peran pengguna](#12-tiga-peran-pengguna)
    - [1.3 Isi buku ini](#13-isi-buku-ini)
    - [1.4 Halaman yang Anda pakai](#14-halaman-yang-anda-pakai)
@@ -57,9 +57,9 @@
 
 ## 1. Pengantar
 
-### 1.1 Apa itu ATLAS 3SIXTY
+### 1.1 Apa itu Atlas 3Sixty
 
-ATLAS 3SIXTY adalah aplikasi web untuk melihat dan merawat lokasi Pertamina HSC RU
+Atlas 3Sixty adalah aplikasi web untuk melihat dan merawat lokasi Pertamina HSC RU
 Balikpapan tanpa harus datang ke tempatnya. Lokasi dipotret dengan kamera 360°, lalu foto itu
 diputar dan dijelajahi seperti sedang berdiri di sana.
 
@@ -1144,5 +1144,5 @@ Browser  : [nama dan versi]
 
 ---
 
-*Buku ini ditulis untuk pengguna ATLAS 3SIXTY. Istilah di layar dipertahankan agar mudah
+*Buku ini ditulis untuk pengguna Atlas 3Sixty. Istilah di layar dipertahankan agar mudah
 dicocokkan saat memakai aplikasi.*
