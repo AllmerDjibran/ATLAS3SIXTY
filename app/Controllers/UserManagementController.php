@@ -143,6 +143,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtBefore->execute([$id]);
                 $before = $stmtBefore->fetch(PDO::FETCH_ASSOC) ?: null;
 
+                // Akun admin lain tidak boleh diubah datanya; hanya perannya atau hapus akun.
+                if ($before && $before['role'] === 'admin' && $id !== (int) ($_SESSION['user_id'] ?? 0)
+                    && ($username !== $before['username'] || $status !== $before['status'])) {
+                    throw new Exception('Admin accounts can only have their role changed or be deleted.', 403);
+                }
+
                 // Perubahan akun dan log auditnya disimpan atomik.
                 $pdo->beginTransaction();
                 try {
@@ -182,11 +188,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id <= 0 || trim($newPass) === '') {
                     throw new Exception('Invalid ID or new password.', 422);
                 }
-                $stmtName = $pdo->prepare("SELECT username FROM users WHERE id = ?");
+                $stmtName = $pdo->prepare("SELECT username, role FROM users WHERE id = ?");
                 $stmtName->execute([$id]);
-                $targetUsername = $stmtName->fetchColumn();
-                if ($targetUsername === false) {
+                $target = $stmtName->fetch(PDO::FETCH_ASSOC);
+                if (!$target) {
                     throw new Exception('Account not found.', 404);
+                }
+                $targetUsername = $target['username'];
+
+                // Kata sandi akun admin lain bukan data yang boleh diubah admin lain.
+                if ($target['role'] === 'admin' && $id !== (int) ($_SESSION['user_id'] ?? 0)) {
+                    throw new Exception('Admin accounts can only have their role changed or be deleted.', 403);
                 }
                 $passwordError = pv_passwordPolicyError((string) $targetUsername, $newPass);
                 if ($passwordError !== null) {

@@ -233,6 +233,7 @@ const ATLAS_ERROR_BY_MODULE = [
         'You cannot change the role or status of your own account.' => 'E-904',
         'You cannot delete your own account.' => 'E-904',
         'Cannot demote or delete the last active admin.' => 'E-905',
+        'Admin accounts can only have their role changed or be deleted.' => 'E-904',
         'Account not found.' => 'E-906',
         'The account list could not be loaded. Try again.' => 'E-907',
         'Password must be at least 8 characters.' => 'E-901',
@@ -259,6 +260,7 @@ const ATLAS_ERROR_BY_MODULE = [
         'Could not save the profile photo.' => 'E-917',
         'Invalid request ID.' => 'E-918',
         'Reset request not found (it may have been handled already).' => 'E-918',
+        'Admin accounts can only have their role changed or be deleted.' => 'E-904',
         'Account not found.' => 'E-906',
     ],
     'pengaturan' => [

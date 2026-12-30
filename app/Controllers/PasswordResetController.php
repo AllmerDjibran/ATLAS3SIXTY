@@ -45,7 +45,7 @@ if ($id <= 0) {
 }
 
 // Satu permintaan per akun: cari lewat id permintaan, lalu pastikan masih terbuka.
-$stmt = $pdo->prepare("SELECT r.id, r.user_id, r.username, u.password AS hash
+$stmt = $pdo->prepare("SELECT r.id, r.user_id, r.username, u.role, u.password AS hash
                        FROM password_reset_requests r
                        LEFT JOIN users u ON u.id = r.user_id
                        WHERE r.id = ? AND r.handled_at IS NULL");
@@ -68,6 +68,10 @@ try {
         $newPass = (string) ($_POST['new_password'] ?? '');
         if ((int) $request['user_id'] <= 0 || !is_string($request['hash'])) {
             prrFail('Account not found.', 404);
+        }
+        // Akun admin lain hanya boleh dihapus atau diubah perannya oleh admin ini.
+        if (($request['role'] ?? '') === 'admin' && (int) $request['user_id'] !== (int) ($_SESSION['user_id'] ?? 0)) {
+            prrFail('Admin accounts can only have their role changed or be deleted.', 403);
         }
         $passwordError = pv_passwordPolicyError((string) $request['username'], $newPass);
         if ($passwordError !== null) {

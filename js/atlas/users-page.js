@@ -48,7 +48,7 @@
         ${act.map((u) => { const self = me && u.id === me.id; return `<tr><td>${who(u)}</td>
           <td>${self ? ROLE[u.role] : roleSelect(`data-role-of="${u.id}"`, 'ar-' + u.id, u.role, 'Role for ' + u.username)}</td>
           <td>${u.last_seen ? esc(atlasFmt.recent(atlasLocalIso(atlasUtcLocal(u.last_seen)))) : '<span class="muted">Never</span>'}</td><td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.created_at)))}</td>
-          <td class="row-acts">${self ? '<span class="muted small">Your account</span>' : `<button type="button" class="btn sm text" data-reset="${u.id}">Reset password</button> <button type="button" class="btn sm text danger" data-del-user="${u.id}">Delete</button>`}</td></tr>`; }).join('')}
+          <td class="row-acts">${self ? '<span class="muted small">Your account</span>' : `${u.role === 'admin' ? '' : `<button type="button" class="btn sm text" data-reset="${u.id}">Reset password</button> `}<button type="button" class="btn sm text danger" data-del-user="${u.id}">Delete</button>`}</td></tr>`; }).join('')}
       </tbody></table>
       ${pages > 1 ? `<div class="pager" id="activePager"><button type="button" class="btn sm" id="pgPrev" ${st.page === 1 ? 'disabled' : ''}>Previous</button><span class="muted num">Page ${st.page} of ${pages}</span><button type="button" class="btn sm" id="pgNext" ${st.page === pages ? 'disabled' : ''}>Next</button></div>` : ''}`
       : '<div class="empty"><span class="grow">No approved accounts.</span></div>';
@@ -65,9 +65,9 @@
     const reqBlock = req.length ? `<section aria-label="Password reset requests">
         <h2 class="section-title">Password reset requests <span class="num">${req.length}</span></h2>
         <table class="data" id="resetTable"><thead><tr><th>Account</th><th class="num">Requested</th><th></th></tr></thead><tbody>
-          ${req.map((u) => `<tr><td>${who(u)} <span class="muted small">${esc(ROLE[u.role] || u.role || '')}</span></td>
+          ${req.map((u) => { const adminReq = u.role === 'admin' && !(me && String(u.user_id) === String(me.id)); return `<tr><td>${who(u)} <span class="muted small">${esc(ROLE[u.role] || u.role || '')}</span></td>
             <td class="num">${esc(atlasFmt.date(atlasUtcLocal(u.requested_at)))}</td>
-            <td class="row-acts"><button type="button" class="btn sm text" data-reset-done="${u.id}">Mark as done</button> <button type="button" class="btn sm primary" data-reset-apply="${u.id}">Reset password</button></td></tr>`).join('')}
+            <td class="row-acts"><button type="button" class="btn sm text" data-reset-done="${u.id}">Mark as done</button>${adminReq ? '' : ` <button type="button" class="btn sm primary" data-reset-apply="${u.id}">Reset password</button>`}</td></tr>`; }).join('')}
         </tbody></table>
       </section>` : '';
 
