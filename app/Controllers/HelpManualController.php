@@ -22,9 +22,9 @@ session_write_close();
 
 // Peran -> berkas di docs/ hasil outside of program/docs/tools/build_manual_books.py. Peran tak dikenal mendapat buku Pengunjung.
 $books = [
-    'admin'       => 'Buku_Panduan_Admin_ATLAS_3SIXTY.docx',
-    'contributor' => 'Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx',
-    'visitor'     => 'Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx',
+    'admin'       => 'Buku_Panduan_Admin_ATLAS_3SIXTY.pdf',
+    'contributor' => 'Buku_Panduan_Kontributor_ATLAS_3SIXTY.pdf',
+    'visitor'     => 'Buku_Panduan_Pengunjung_ATLAS_3SIXTY.pdf',
 ];
 $name = $books[(string) ($_SESSION['role'] ?? '')] ?? $books['visitor'];
 $file = ATLAS_ROOT . '/docs/' . $name;
