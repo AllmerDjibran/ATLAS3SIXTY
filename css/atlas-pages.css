@@ -825,7 +825,8 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 }
 
 /* Kartu kaca di kanan bawah inti 1600×904: diukur dalam piksel tetap 1600×904 lalu
-   diskalakan seragam dengan transform: scale(). */
+   diskalakan seragam dengan transform: scale(). Tinggi seragam 204px (≈125% dari Sign in
+   lama 163px) untuk Sign in, Request access, dan Forgot password agar perpindahan tab tidak meloncat. */
 .auth-form {
   position: fixed;
   right: calc((100vw - var(--pw)) / 2 + var(--pw) * 0.02);
@@ -834,11 +835,11 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
   transform: scale(var(--s));
   transform-origin: bottom right;
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px;
-  width: 704px; margin: 0; padding: 18px 22px;
-  border: 1px solid rgba(255, 255, 255, .18); border-radius: 16px;
-  background: rgba(8, 24, 52, .58);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
-  box-shadow: 0 18px 48px rgba(0, 10, 30, .38);
+  width: 704px; min-height: 204px; margin: 0; padding: 10px 22px;
+  border: 1px solid rgba(180, 220, 255, .32); border-radius: 16px;
+  background: linear-gradient(135deg, rgba(10, 48, 108, .48) 0%, rgba(4, 22, 58, .36) 55%, rgba(2, 18, 50, .44) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.45); backdrop-filter: blur(12px) saturate(1.45);
+  box-shadow: 0 18px 48px rgba(0, 10, 30, .26), inset 0 1px 0 rgba(255, 255, 255, .20);
   color: #fff;
   font-size: 14px;
   line-height: 1.4;
@@ -851,8 +852,8 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 .auth-form h1 { margin: 0; font-size: inherit; line-height: 0; font-weight: 500; }
 .auth-title { margin: 0; }
 .auth-title img { display: block; width: 114px; max-width: none; height: auto; }
-.auth-body { min-width: 0; }
-.auth-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.auth-body { min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
+.auth-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 .auth-form .auth-tabs { display: flex; gap: 18px; padding: 0; margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 .auth-form .auth-tabs a {
   display: inline-flex; align-items: center; height: auto; margin: 0; padding: 0 0 5px;
@@ -872,8 +873,8 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 .auth-form .input,
 .auth-form .pwd .input {
   height: 40px; min-height: 0; width: 100%; padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, .3); border-radius: 8px;
-  background: rgba(6, 18, 40, .45); color: #fff; font-size: 14px;
+  border: 1px solid rgba(255, 255, 255, .38); border-radius: 8px;
+  background: rgba(2, 16, 42, .22); color: #fff; font-size: 14px;
 }
 .auth-form .input:hover, .auth-form .pwd .input:hover { border-color: rgba(255, 255, 255, .5); }
 .auth-form .input:focus, .auth-form .pwd .input:focus {
@@ -893,11 +894,25 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 .auth-form .notice { background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .16); }
 .auth-form .well { background: rgba(255, 255, 255, .08); }
 .auth-form form { margin: 0; }
-.auth-form form.auth-login, .auth-form #loginForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.auth-form form.auth-register, .auth-form #registerForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: start; }
-.auth-form form.auth-register > .field:first-of-type,
-.auth-form form.auth-register > .notice,
-.auth-form form.auth-register > .btn { grid-column: 1 / -1; justify-self: start; }
+.auth-form form.auth-login, .auth-form #loginForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: auto; }
+.auth-form #loginForm + .auth-note { margin-bottom: auto; }
+.auth-form form.auth-register, .auth-form #registerForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; align-items: start; }
+.auth-form form.auth-register .field { gap: 2px; }
+.auth-form form.auth-register .field label { font-size: 11px; line-height: 1.2; }
+.auth-form form.auth-register .input,
+.auth-form form.auth-register .pwd .input { height: 30px; font-size: 12.5px; }
+.auth-form form.auth-register .pwd button { height: 22px; font-size: 11px; }
+.auth-form form.auth-register > .field:first-of-type { grid-column: 1 / -1; justify-self: stretch; width: 100%; }
+.auth-form form.auth-register > .auth-pass-hint {
+  grid-column: 1 / -1; margin: -2px 0 0; font-size: 11px; line-height: 13px; white-space: nowrap;
+}
+.auth-form form.auth-register > .notice { grid-column: 1 / -1; justify-self: stretch; }
+.auth-form form.auth-register > .auth-actions {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin-top: 1px;
+}
+.auth-form form.auth-register > .auth-actions .btn.primary { height: 30px; padding: 0 16px; font-size: 12.5px; flex-shrink: 0; }
+.auth-form form.auth-register > .auth-actions .auth-note { margin: 0; font-size: 10.5px; line-height: 13px; }
+.auth-form:has(#registerForm) .auth-head { margin-bottom: 4px; }
 .auth-form form.auth-reset, .auth-form #resetForm { display: flex; flex-direction: column; gap: 12px; max-width: 320px; }
 .auth-form form.auth-reset .btn.primary { align-self: flex-start; }
 .pwd { position: relative; }
@@ -922,7 +937,7 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
   .auth-form {
     position: relative; right: auto; bottom: auto; z-index: 2;
     transform: none;
-    flex: 1 0 auto; width: 100%; max-width: none; margin: 0;
+    flex: 1 0 auto; width: 100%; max-width: none; min-height: 0; margin: 0;
     grid-template-columns: 1fr; align-content: start; gap: 14px; padding: 20px 18px 28px;
     border: 0; border-radius: 0; background: #000;
     -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
@@ -930,7 +945,16 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
   .auth-title img { width: 88px; margin: 0 auto; }
   .auth-form form.auth-login, .auth-form #loginForm { grid-template-columns: 1fr; align-items: stretch; }
   .auth-form form.auth-login .btn.primary { width: 100%; }
-  .auth-form form.auth-register, .auth-form #registerForm { grid-template-columns: 1fr; }
+  .auth-form form.auth-register, .auth-form #registerForm { grid-template-columns: 1fr; gap: 10px; }
+  .auth-form form.auth-register .field { gap: 5px; }
+  .auth-form form.auth-register .field label { font-size: 12.5px; }
+  .auth-form form.auth-register .input,
+  .auth-form form.auth-register .pwd .input { height: 40px; font-size: 14px; }
+  .auth-form form.auth-register .pwd button { height: 28px; font-size: 12.5px; }
+  .auth-form form.auth-register > .auth-pass-hint { margin: 0; font-size: 12px; line-height: 16px; white-space: normal; }
+  .auth-form form.auth-register > .auth-actions { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 4px; }
+  .auth-form form.auth-register > .auth-actions .btn.primary { height: 40px; width: 100%; font-size: 14px; }
+  .auth-form form.auth-register > .auth-actions .auth-note { font-size: 12px; line-height: 17px; }
   .auth-form form.auth-reset, .auth-form #resetForm { max-width: none; }
 }
 

@@ -128,7 +128,6 @@ if (!$isLoggedIn):
                             <input class="input" id="regPass" name="regPass" type="password" autocomplete="new-password" aria-describedby="regPassHint" required>
                             <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button>
                         </div>
-                        <span class="hint" id="regPassHint">At least 8 characters, at least 4 different characters, and not the same as the username.</span>
                     </div>
 
                     <div class="field">
@@ -139,13 +138,17 @@ if (!$isLoggedIn):
                         </div>
                     </div>
 
+                    <span class="hint auth-pass-hint" id="regPassHint">At least 8 characters, at least 4 different characters, and not the same as the username.</span>
+
                     <?php if ($pvRegMessage !== ''): ?>
                     <div class="notice" role="alert"><?php echo $pvRegMessage; ?></div>
                     <?php endif; ?>
 
-                    <button class="btn primary" type="submit">Send request <?php echo pv_icon('arrow-right', 16); ?></button>
+                    <div class="auth-actions">
+                        <button class="btn primary" type="submit">Send request <?php echo pv_icon('arrow-right', 16); ?></button>
+                        <p class="auth-note">An admin will review your request. Until it is approved, the account cannot open any features.</p>
+                    </div>
                 </form>
-                <p class="auth-note">An admin will review your request. Until it is approved, the account cannot open any features.</p>
                 <?php endif; ?>
             </div>
         </main>
