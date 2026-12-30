@@ -246,7 +246,6 @@ button { font-family: inherit; }
     box-shadow: var(--shadow-sm);
 }
 
-#loginForm, #registerForm { display: flex; flex-direction: column; gap: 14px; }
 
 .loginField { position: relative; display: flex; align-items: center; }
 /* ID menaikkan spesifisitas agar padding khusus ini tidak dikalahkan band densitas/coarse di responsive.css (ikon menimpa placeholder) */

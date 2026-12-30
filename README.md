@@ -1571,3 +1571,12 @@ version 17.5.0
 - **Alamat berkas unggahan**: panorama, foto/video temuan, datasheet, dan avatar kini diminta lewat `serveUpload.php?f=...` (`atlasMediaUrl()` di `bridge.js`), bukan `/uploads/...`. Path di database tidak berubah dan alamat lama tetap berlaku di Apache dan `php -S`. Cache panorama di browser terisi ulang sekali.
 - `serveUpload.php` mengirim nama berkas asli saat disimpan, dan batas permintaannya dihitung per berkas seperti sebelumnya.
 - `ATLAS_PUBLIC` (baru, `app/Core/bootstrap.php`): folder aset statis untuk versi `?v=`; sama dengan `ATLAS_ROOT` kecuali di paket Nginx.
+
+version 17.6.0
+- **Layar Sign in memakai desain pilihan klien**: formulir menjadi bilah kaca transparan di kanan bawah poster, dengan logo, tab, kolom, dan tombol dalam satu baris. Berlaku juga untuk Request access, Forgot password, dan halaman tunggu akun.
+- **Poster baru dari klien** (`assets/brand/login-poster.jpg`) dan versi lebarnya (`login-poster-wide.jpg` dan `login-poster-ultrawide.jpg`, baru) untuk jendela di atas 9:5 dan 9:4. Pada versi lebar hanya langit di tengah yang dilapangkan; orang, logo, tulisan, dan kilang tidak ditarik. Di desktop halaman tidak bergulir dan tidak ada bagian yang diburamkan.
+- **Tombol Show kata sandi menjadi ikon mata**, di layar Sign in, Request access, dan Pengaturan akun.
+- Di ponsel dan tablet tegak, poster tampil utuh di atas formulir dengan latar biru tua.
+- Pesan galat dan petunjuk kata sandi pindah ke bawah kolom. Kontras teks di atas kaca minimal 4.5:1 di kedua tema.
+- **Buku panduan di menu Help kini PDF**, bukan DOCX. `build_manual_books.py` membuat DOCX lalu mengekspornya ke PDF lewat Microsoft Word, dan paket Nginx membawa ketiga PDF-nya. Versi manual **5.8**.
+- Tes poster di `auth.test.mjs` ditulis ulang: dua belas ukuran jendela untuk Sign in, Request access, dan pesan sesi berakhir (bentuk foto, tanpa gulir, judul dan baris ikon tidak tertutup).

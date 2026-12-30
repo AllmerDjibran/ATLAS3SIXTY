@@ -22,9 +22,9 @@ session_write_close();
 
 // Peran -> berkas di docs/ hasil outside of program/docs/tools/build_manual_books.py. Peran tak dikenal mendapat buku Pengunjung.
 $books = [
-    'admin'       => 'Buku_Panduan_Admin_ATLAS_3SIXTY.docx',
-    'contributor' => 'Buku_Panduan_Kontributor_ATLAS_3SIXTY.docx',
-    'visitor'     => 'Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx',
+    'admin'       => 'Buku_Panduan_Admin_ATLAS_3SIXTY.pdf',
+    'contributor' => 'Buku_Panduan_Kontributor_ATLAS_3SIXTY.pdf',
+    'visitor'     => 'Buku_Panduan_Pengunjung_ATLAS_3SIXTY.pdf',
 ];
 $name = $books[(string) ($_SESSION['role'] ?? '')] ?? $books['visitor'];
 $file = ATLAS_ROOT . '/docs/' . $name;
@@ -36,7 +36,7 @@ if (!is_file($file) || !is_readable($file)) {
 $size = (int) filesize($file);
 // Lepas buffer (termasuk kompresi zlib dari router.php) agar Content-Length sesuai isi berkas.
 while (ob_get_level()) ob_end_clean();
-header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+header('Content-Type: application/pdf');
 header('Content-Disposition: attachment; filename="' . $name . '"');
 header('Content-Length: ' . $size);
 header('X-Content-Type-Options: nosniff');

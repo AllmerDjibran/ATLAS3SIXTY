@@ -56,6 +56,6 @@ test('bingkai aplikasi berbahasa Inggris', async () => {
   assert.deepEqual(shell.nav, ['Dashboard', '360° Viewer', 'Observations', 'Equipment tags', 'Scene links', 'Scenes',
     'Reports', 'Procedures', 'Users', 'Activity log', 'Settings']);
   assert.deepEqual(shell.groups, ['Field data', 'Reporting', 'Admin']);
-  assert.deepEqual(shell.menu, ['Account settings', 'Help DOCX', 'Sign out']);
+  assert.deepEqual(shell.menu, ['Account settings', 'Help PDF', 'Sign out']);
   assert.equal(shell.role, 'Admin');
 });

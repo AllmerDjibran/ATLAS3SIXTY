@@ -6,15 +6,16 @@ Master memakai penanda HTML (tidak tampil di markdown):
   <!-- book:pengunjung --> ... <!-- /book -->   hanya buku yang disebut
 
 Skrip menyaring penanda, membuang bab kosong, menomori ulang bab, membuat
-daftar isi baru, memperbarui tautan internal, lalu menulis markdown dan DOCX.
+daftar isi baru, memperbarui tautan internal, lalu menulis markdown, DOCX, dan PDF.
+Menu Help di aplikasi mengunduh PDF-nya; DOCX adalah sumber PDF itu.
 DOCX dibuat dari templat Word di outside of program/docs/templates/ (sampul,
 gaya, header/footer); ubah desain di sana, ubah isi di MANUAL_BOOK.md.
 Jalankan dari akar repo:
 
   py -3 "outside of program/docs/tools/build_manual_books.py"
 
-Cukup pustaka standar Python. Nomor halaman daftar isi diambil dari Microsoft
-Word bila terpasang; tanpa Word, pembaca diminta memperbarui field saat membuka.
+Cukup pustaka standar Python. PDF dan nomor halaman daftar isi dibuat oleh Microsoft
+Word. Tanpa Word, PDF tidak diperbarui dan skrip berakhir dengan kode 1.
 Tanpa argumen = bangun semua buku.
 """
 import os
@@ -702,18 +703,21 @@ try {
   $word.Visible = $false; $word.DisplayAlerts = 0
   $doc = $word.Documents.Open($env:ATLAS_DOCX, $false, $true)
   $doc.Repaginate()
+  # 17 = PDF; argumen terakhir 1 = penanda (bookmark) PDF dari judul.
+  if ($env:ATLAS_PDF) { $doc.ExportAsFixedFormat($env:ATLAS_PDF, 17, $false, 0, 0, 1, 1, 0, $true, $true, 1) }
   foreach ($b in $doc.Bookmarks) { '{0}={1}' -f $b.Name, $b.Range.Information(1) }
   $doc.Close($false)
 } finally { $word.Quit() }
 """
 
 
-def word_pages(path):
-    """Nomor halaman tiap judul menurut Microsoft Word (dibuka baca-saja). {} bila Word tidak ada."""
+def word_pages(path, pdf=""):
+    """Nomor halaman tiap judul menurut Microsoft Word (dibuka baca-saja). {} bila Word tidak ada.
+    Bila pdf diisi, dokumen sekaligus diekspor ke berkas itu."""
     try:
         done = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", PAGE_SCRIPT],
-            env={**os.environ, "ATLAS_DOCX": str(path)},
+            env={**os.environ, "ATLAS_DOCX": str(path), "ATLAS_PDF": str(pdf)},
             capture_output=True, text=True, errors="replace", timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -786,6 +790,7 @@ def main():
 
     fill_ref_fallback(compose(master_lines, BOOKS[0]))
 
+    failed = False
     for book in BOOKS:
         if wanted and book["key"] not in wanted:
             continue
@@ -800,7 +805,17 @@ def main():
         if not paged:
             print("  PERINGATAN: nomor halaman daftar isi belum terisi; "
                   "buka di Word lalu setujui pembaruan field.")
+        target_pdf = target_docx.with_suffix(".pdf")
+        before = target_pdf.stat().st_mtime_ns if target_pdf.exists() else 0
+        if paged:
+            word_pages(target_docx, target_pdf)
+        if target_pdf.exists() and target_pdf.stat().st_mtime_ns != before:
+            print(f"PDF  docs/{target_pdf.name} ({target_pdf.stat().st_size} bytes)")
+        else:
+            print(f"  PERINGATAN: docs/{target_pdf.name} tidak diperbarui.")
+            failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

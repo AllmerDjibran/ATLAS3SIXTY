@@ -207,6 +207,12 @@
 
     --media-ground: oklch(22% 0.006 60);
     --mask-opaque:  oklch(0% 0 0);
+    /* Kaca layar Sign in di atas poster (permintaan klien: formulir transparan). Nada gelap
+       menjaga teks putih >= 4.5:1 walau bagian poster di belakangnya terang. */
+    --media-glass:    oklch(26% 0.090 262 / .50);
+    --media-navy:     oklch(32% 0.095 262); /* latar di bawah poster pada ponsel dan tablet */
+    --media-fog:      oklch(93% 0.025 245);  /* senada tepi bawah poster, untuk jendela yang lebih tinggi dari foto */
+    --media-negative: oklch(89% 0.060 25);
 
     /* ---------- Nama asli Furrow (untuk aturan baru) ---------- */
     --color-paper:   var(--bg);

@@ -3,11 +3,11 @@
 | Informasi | Keterangan |
 | --- | --- |
 | Nama aplikasi | Atlas 3Sixty |
-| Versi aplikasi | 17.4.0 |
+| Versi aplikasi | 17.6.0 |
 | Tanggal dokumen | 30 Desember 2026 |
 | Untuk | Kontributor Atlas 3Sixty |
 | Isi | Panduan melihat aplikasi dan mencatat data lapangan: temuan, tag, tautan, dan scene |
-| Versi manual | 5.7 |
+| Versi manual | 5.8 |
 
 ---
 
@@ -171,7 +171,7 @@ perangkat sebelumnya otomatis keluar. Jangan memakai satu akun bersama-sama.
 
 **Mengatur akun sendiri.** Menu titik tiga (**⋮**) di samping nama Anda membuka tiga pilihan:
 **Account settings**, **Help**, dan **Sign out**. **Help** mengunduh buku panduan untuk peran Anda
-dalam format Word (DOCX); buku ini hanya bisa diunduh setelah masuk. Di **Account settings** Anda dapat mengganti nama pengguna,
+dalam format PDF; buku ini hanya bisa diunduh setelah masuk. Di **Account settings** Anda dapat mengganti nama pengguna,
 mengunggah foto profil (JPG, PNG, atau WEBP maksimal 2 MB), menghapus foto profil, dan mengganti
 kata sandi. Untuk mengganti kata sandi, masukkan dulu kata sandi sekarang; setelah cocok barulah
 dua kolom kata sandi baru muncul. Nama baru langsung berlaku untuk masuk dan tampil di sidebar;
@@ -212,7 +212,7 @@ Setelah masuk, Anda berada di halaman **Dashboard**. Susunan layar selalu sama:
 - **Menu kiri** untuk berpindah halaman, dikelompokkan menjadi **Field data**, **Reporting**, dan
   **Admin**. Angka di samping **Observations** menunjukkan temuan yang belum selesai.
 - **Nama dan peran** di kiri bawah, dengan **Account menu** (**⋮**) untuk membuka
-  **Account settings**, **Help** (buku panduan DOCX), dan **Sign out**. Di tablet tombol itu berada di deretan ikon; di ponsel
+  **Account settings**, **Help** (buku panduan PDF), dan **Sign out**. Di tablet tombol itu berada di deretan ikon; di ponsel
   berada di dalam menu yang dibuka lewat **☰**.
 - **Kotak pencarian** di atas untuk mencari tag, scene, atau temuan. Tekan **Ctrl + K** untuk
   langsung menuju kotak itu.
@@ -340,7 +340,7 @@ Anda dapat berhenti di antaranya tanpa kehilangan data yang sudah disimpan.
 
 1. Buka alamat ATLAS yang diberikan Admin.
 2. Isi **Username** dan **Password**, lalu pilih **Sign in**. Kedua kolom tampil dengan
-   bentuk yang sama; tombol **Show** di dalam kolom kata sandi memperlihatkan isinya bila
+   bentuk yang sama; tombol ikon mata di dalam kolom kata sandi memperlihatkan isinya bila
    Anda perlu memeriksa ketikan.
 3. Bila akun aktif, aplikasi membuka halaman **Dashboard**.
 4. Perhatikan empat kartu angka di bagian atas: **Observations**, **Panorama scenes**, **Equipment

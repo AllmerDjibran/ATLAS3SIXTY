@@ -118,6 +118,6 @@ function atlasTogglePwd(btn) {
     if (!input) return;
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    btn.innerHTML = atlasIcon(show ? 'eye-off' : 'eye', 15);
+    btn.innerHTML = atlasIcon(show ? 'eye-off' : 'eye', 18);
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 }

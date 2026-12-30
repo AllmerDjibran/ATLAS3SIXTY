@@ -115,7 +115,7 @@ cp "$ROOT/outside of program/tools/audit_uploads.php" "$APP/outside of program/t
 cp "$ROOT/database/schema_mysql.sql" "$APP/database/" || exit 1
 # Buku panduan untuk helpManual.php (docs/ sendiri diblokir router).
 mkdir -p "$APP/docs/tools"
-cp "$ROOT"/docs/Buku_Panduan_*_ATLAS_3SIXTY.docx "$APP/docs/" || exit 1
+cp "$ROOT"/docs/Buku_Panduan_*_ATLAS_3SIXTY.pdf "$APP/docs/" || exit 1
 cp "$ROOT/outside of program/docs/tools/build_manual_books.py" "$APP/docs/tools/" || exit 1
 
 DB_NAME="$(php -r 'echo "atlas_test_" . bin2hex(random_bytes(16));')" || exit 1
@@ -1333,7 +1333,6 @@ DASH_ACTIVE="$(json_get stats.kpis.activeUsers)"; DASH_USERS="$(json_get stats.k
 [ "$DASH_ACTIVE" = "$(db_scalar "SELECT COUNT(*) FROM user_presence p JOIN users u ON u.username = p.username WHERE u.status = 'approved' AND p.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 15 MINUTE)")" ] && ok || bad "Active users tidak menghitung presence akun approved"
 
 # CA-12: buku panduan sesuai peran lewat helpManual.php, hanya untuk sesi approved.
-DOCX_TYPE="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 api_get "/helpManual.php" "$JAR_GUEST"
 expect_status 401 "Buku panduan tanpa login ditolak"
 expect_json "code" "E-101" "Kode galat buku panduan tanpa login"
@@ -1344,15 +1343,15 @@ for pair in "$JAR_ADMIN:Admin" "$JAR_CONTRIB:Kontributor" "$JAR_VISITOR:Pengunju
     jar="${pair%:*}"; book="${pair##*:}"
     api_get_headers "/helpManual.php" "$jar"
     expect_status 200 "Buku panduan $book terunduh"
-    expect_header "Content-Type" "$DOCX_TYPE" "Jenis berkas buku panduan $book"
-    expect_header "Content-Disposition" "attachment; filename=\"Buku_Panduan_${book}_ATLAS_3SIXTY.docx\"" "Nama berkas buku panduan $book"
-    cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_${book}_ATLAS_3SIXTY.docx" && ok || bad "Isi buku panduan $book tidak sama dengan berkas"
+    expect_header "Content-Type" "application/pdf" "Jenis berkas buku panduan $book"
+    expect_header "Content-Disposition" "attachment; filename=\"Buku_Panduan_${book}_ATLAS_3SIXTY.pdf\"" "Nama berkas buku panduan $book"
+    cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_${book}_ATLAS_3SIXTY.pdf" && ok || bad "Isi buku panduan $book tidak sama dengan berkas"
 done
 # Klien yang meminta gzip tetap menerima berkas utuh (kompresi zlib router dilepas sebelum readfile).
 LAST_BODY="$TMP/last.body"
 LAST_STATUS="$(curl -sS -o "$LAST_BODY" -w '%{http_code}' -H 'Accept-Encoding: gzip' -b "$JAR_VISITOR" -c "$JAR_VISITOR" "$BASE/helpManual.php")"
 expect_status 200 "Buku panduan dengan Accept-Encoding gzip"
-cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.docx" && ok || bad "Buku panduan dikompresi ulang atau terpotong"
+cmp -s "$LAST_BODY" "$APP/docs/Buku_Panduan_Pengunjung_ATLAS_3SIXTY.pdf" && ok || bad "Buku panduan dikompresi ulang atau terpotong"
 
 api_get "/reportController.php?what=snippets" "$JAR_VISITOR"
 expect_status 200 "Reports snippets visitor"
@@ -1759,11 +1758,11 @@ expect_status 403 "Router menolak file .env"
 api_get "/data/reports/dokumen.pdf" "$JAR_GUEST"
 expect_status 403 "Router menolak folder data laporan"
 # AU-21: docs/ (buku panduan dan skrip pembuatnya) tidak boleh diunduh langsung, juga oleh admin.
-api_get "/docs/Buku_Panduan_Admin_ATLAS_3SIXTY.docx" "$JAR_GUEST"
+api_get "/docs/Buku_Panduan_Admin_ATLAS_3SIXTY.pdf" "$JAR_GUEST"
 expect_status 403 "Router menolak buku panduan di docs/ tanpa sesi"
 api_get "/docs/tools/build_manual_books.py" "$JAR_GUEST"
 expect_status 403 "Router menolak skrip di docs/tools"
-api_get "/DOCS/Buku_Panduan_Admin_ATLAS_3SIXTY.docx" "$JAR_ADMIN"
+api_get "/DOCS/Buku_Panduan_Admin_ATLAS_3SIXTY.pdf" "$JAR_ADMIN"
 expect_status 403 "Router menolak docs/ dengan huruf besar"
 api_get "/docs/" "$JAR_ADMIN"
 expect_status 403 "Router menolak daftar folder docs/"

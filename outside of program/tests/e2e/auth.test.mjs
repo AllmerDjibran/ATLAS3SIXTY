@@ -70,32 +70,51 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
   assert.deepEqual(appErrors(), []);
 });
 
-test('poster login: teksnya tidak tertutup kartu, dan favicon serta logo termuat', async () => {
+test('poster login: tulisannya tidak tertutup bilah formulir, dan favicon serta logo termuat', async () => {
   await fresh(page, server, { as: null, route: null });
   try {
-    // [lebar, tinggi, kartu di atas poster]
-    for (const [width, height, floating] of [[1440, 900, true], [1920, 945, true], [1366, 650, true], [1200, 857, true], [1199, 700, false], [1024, 768, false], [390, 844, false]]) {
-      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      const m = await page.waitFor(() => {
-        const imgs = [...document.querySelectorAll('.auth img')];
-        if (imgs.length !== 2 || !imgs.every((i) => i.complete && i.naturalWidth > 0)) return null;
-        const poster = document.querySelector('.auth-photo img').getBoundingClientRect();
-        const card = document.querySelector('.auth-form').getBoundingClientRect();
-        return {
-          textEnd: poster.left + poster.height * (775 / 904), // akhir kata "Pengenalan": 775 px dari tepi kiri berkas 1600x904
-          posterTop: poster.top, posterBottom: poster.bottom, cardLeft: card.left, cardRight: card.right, cardTop: card.top,
-          viewWidth: document.documentElement.clientWidth,
-        };
-      });
-      const at = `${width}x${height}: ${JSON.stringify(m)}`;
-      if (floating) {
-        assert.ok(m.cardLeft >= m.textEnd, 'kartu menutupi teks poster pada ' + at);
-        assert.ok(m.posterTop === 0 && Math.abs(m.posterBottom - height) < 1, 'poster tidak setinggi layar pada ' + at);
-      } else {
-        assert.ok(m.posterBottom > m.posterTop && m.cardTop >= m.posterBottom, 'poster hilang atau tertimpa formulir pada ' + at);
+    for (const path of ['/index.php', '/index.php?mode=register', '/index.php#pesan-sesi']) {
+      // Pesan sesi berakhir hanya tampil sekali, dari cookie yang ditulis server saat keluar paksa.
+      if (path.endsWith('pesan-sesi')) await page.eval(() => { document.cookie = 'pv_logout_reason=concurrent; path=/'; });
+      await page.goto(server.baseUrl + path.replace('#pesan-sesi', '?pesan=sesi'));
+      if (path.endsWith('pesan-sesi')) assert.equal(await page.eval(() => !!document.querySelector('.auth-form > .notice')), true, 'pesan sesi berakhir tidak tampil');
+      // [lebar, tinggi, berkas poster, bilah di atas poster]
+      for (const [width, height, wide, floating] of [
+        [2560, 945, 'ultrawide', true], [1920, 1080, '', true], [1917, 864, 'wide', true], [1440, 900, '', true], [1366, 650, 'wide', true], [1280, 720, '', true],
+        [1093, 520, 'wide', true], [1024, 768, '', true], [1024, 650, '', true], [960, 945, '', false], [768, 1024, '', false], [390, 844, '', false],
+      ]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        const m = await page.waitFor((name) => {
+          const imgs = [...document.querySelectorAll('.auth img')];
+          const img = document.querySelector('.auth-photo img');
+          if (imgs.length !== 2 || !imgs.every((i) => i.complete && i.naturalWidth > 0) || !img.currentSrc.includes(name)) return null;
+          const box = img.getBoundingClientRect(), card = document.querySelector('.auth-form').getBoundingClientRect();
+          const cover = getComputedStyle(img).objectFit === 'cover';
+          const sx = box.width / img.naturalWidth, sy = box.height / img.naturalHeight, fit = getComputedStyle(img).objectFit, scale = cover ? Math.max(sx, sy) : fit === 'contain' ? Math.min(sx, sy) : sx;
+          return {
+            // Pada kedua berkas (tinggi 904) baris ikon berakhir di (801, 885) dan judul di y = 516; judul berakhir di x = 1503 (asli) atau 1590 (lebar).
+            iconsEnd: 801 * scale, iconsBottom: 885 * scale, titleEnd: 516 * scale, titleRight: (name.includes('ultrawide') ? 1850 : name.includes('wide') ? 1590 : 1503) * scale,
+            distorted: fit === 'fill' && Math.abs(sx - sy) > 0.01, left: box.left, top: box.top, width: box.width, height: box.height,
+            cardLeft: card.left, cardRight: card.right, cardTop: card.top, cardBottom: card.bottom,
+            viewWidth: document.documentElement.clientWidth, pageHeight: document.documentElement.scrollHeight,
+          };
+        }, { timeout: 15000 }, wide ? `login-poster-${wide}.jpg` : 'login-poster.jpg');
+        const at = `${path} ${width}x${height}: ${JSON.stringify(m)}`;
+        assert.equal(m.distorted, false, 'bentuk foto klien berubah pada ' + at);
+        assert.ok(m.left === 0 && m.top === 0 && Math.abs(m.width - m.viewWidth) <= 1, 'poster tidak selebar jendela pada ' + at);
+        assert.ok(m.titleRight <= m.viewWidth, 'judul poster terpotong pada ' + at);
+        if (floating) {
+          assert.ok(m.pageHeight <= height, 'halaman login bergulir pada ' + at);
+          assert.ok(m.iconsBottom <= height + 1, 'baris ikon poster terpotong pada ' + at);
+          assert.ok(m.cardLeft >= m.iconsEnd, 'bilah menutupi baris ikon poster pada ' + at);
+          assert.ok(m.cardTop >= m.titleEnd - 1, 'bilah menutupi judul poster pada ' + at);
+          assert.ok(m.cardBottom <= height, 'bilah keluar dari layar pada ' + at);
+        } else {
+          assert.ok(m.cardTop >= m.height, 'formulir menimpa poster pada ' + at);
+        }
+        // scrollWidth tidak dipakai: overflow-x: clip di base.css membuatnya selalu sama dengan lebar jendela.
+        assert.ok(m.cardLeft >= 0 && m.cardRight <= m.viewWidth, 'formulir keluar dari layar pada ' + at);
       }
-      // scrollWidth tidak dipakai: overflow-x: clip di base.css membuatnya selalu sama dengan lebar jendela.
-      assert.ok(m.cardLeft >= 0 && m.cardRight <= m.viewWidth, 'formulir keluar dari layar pada ' + at);
     }
   } finally {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -105,6 +124,21 @@ test('poster login: teksnya tidak tertutup kartu, dan favicon serta logo termuat
   const response = await fetch(new URL(icon, server.baseUrl + '/'));
   assert.equal(response.status, 200);
   assert.equal(Buffer.from(await response.arrayBuffer()).readUInt32LE(0), 0x00010000, 'favicon bukan berkas ICO');
+});
+
+test('ikon mata memperlihatkan dan menyembunyikan kata sandi', async () => {
+  await fresh(page, server, { as: null, route: null });
+  await page.type('#inputPass', 'Rahasia-2026');
+  const read = () => page.eval(() => {
+    const b = document.querySelector('#loginForm [data-toggle-pwd]');
+    return { type: document.getElementById('inputPass').type, label: b.getAttribute('aria-label'), text: b.textContent.trim(), icon: b.querySelector('svg')?.getBoundingClientRect().width };
+  });
+  const click = () => page.eval(() => document.querySelector('#loginForm [data-toggle-pwd]').click());
+  assert.deepEqual(await read(), { type: 'password', label: 'Show password', text: '', icon: 18 });
+  await click();
+  assert.deepEqual(await read(), { type: 'text', label: 'Hide password', text: '', icon: 18 });
+  await click();
+  assert.equal((await read()).type, 'password');
 });
 
 test('tab Minta akses membuka formulir pendaftaran', async () => {

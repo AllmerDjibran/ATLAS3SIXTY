@@ -757,40 +757,136 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 .bar-cell .track.pass-line::after { content: ""; position: absolute; top: 0; bottom: 0; left: 80%; width: 2px; background: var(--surface); }
 
 /* ---------- masuk / menunggu ---------- */
-/* Bawaan (ponsel, tablet, jendela hampir persegi): poster menjadi pita di atas formulir.
-   Pita yang lebih pendek dari poster memotong atas dan bawah; judul poster tetap terlihat. */
-.auth { min-height: 100%; background: var(--ground); }
-.auth-photo { position: relative; height: min(56.5vw, 40vh); overflow: hidden; background: var(--media-ground) right center / cover no-repeat; }
-.auth-photo img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 38%; }
-.auth-form { display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; padding: var(--space-md) var(--space-lg) var(--space-xl); }
+/* Foto klien tampil dengan bentuk asli: tidak ditarik atau diburamkan. Formulir selalu kaca
+   gelap, jadi warnanya memakai token --media-* di kedua tema. */
+.auth {
+  --poster-h: min(56.5vw, 45vh); /* foto utuh; di jendela pendek mengecil supaya formulir tetap terlihat */
+  position: relative; display: flex; flex-direction: column; min-height: 100%;
+  padding: calc(var(--poster-h) + var(--space-md)) var(--space-md) var(--space-lg);
+}
+.auth-photo { position: absolute; inset: 0; overflow: hidden; background: var(--media-navy); }
+.auth-photo img { display: block; width: 100%; height: var(--poster-h); object-fit: contain; }
+.auth-form {
+  --text: var(--media-ink); --muted: var(--media-ink); --faint: var(--media-ink-dim); --ink-soft: var(--media-ink); --ink-faint: var(--media-ink);
+  --surface: var(--media-wash-1); --surface-alt: var(--media-wash-3); --raised: var(--media-wash-2); --active: var(--media-wash-2);
+  --control: var(--media-ink-dim); --border-strong: var(--media-ink-dim); --divider: var(--media-wash-4);
+  --accent: var(--media-ink); --accent-pale: var(--media-wash-4); --color-focus: var(--media-ink);
+  --negative: var(--media-negative); --positive: var(--media-ink);
+  color-scheme: dark; color: var(--text);
+  position: relative; display: flex; flex-direction: column; width: 100%; max-width: 480px; margin: 0 auto;
+  padding: var(--space-lg); border: 1px solid var(--media-wash-4); border-radius: var(--radius-entry);
+  background: var(--media-glass); backdrop-filter: blur(8px) brightness(.66);
+}
 .auth-form h1 { font-size: var(--fs-title); line-height: 28px; font-weight: 500; margin-bottom: var(--space-2xs); }
 .auth-form .auth-title { margin: 0 0 var(--space-md); }
-.auth-title img { display: block; width: auto; height: clamp(104px, 18vh, 168px); margin: 0 auto; }
+.auth-title img { display: block; width: auto; height: clamp(96px, 15vh, 132px); margin: 0 auto; }
 .auth-form .auth-tabs { margin-bottom: 0; }
+.auth-form > .notice { margin-top: var(--space-md); }
+.auth-form > .notice + .btn { margin-top: var(--space-md); }
+.auth-note { margin-top: var(--space-md); color: var(--muted); }
+.auth-form form > .hint { margin-top: calc(-1 * var(--space-xs)); color: var(--muted); font-size: var(--fs-small); line-height: 18px; }
+.auth-form :is(.notice, .well, .status) { background: var(--scrim-2); color: var(--text); }
+.wait-card .kv { grid-template-columns: auto minmax(0, 1fr); margin: var(--space-md) 0; padding: var(--space-sm) var(--space-md); }
+.wait-card .kv dd { overflow-wrap: anywhere; }
+.wait-actions { display: flex; align-items: center; gap: var(--space-xs); }
+
+/* Tanpa kaca (browser lama, atau pengguna meminta transparansi dikurangi): latar pekat. */
+@supports not (backdrop-filter: blur(1px)) { .auth-form { background: var(--scrim-4); } }
+@media (prefers-reduced-transparency: reduce) { .auth-form { background: var(--media-ground); } }
 
 /* Ponsel mendatar: tinggi layar dipakai formulir saja. */
-@media (max-width: 1199px) and (max-height: 480px) {
-  .auth-photo { display: none; }
+@media (max-width: 999px) and (max-height: 480px) {
+  .auth { padding-top: var(--space-md); }
+  .auth-photo img { display: none; }
 }
 
-/* Jendela lebar: poster setinggi layar dari tepi kiri, formulir di kartu mengambang di kanan.
-   Batas 1200 px dan 7/5 menjaga kartu tidak menutupi teks poster (berakhir di 48% lebarnya), juga saat ada scrollbar. */
-@media (min-width: 1200px) and (min-aspect-ratio: 7/5) {
-  .auth { display: grid; justify-content: end; align-items: center; padding: var(--space-lg) clamp(var(--space-lg), 4vw, 72px); }
-  .auth-photo { position: fixed; inset: 0; height: auto; }
-  .auth-photo::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(24px); }
-  .auth-photo img { width: auto; max-width: none; -webkit-mask-image: linear-gradient(to right, var(--mask-opaque) 85%, transparent); mask-image: linear-gradient(to right, var(--mask-opaque) 85%, transparent); }
-  .auth-form { position: relative; width: 400px; margin: 0; padding: var(--space-lg) 32px; border-radius: var(--radius-entry); background: var(--surface-float); box-shadow: var(--shadow-float); }
-}
 .auth-form form { display: flex; flex-direction: column; gap: var(--space-md); margin-top: var(--space-lg); }
 .auth-form .btn.primary { height: 40px; justify-content: center; }
+
+/* Layar lebar: tanpa gulir, bilah kaca mendatar di kanan bawah. --bar-left menjaga bilah di kanan
+   baris ikon poster (berakhir di x = 801 pada kedua berkas setinggi 904 px). Tiga keadaan jendela:
+   lebih sempit dari 5:3 foto selebar jendela dan sisanya kabut; 5:3 sampai 9:5 foto asli memenuhi
+   jendela; di atas 9:5 dan 9:4 versi lebar (-wide, -ultrawide), yang terpotong hanya kilang di kanan. */
+@media (min-width: 1000px) and (min-aspect-ratio: 4/3) {
+  .auth { --bar-left: 51.6vw; min-height: 100vh; padding: var(--space-md) var(--space-lg) clamp(12px, 2.4vh, 32px) var(--bar-left); }
+  .auth-photo { background: var(--media-fog); }
+  .auth-photo img { height: auto; }
+  .auth-form {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start;
+    max-width: 960px; margin: auto 0 0 auto; padding: var(--space-md) var(--space-lg); container-type: inline-size;
+  }
+  .auth-form > * { grid-column: 2; }
+  .auth-form .auth-title { grid-column: 1; grid-row: 1 / span 6; align-self: center; margin: 0 var(--space-lg) 0 0; }
+  .auth-title img { height: 132px; }
+  .auth-form form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--space-sm); margin-top: var(--space-sm); }
+  .auth-form #registerForm { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+  .auth-form #resetForm { grid-template-columns: minmax(0, 1fr) auto; }
+  .auth-form form > .btn { grid-row: 1; grid-column: -2 / -1; align-self: end; }
+  .auth-form form > :is(.hint, .err, .notice) { grid-column: 1 / -1; margin: 0; }
+  .auth-form form > :is(.hint, .err) { grid-row: 2; }
+  .auth-form form > .notice { grid-row: 3; }
+  .auth-form > .notice, .auth-note { margin-top: var(--space-sm); }
+  .auth-form .auth-tabs { grid-row: 1; }
+  #loginForm ~ .auth-alt { grid-row: 1; justify-self: end; align-self: center; margin: 0; }
+  .wait-card .kv { grid-template-columns: auto minmax(0, 1fr) auto auto; margin: var(--space-sm) 0; }
+
+  @container (max-width: 800px) {
+    .auth-title img { height: 104px; }
+    /* Pesan galat menggantikan catatan, supaya bilah tidak naik ke judul poster. */
+    .auth-form .notice { padding: 4px var(--space-sm); }
+    .auth-form > .notice ~ .auth-note, #registerForm:has(> .notice) ~ .auth-note { display: none; }
+    .auth-title:has(~ #registerForm) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @container (max-width: 480px) {
+    .auth-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @container (max-width: 600px) {
+    .auth-form #registerForm { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-xs); }
+    .auth-form #registerForm > .btn { grid-row: auto; }
+    .auth-form #registerForm > .hint { grid-row: auto; order: 1; }
+  }
+  @container (max-width: 560px) {
+    .auth-form #loginForm { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-xs); }
+    .auth-form #loginForm > .btn { grid-row: auto; grid-column: 1 / -1; }
+    .auth-form #loginForm > .err { grid-row: auto; order: 1; }
+  }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 5/3) {
+  .auth { --bar-left: max(51.6vw, 90.5vh); }
+  .auth-photo img { height: 100%; object-fit: cover; object-position: 0 0; }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 9/5) {
+  .auth { --bar-left: 90.5vh; }
+}
+/* Jendela pendek dan sempit (misalnya laptop dengan zoom 125%): tetap satu baris, logo dilepas. */
+@media (min-width: 1000px) and (min-aspect-ratio: 4/3) and (max-height: 700px) {
+  .auth-form { padding-block: 12px; }
+  .auth-form #registerForm ~ .auth-note { display: none; }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 5/3) and (max-height: 700px) {
+  @container (max-width: 600px) {
+    .auth-form .auth-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .auth-form #loginForm { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    .auth-form #registerForm { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+    .auth-form :is(#loginForm, #registerForm) > .btn { grid-row: 1; grid-column: -2 / -1; }
+    .auth-form #registerForm > .btn .icon { display: none; }
+  }
+}
+@media (min-width: 1600px) and (min-aspect-ratio: 4/3) {
+  .auth-form { padding: var(--space-lg) 32px; }
+  .auth-title img { height: 148px; }
+  .auth-form form { gap: var(--space-md); }
+  .auth-form form > .btn.primary, .auth-form form .field .input { height: 46px; }
+  .auth-form form > .btn.primary { padding: 0 var(--space-lg); }
+  .auth-form .pwd button { top: 9px; }
+}
 .pwd { position: relative; }
-.pwd .input { padding-right: 72px; }
-.pwd button { position: absolute; right: 6px; top: 5px; height: 28px; }
+.pwd .input { padding-right: 44px; }
+.pwd .btn { position: absolute; right: 5px; top: 5px; width: 32px; height: 28px; padding: 0; justify-content: center; }
 /* Aturan global input[type="password"] membuat kolom kata sandi lebih tinggi, bergaris biru,
    dan bersudut 6 px dibanding kolom teks biasa. Samakan dengan kolom lain di layar Masuk. */
 .auth-form .pwd .input {
-  height: 38px; min-height: 0; padding: 0 72px 0 var(--space-sm);
+  height: 38px; min-height: 0; padding: 0 44px 0 var(--space-sm);
   border: 1px solid var(--control); border-radius: var(--radius-control);
 }
 .auth-form .pwd .input:hover { border-color: var(--ink-faint); }

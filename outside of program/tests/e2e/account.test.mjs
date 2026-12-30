@@ -57,7 +57,7 @@ test('tombol titik tiga membuka menu Pengaturan akun, Help, dan Keluar', async (
   }));
   assert.equal(open.hidden, false);
   assert.equal(open.expanded, 'true');
-  assert.deepEqual(open.items, ['Account settings', 'Help DOCX', 'Sign out']);
+  assert.deepEqual(open.items, ['Account settings', 'Help PDF', 'Sign out']);
   assert.equal(open.hrefs[0], '#akun');
   // CA-12: buku panduan sesuai peran diunduh lewat endpoint bersesi, bukan dari docs/.
   assert.equal(open.hrefs[1], 'helpManual.php');

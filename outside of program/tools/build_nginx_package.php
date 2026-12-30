@@ -30,7 +30,12 @@ $addDir = function (string $dir, string $prefix = '', string $skip = '') use (&$
 foreach (['app', 'routes', 'views', 'lib/phpmailer'] as $dir) $addDir($dir);
 foreach (['css', 'js', 'assets'] as $dir) $addDir($dir, 'public/');
 $addDir('lib', 'public/', 'lib/phpmailer/');
-foreach (glob("$root/docs/Buku_Panduan_*.docx") as $doc) $files['docs/' . basename($doc)] = $doc;
+$books = glob("$root/docs/Buku_Panduan_*.pdf");
+if (count($books) !== 3) {
+    fwrite(STDERR, "Buku panduan PDF tidak lengkap di docs/. Jalankan build_manual_books.py dulu.\n");
+    exit(1);
+}
+foreach ($books as $book) $files['docs/' . basename($book)] = $book;
 
 if (!is_dir(dirname($target))) mkdir(dirname($target), 0777, true);
 $zip = new ZipArchive();

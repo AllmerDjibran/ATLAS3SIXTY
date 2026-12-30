@@ -85,7 +85,7 @@
         <form class="uf" id="pwForm" novalidate>
           <div class="field"><label for="pwCurrent">Current password</label>
             <div class="pwd"><input class="input" id="pwCurrent" type="password" autocomplete="current-password">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div></div>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>${atlasIcon('eye', 18)}</button></div></div>
           <span class="err" id="pwErr" role="alert" hidden></span>
           <div class="sel-actions"><button type="submit" class="btn primary">Confirm</button><button type="button" class="btn" id="pwCancel">Cancel</button></div>
         </form>`;
@@ -94,11 +94,11 @@
         <form class="uf" id="pwForm" novalidate>
           <div class="field"><label for="pwNew">New password</label>
             <div class="pwd"><input class="input" id="pwNew" type="password" autocomplete="new-password" aria-describedby="pwNew-h">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>${atlasIcon('eye', 18)}</button></div>
             <span class="hint" id="pwNew-h">At least 8 characters, at least 4 different characters, and not the same as the username.</span></div>
           <div class="field"><label for="pwConfirm">Repeat new password</label>
             <div class="pwd"><input class="input" id="pwConfirm" type="password" autocomplete="new-password">
-              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>Show</button></div></div>
+              <button type="button" class="btn sm text" tabindex="-1" aria-label="Show password" data-toggle-pwd>${atlasIcon('eye', 18)}</button></div></div>
           <span class="err" id="pwErr" role="alert" hidden></span>
           <div class="sel-actions"><button type="submit" class="btn primary">Save password</button><button type="button" class="btn" id="pwCancel">Cancel</button></div>
         </form>`;
