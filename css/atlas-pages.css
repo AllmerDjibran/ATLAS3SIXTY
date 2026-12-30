@@ -1487,7 +1487,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
 .rp-btns { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .rp-btns .btn { flex: 1 1 0; justify-content: center; white-space: nowrap; }
 .btn.block { width: 100%; justify-content: center; }
-.rp-wide { max-width: 1040px; }
+.rp-wide { max-width: none; }
 .rp-log .log-filters { flex-wrap: wrap; }
 .rp-log .log-filters .filter { flex: 0 1 280px; }
 /* Filter History: dulu `.select` juga mengenai kotak ketik combo sehingga kotaknya menonjol keluar di <=900 px.
@@ -1706,7 +1706,7 @@ td.pi-cell .id { display: block; max-width: 200px; overflow: hidden; text-overfl
   scrollbar-gutter: stable;
 }
 .top { border-bottom: 1px solid var(--divider); background: var(--bg); padding-right: var(--space-md); }
-.view { padding: var(--space-lg) var(--gutter) var(--space-2xl); max-width: var(--container); margin-inline: auto; }
+.view { padding: var(--space-lg) var(--space-md) var(--space-2xl); max-width: none; margin-inline: 0; }
 .view.bleed { padding: 0; max-width: none; height: 100%; }
 #appSheet:has(> .view.page-view) { overflow-y: auto; }
 .page-view { height: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-lg); }
@@ -2027,26 +2027,49 @@ details.disclose > :not(summary) { margin-bottom: var(--space-sm); }
 .hot.obs::before { content: none; display: none; }
 .hot.go::before, .hs .hot.go::before { content: none; display: none; }
 .hot.go { padding: 0 var(--space-xs); }
-/* Tautan scene: lingkaran putih berpanah navigasi (diputar menurut data-dir), label pil gelap di bawahnya.
-   Hanya lingkaran yang membentuk kotak hotspot, jadi pusatnya tepat di titik tautan. */
+/* Tautan scene: chevron gaya Google Street View putih semi-transparan dengan outline
+   gelap dan bayangan tegas agar tetap mencolok di pencahayaan terang maupun gelap. */
 .hs .hot.go {
-  position: relative; width: 36px; height: 36px; padding: 0; justify-content: center;
-  border-radius: 50%; background: var(--media-ink); color: var(--media-plate-ink);
+  position: relative; width: 44px; height: 44px; padding: 0; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: #fff;
 }
-.hs .hot.go::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* sasaran sentuh 44px */
-.hs .hot.go:hover { background: var(--media-plate); }
-.hot.go svg path { fill: currentColor; }
-.hot.go[data-dir="up-right"] svg { transform: rotate(45deg); }
-.hot.go[data-dir="right"] svg { transform: rotate(90deg); }
-.hot.go[data-dir="down-right"] svg { transform: rotate(135deg); }
-.hot.go[data-dir="down"] svg { transform: rotate(180deg); }
-.hot.go[data-dir="down-left"] svg { transform: rotate(225deg); }
-.hot.go[data-dir="left"] svg { transform: rotate(270deg); }
-.hot.go[data-dir="up-left"] svg { transform: rotate(315deg); }
+.hs .hot.go::after { content: ""; position: absolute; inset: 0; border-radius: 50%; } /* sasaran sentuh 44px */
+.hs .hot.go:hover, .hs .hot.go:focus-visible { background: transparent; color: #fff; }
+.hs .hot.go svg {
+  width: 52px; height: 52px; overflow: visible;
+  transform: perspective(160px) rotateX(54deg);
+  transform-origin: center center;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='o'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='none' stroke='rgba(0,0,0,0.56)' stroke-width='1.9' stroke-linejoin='round' mask='url(%23o)'/%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='rgba(255,255,255,0.84)'/%3E%3C/svg%3E");
+  filter:
+    drop-shadow(0 3px 4px rgba(0, 0, 0, .52))
+    drop-shadow(0 6px 12px rgba(0, 0, 0, .34));
+  transition: filter .15s var(--ease), transform .15s var(--ease);
+}
+.hs .hot.go:hover svg, .hs .hot.go:focus-visible svg {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3Cmask id='o'%3E%3Crect width='24' height='24' fill='%23fff'/%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='none' stroke='rgba(0,0,0,0.68)' stroke-width='2.1' stroke-linejoin='round' mask='url(%23o)'/%3E%3Cpath d='M12 7L1.8 13.9l2 3.1L12 11.5l8.2 5.5l2-3.1z' fill='rgba(255,255,255,0.96)'/%3E%3C/svg%3E");
+  filter:
+    drop-shadow(0 4px 7px rgba(0, 0, 0, .68))
+    drop-shadow(0 0 10px rgba(255, 255, 255, .48));
+}
+.hot.go svg path { display: none; }
+.hot.go[data-dir="up-right"] svg { transform: perspective(160px) rotateX(54deg) rotate(45deg); }
+.hot.go[data-dir="right"] svg { transform: perspective(160px) rotateX(54deg) rotate(90deg); }
+.hot.go[data-dir="down-right"] svg { transform: perspective(160px) rotateX(54deg) rotate(135deg); }
+.hot.go[data-dir="down"] svg { transform: perspective(160px) rotateX(54deg) rotate(180deg); }
+.hot.go[data-dir="down-left"] svg { transform: perspective(160px) rotateX(54deg) rotate(225deg); }
+.hot.go[data-dir="left"] svg { transform: perspective(160px) rotateX(54deg) rotate(270deg); }
+.hot.go[data-dir="up-left"] svg { transform: perspective(160px) rotateX(54deg) rotate(315deg); }
 .hot.go .go-label {
-  position: absolute; top: calc(100% + var(--space-2xs)); left: 50%; transform: translateX(-50%);
-  width: max-content; height: 24px; padding: 0 var(--space-xs); border-radius: 4px; white-space: nowrap;
-  background: var(--scrim-4); color: var(--media-ink); font: 500 13px/24px var(--font); box-shadow: var(--shadow-hot);
+  position: absolute; top: calc(100% + 0px); left: 50%; transform: translateX(-50%);
+  width: max-content; height: 24px; padding: 0 10px; border-radius: 999px; white-space: nowrap;
+  background: rgba(6, 18, 36, .72); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .18);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font: 500 13px/22px var(--font); box-shadow: 0 3px 10px rgba(0, 0, 0, .45);
+  transition: background-color .15s var(--ease), border-color .15s var(--ease);
+}
+.hs .hot.go:hover .go-label, .hs .hot.go:focus-visible .go-label {
+  background: rgba(6, 18, 36, .88); border-color: rgba(255, 255, 255, .36);
 }
 .hs .pi-badge.stale { background: var(--media-danger); color: var(--media-ink); }
 
