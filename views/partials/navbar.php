@@ -34,7 +34,7 @@ if ($isLoggedIn):
     ];
 ?>
 <aside class="side" aria-label="Main navigation">
-    <a class="brand" href="#ringkasan" aria-label="Atlas 3Sixty"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="40" height="40" alt=""><b>Atlas 3Sixty</b></a>
+    <a class="brand" href="#ringkasan" aria-label="Atlas 3Sixty"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="40" height="40" alt=""><b>Atlas3Sixty</b></a>
     <div class="scope" id="navScope" title="Scene coverage summary">
         <?php echo $shellApproved ? '&nbsp;' : 'Account pending approval'; ?>
     </div>
@@ -95,7 +95,7 @@ if ($isLoggedIn):
     <button type="button" class="icon-btn shell-nav-toggle" id="shellNavToggle" aria-label="Open navigation" aria-expanded="false" aria-controls="appShell">
         <?php echo pv_icon('menu', 18); ?>
     </button>
-    <a class="top-brand" href="#ringkasan">Atlas 3Sixty</a>
+    <a class="top-brand" href="#ringkasan">Atlas3Sixty</a>
 
     <?php if ($shellApproved): ?>
         <form class="search" role="search" id="shellSearch">
