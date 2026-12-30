@@ -96,8 +96,8 @@
       const to = (m.smtp_from || m.smtp_user || '').trim();
       if (!to) { atlasToast.warning('Fill in the sender address first. The test email is sent to that address.'); return; }
       const now = atlasLocalIso(AtlasClock.now());
-      const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:${ATLAS_RP_INK.text};padding:16px"><p style="margin:0 0 8px">Test email from ATLAS 3SIXTY.</p><p style="margin:0;color:${ATLAS_RP_INK.meta}">Sent ${esc(atlasFmt.dateTime(now))} via ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. If this email arrives, the SMTP settings are correct.</p></div>`;
-      const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'send_email', to: [to], subject: 'ATLAS 3SIXTY test email', html } });
+      const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:${ATLAS_RP_INK.text};padding:16px"><p style="margin:0 0 8px">Test email from Atlas 3Sixty.</p><p style="margin:0;color:${ATLAS_RP_INK.meta}">Sent ${esc(atlasFmt.dateTime(now))} via ${esc(m.smtp_host || '-')}:${esc(String(m.smtp_port || ''))}. If this email arrives, the SMTP settings are correct.</p></div>`;
+      const r = await atlasApi('reportController.php', { method: 'POST', json: { action: 'send_email', to: [to], subject: 'Atlas 3Sixty test email', html } });
       if (atlasToast.respond(r)) AtlasShell.refresh();
     });
   }

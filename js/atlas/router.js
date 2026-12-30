@@ -142,7 +142,7 @@ const AtlasShell = (() => {
     sheet = nextSheet;
     if (sheetFocused) sheet.focus({ preventScroll: true });
     const context = { isCurrent: () => token === rendering && sheet.isConnected };
-    document.title = `${TITLES[r]} · ATLAS 3SIXTY`;
+    document.title = `${TITLES[r]} · Atlas 3Sixty`;
     // Tampilkan loading wheel selama modul halaman dan data dari server dimuat.
     sheet.innerHTML = loadingView();
 

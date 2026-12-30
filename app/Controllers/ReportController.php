@@ -476,7 +476,7 @@ function rpSendEmail(PDO $pdo) {
                 }
                 $mail->CharSet = 'UTF-8';
                 $mail->Timeout = 20;
-                $mail->setFrom($from, 'ATLAS 3SIXTY');
+                $mail->setFrom($from, 'Atlas 3Sixty');
                 foreach ($chunk as $addr) $mail->addAddress($addr);
                 $mail->isHTML(true);
                 $mail->Subject = $subject;

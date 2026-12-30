@@ -171,7 +171,7 @@ input.sr, select.sr, textarea.sr { width: 1px; height: 1px; padding: 0; border: 
   padding: var(--space-sm) var(--space-sm) var(--space-sm);
   min-height: 0;
 }
-.brand { display: flex; align-items: baseline; gap: var(--space-xs); padding: 6px var(--space-xs) var(--space-3xs); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: var(--space-xs); padding: 6px var(--space-xs) var(--space-3xs); text-decoration: none; }
 .brand b { font-weight: 500; font-size: 15px; letter-spacing: 0; }
 .scope { padding: 0 var(--space-xs) 14px; color: var(--muted); font-size: var(--fs-small); }
 .nav { display: flex; flex-direction: column; gap: var(--space-3xs); flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -744,13 +744,13 @@ table.data tr.tag-more > td { padding: 14px var(--space-sm) 18px; background: va
 .auth-form .auth-tabs { margin-bottom: 0; }
 
 /* Ponsel mendatar: tinggi layar dipakai formulir saja. */
-@media (max-width: 1139px) and (max-height: 480px) {
+@media (max-width: 1199px) and (max-height: 480px) {
   .auth-photo { display: none; }
 }
 
 /* Jendela lebar: poster setinggi layar dari tepi kiri, formulir di kartu mengambang di kanan.
-   Batas 1140 px dan 7/5 menjaga kartu tidak menutupi teks poster (berakhir di 47% lebarnya), juga saat ada scrollbar. */
-@media (min-width: 1140px) and (min-aspect-ratio: 7/5) {
+   Batas 1200 px dan 7/5 menjaga kartu tidak menutupi teks poster (berakhir di 48% lebarnya), juga saat ada scrollbar. */
+@media (min-width: 1200px) and (min-aspect-ratio: 7/5) {
   .auth { display: grid; justify-content: end; align-items: center; padding: var(--space-lg) clamp(var(--space-lg), 4vw, 72px); }
   .auth-photo { position: fixed; inset: 0; height: auto; }
   .auth-photo::before { content: ""; position: absolute; inset: 0; backdrop-filter: blur(24px); }

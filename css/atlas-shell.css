@@ -40,11 +40,6 @@ body:not(.app-shell-body) {
     .side { padding: var(--space-sm) var(--space-xs); }
     .side .brand { justify-content: center; padding: 6px 0 var(--space-3xs); }
     .side .brand b { display: none; }
-    .side .brand::after {
-        content: "A3";
-        font: 500 15px/20px var(--font);
-        letter-spacing: .02em;
-    }
     .scope,
     .nav-group,
     .shell-nav a span,
@@ -100,7 +95,6 @@ body:not(.app-shell-body) {
 
     .side .brand { justify-content: flex-start; padding: 6px var(--space-xs) var(--space-3xs); }
     .side .brand b { display: inline; }
-    .side .brand::after { content: none; }
     .scope,
     .nav-group,
     .shell-nav a span,

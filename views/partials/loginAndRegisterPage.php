@@ -44,7 +44,7 @@ if (!$isLoggedIn):
 
         <!-- Landmark main + h1 untuk pembaca layar; nama produk dibaca dari alt logo. -->
         <main class="auth-form">
-            <h1 class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="ATLAS 3SIXTY"></h1>
+            <h1 class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="Atlas 3Sixty"></h1>
 
             <?php if ($pvAuthMode !== 'reset'): ?>
             <!-- Sign in / Request access berpindah halaman, jadi tautan biasa (bukan role=tab). -->

@@ -12,7 +12,7 @@ if ($isLoggedIn && $userStatus !== 'approved'):
         <?php include __DIR__ . '/authPoster.php'; ?>
 
         <main class="auth-form">
-            <p class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="ATLAS 3SIXTY"></p>
+            <p class="auth-title"><img src="<?= pv_asset('assets/brand/logo-atlas3sixty.webp') ?>" width="400" height="397" alt="Atlas 3Sixty"></p>
             <div class="wait-card">
                 <h1><?= $pvRejected ? 'Access request rejected' : 'Access request under review' ?></h1>
                 <p class="muted" style="margin-top:6px"><?= $pvRejected

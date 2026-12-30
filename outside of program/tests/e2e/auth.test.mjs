@@ -56,7 +56,7 @@ test('layar Masuk memakai tata letak baru tanpa akun contoh', async () => {
 
   assert.equal(state.auth, true);
   assert.match(state.photo, /assets\/brand\/login-poster\.jpg/);
-  assert.equal(state.logo, 'ATLAS 3SIXTY');
+  assert.equal(state.logo, 'Atlas 3Sixty');
   assert.deepEqual(state.tabs, ['Sign in', 'Request access']);
   assert.deepEqual(state.selected, ['true', 'false']);
   assert.equal(state.main, true);
@@ -74,7 +74,7 @@ test('poster login: teksnya tidak tertutup kartu, dan favicon serta logo termuat
   await fresh(page, server, { as: null, route: null });
   try {
     // [lebar, tinggi, kartu di atas poster]
-    for (const [width, height, floating] of [[1440, 900, true], [1920, 945, true], [1366, 650, true], [1140, 814, true], [1139, 700, false], [1024, 768, false], [390, 844, false]]) {
+    for (const [width, height, floating] of [[1440, 900, true], [1920, 945, true], [1366, 650, true], [1200, 857, true], [1199, 700, false], [1024, 768, false], [390, 844, false]]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const m = await page.waitFor(() => {
         const imgs = [...document.querySelectorAll('.auth img')];
@@ -82,7 +82,7 @@ test('poster login: teksnya tidak tertutup kartu, dan favicon serta logo termuat
         const poster = document.querySelector('.auth-photo img').getBoundingClientRect();
         const card = document.querySelector('.auth-form').getBoundingClientRect();
         return {
-          textEnd: poster.left + poster.height * (747 / 904), // akhir huruf "y" pada judul: 747 px dari tepi kiri berkas 1600x904
+          textEnd: poster.left + poster.height * (775 / 904), // akhir kata "Pengenalan": 775 px dari tepi kiri berkas 1600x904
           posterTop: poster.top, posterBottom: poster.bottom, cardLeft: card.left, cardRight: card.right, cardTop: card.top,
           viewWidth: document.documentElement.clientWidth,
         };

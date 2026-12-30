@@ -123,7 +123,7 @@ function atlasBuildReportEmail(data, opts, pdfName, shareUrl, pageNote = '') {
     : '';
   return `<div style="background:${ATLAS_RP_INK.head};padding:16px;font-family:'IBM Plex Sans',Arial,sans-serif">
     <div style="max-width:760px;margin:0 auto;background:${ATLAS_RP_INK.sheet};border:1px solid ${ATLAS_RP_INK.line};border-radius:6px;overflow:hidden">
-      <div style="padding:12px 20px;border-bottom:1px solid ${ATLAS_RP_INK.line};font-size:12px;color:${ATLAS_RP_INK.meta}">ATLAS 3SIXTY Report</div>
+      <div style="padding:12px 20px;border-bottom:1px solid ${ATLAS_RP_INK.line};font-size:12px;color:${ATLAS_RP_INK.meta}">Atlas 3Sixty Report</div>
       ${attachNote}
       <div style="padding:20px">${pageNote ? `<p style="margin:0;font-size:14px;color:${ATLAS_RP_INK.text}">${escapeHtml(pageNote)}</p>` : atlasBuildReportBody(data, opts)}</div>
     </div></div>`;
@@ -149,7 +149,7 @@ function atlasPaginateReport(doc, opts) {
   const newPage = () => {
     const page = doc.createElement('div');
     page.className = 'report-page';
-    page.innerHTML = `<header class="report-head"><strong>${escapeHtml(opts.title)}</strong><span>ATLAS 3SIXTY</span></header><div class="report-content"></div><footer class="report-foot"></footer>`;
+    page.innerHTML = `<header class="report-head"><strong>${escapeHtml(opts.title)}</strong><span>Atlas 3Sixty</span></header><div class="report-content"></div><footer class="report-foot"></footer>`;
     root.appendChild(page);
     pages.push(page);
     content = page.querySelector('.report-content');
